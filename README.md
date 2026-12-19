@@ -4,7 +4,7 @@
 
 **Linux-first, terminal-native game launcher. Built on Arch. At home in Omarchy. MAME-first by design.**
 
-[Get Marchine](https://github.com/Magik23/Marchine/releases/latest) · [Albenoir Lab](https://albenoir.com/lab/)
+[Get Marchine](#get-marchine) · [Windows development](https://github.com/Magik23/Marchine/tree/windows-port) · [Albenoir Lab](https://albenoir.com/lab/)
 
 ![Marchine browsing a local MAME library on Linux](docs/images/marchine-library.png)
 
@@ -14,18 +14,22 @@ It is intentionally **not** a game encyclopedia. There is no artwork scraping, a
 
 ## Get Marchine
 
-### Prebuilt Linux release
+Marchine is free and open source on Linux and Windows. Linux is the stable platform. The [Windows port](https://github.com/Magik23/Marchine/blob/windows-port/docs/WINDOWS-DEV01.md) is in development.
 
-The current GitHub release workflow publishes a **Linux amd64** archive and SHA-256 checksum.
+Official ready-to-run builds are planned for itch.io with optional contributions, including $0. Everyone gets the full application. Future GitHub releases will provide source and release notes. Follow the [Linux build instructions](#build-from-source) to build locally. The instructions below cover Linux.
 
-1. Open the [latest release](https://github.com/Magik23/Marchine/releases/latest).
+### Existing Linux downloads
+
+For older releases with a **Linux amd64** archive and SHA-256 checksum, use the following steps.
+
+1. Choose a [release with Linux binaries](https://github.com/Magik23/Marchine/releases).
 2. Download:
    - `marchine-X.Y.Z-linux-amd64.tar.gz`
    - `marchine-X.Y.Z-linux-amd64.tar.gz.sha256`
-3. Verify and install the executable and its icons (replace `1.28.1` with the version you downloaded):
+3. Verify and install the executable and its icons (replace `1.28.2` with the version you downloaded):
 
 ```bash
-VERSION=1.28.1
+VERSION=1.28.2
 ARCHIVE="marchine-${VERSION}-linux-amd64"
 
 sha256sum -c "${ARCHIVE}.tar.gz.sha256"
@@ -419,6 +423,16 @@ Marchine is an active Linux-first project. The current automatic Arcade driver i
 EMULATOR + ROM PATH → INDEX → EXECUTE
 ```
 
+## Make it yours
+
+Restoring an arcade cabinet? Turning an old computer into a dedicated game machine? Building a vertical TATE setup or putting the finishing touches on a Hyprland desktop?
+
+Change the artwork, adapt the controls or try a new layout. If you share your build, tell us what you changed and what you learned along the way. A small detail from your setup might help the next builder.
+
+**You’ve got the tools. We can’t wait to see what you’ll build with them.**
+
+*Built by Albenoir Studio. Reimagined by you.*
+
 ## Credits
 
 **Marchine — Game Machinery.**
@@ -432,5 +446,5 @@ An [**Albenoir Studio**](https://albenoir.com) project.
 
 Copyright © 2026 Pierre Dionne (Albenoir Studio).
 
-Marchine is licensed under the [GNU General Public License version 3](LICENSE) (GPL-3.0-only).
+Marchine for Linux and Windows is licensed under the [GNU General Public License version 3](LICENSE) (GPL-3.0-only).
 
