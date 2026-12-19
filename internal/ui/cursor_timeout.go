@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -71,6 +72,9 @@ func cursorFocusEvent(line string) bool {
 // game, or exits. We never set cursor.invisible or write Hyprland config files.
 func StartMarchineCursorTimeout() func() {
 	nop := func() {}
+	if runtime.GOOS == "windows" {
+		return nop
+	}
 	if os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") == "" || os.Getenv("XDG_RUNTIME_DIR") == "" {
 		return nop
 	}

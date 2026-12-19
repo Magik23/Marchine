@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"runtime"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -35,6 +36,9 @@ type displayRotateFinishedMsg struct {
 // requires hypr-rotate to be installed. The command runs asynchronously.
 func rotateDisplayCmd() tea.Cmd {
 	return func() tea.Msg {
+		if runtime.GOOS == "windows" {
+			return displayRotateFinishedMsg{Err: exec.ErrNotFound}
+		}
 		return displayRotateFinishedMsg{Err: exec.Command("hypr-rotate").Run()}
 	}
 }
@@ -77,6 +81,7 @@ const (
 	infoSettingHideNonArcade = iota
 	infoSettingTheme
 	infoSettingCount
+	infoSettingBackground = infoSettingCount
 )
 
 type Model struct {
@@ -101,6 +106,7 @@ type Model struct {
 	arcadeMeta  mame.Result
 	status      string
 	lastLaunch  string
+	launching   bool
 	demo        bool
 
 	screen         screenMode
@@ -235,6 +241,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case launchFinishedMsg:
+		m.launching = false
 		SetGamepadSuspended(false)
 
 		m.lastLaunch = msg.Name
@@ -254,7 +261,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case footFontZoomFinishedMsg:
 		if msg.Err != nil {
-			m.status = "FONT ZOOM REQUIRES HYPRLAND: " + msg.Err.Error()
+			m.status = platformZoomError(msg.Err)
 		}
 		return m, nil
 
@@ -263,7 +270,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case msg.Err == nil:
 			m.status = "DISPLAY ROTATED"
 		case errors.Is(msg.Err, exec.ErrNotFound):
-			m.status = "DISPLAY ROTATE NOT INSTALLED"
+			m.status = platformRotateUnavailable()
 		default:
 			m.status = "DISPLAY ROTATE FAILED: " + msg.Err.Error()
 		}
@@ -295,6 +302,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case GamepadMsg:
+		if msg.Native && !acceptNativeGamepad() {
+			return m, nil
+		}
 		return m.updateGamepad(msg.Action)
 
 	case tea.KeyPressMsg:
@@ -483,6 +493,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, m.loadArcadeCmd(true)
 			}
 		case "enter":
+			if runtime.GOOS == "windows" && m.launching {
+				return m, nil
+			}
 			if g, ok := m.selected(); ok {
 				if g.Command == "" {
 					m.status = "GAME UNAVAILABLE · " + g.Name
@@ -490,6 +503,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				m.status = "LAUNCHING · " + strings.ToUpper(g.Name)
 
+				m.launching = true
 				SetGamepadSuspended(true)
 
 				name := g.Name
@@ -497,7 +511,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 				// Arcade/MAME is graphical, so keep Marchine's terminal UI alive
 				// behind the game instead of handing the terminal over to MAME.
-				if g.Source == library.SourceArcade {
+				if g.Source == library.SourceArcade || runtime.GOOS == "windows" {
 					command := g.Command
 					args := append([]string(nil), g.Args...)
 					workingDir := g.WorkingDir
@@ -507,6 +521,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 						if workingDir != "" {
 							cmd.Dir = workingDir
 						}
+						configureGameProcess(cmd)
 
 						err := cmd.Run()
 
@@ -728,15 +743,19 @@ func (m Model) updateInfo(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "q":
 		return m, tea.Quit
 	case "up", "k", "shift+tab":
-		m.infoSetting = (m.infoSetting - 1 + infoSettingCount) % infoSettingCount
+		m.infoSetting = (m.infoSetting - 1 + m.infoSettingsCount()) % m.infoSettingsCount()
 	case "down", "j", "tab":
-		m.infoSetting = (m.infoSetting + 1) % infoSettingCount
+		m.infoSetting = (m.infoSetting + 1) % m.infoSettingsCount()
 	case "enter":
 		switch m.infoSetting {
 		case infoSettingHideNonArcade:
 			m.toggleHideNonArcade()
 		case infoSettingTheme:
 			m.cycleTheme()
+		case infoSettingBackground:
+			if privateAppearance() {
+				m.cycleBackground()
+			}
 		}
 	case "o", "O", "ctrl+g":
 		m.openCredits()

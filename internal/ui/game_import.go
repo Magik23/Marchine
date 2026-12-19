@@ -163,7 +163,7 @@ func (m *Model) commitGameImport() {
 		}
 		// A shortcut can disappear after preview (or be replaced by a directory).
 		st, err := os.Stat(c.path)
-		if err != nil || !st.Mode().IsRegular() || (c.kind == "EXECUTABLE" && st.Mode().Perm()&0o111 == 0) {
+		if err != nil || !st.Mode().IsRegular() || (c.kind == "EXECUTABLE" && !importableExecutable(c.path, st.Mode())) {
 			skipped++
 			continue
 		}
@@ -209,9 +209,10 @@ func (m Model) importRowsVisible() int {
 	if h <= 0 {
 		h = minTerminalHeight
 	}
-	cw, ch := w-2, h-2
+	top := platformTopGutter()
+	cw, ch := w-2, h-1-top
 	bodyH := max(12, ch-lipgloss.Height(m.renderHeader(cw, ch))-
-		lipgloss.Height(m.renderSourceTabs(cw))-lipgloss.Height(m.renderGameImportFooter(cw))-3)
+		lipgloss.Height(m.renderSourceTabs(cw))-lipgloss.Height(m.renderGameImportFooter(cw))-3+footerRowsReclaimed(top))
 	return max(1, bodyH-14)
 }
 
@@ -238,9 +239,9 @@ func (m Model) renderGameImport(width, height int) string {
 		}
 		b.WriteString(selected.Render("> " + pad(trim(line, innerW-2), innerW-2)))
 		b.WriteString("\n\n")
-		b.WriteString(text.Render("~/Desktop/*.desktop"))
+		b.WriteString(text.Render(importExample()))
 		b.WriteByte('\n')
-		b.WriteString(muted.Render("~/Games/*.AppImage  ·  ~/Games/*/start.sh"))
+		b.WriteString(muted.Render(importExampleSecondary()))
 		b.WriteString("\n\n")
 		b.WriteString(muted.Render("Exact path, immediate directory, or simple glob. No recursive scan."))
 		b.WriteByte('\n')
@@ -385,7 +386,7 @@ func discoverImportCandidates(pattern string, existing []config.GameConfig) ([]i
 		}
 		var c importCandidate
 		c.path = abs
-		if strings.EqualFold(filepath.Ext(abs), ".desktop") {
+		if allowDesktopImport() && strings.EqualFold(filepath.Ext(abs), ".desktop") {
 			if gioErr != nil {
 				missingGio = true
 				skipped++
@@ -399,7 +400,7 @@ func discoverImportCandidates(pattern string, existing []config.GameConfig) ([]i
 			c.kind = "DESKTOP"
 			c.game = config.GameConfig{Name: name, Command: "gio", Args: []string{"launch", abs}}
 		} else {
-			if st.Mode().Perm()&0o111 == 0 || !nativeImportFile(abs) {
+			if !importableExecutable(abs, st.Mode()) {
 				skipped++
 				continue
 			}

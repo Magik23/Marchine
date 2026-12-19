@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -933,6 +934,7 @@ func TestTrimAndPadUseTerminalCellWidth(t *testing.T) {
 func TestSetupNormalizesRuntimeLaunchPathsImmediately(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 
 	path := filepath.Join(t.TempDir(), "config.toml")
 	cfg := config.Default()
@@ -946,6 +948,9 @@ func TestSetupNormalizesRuntimeLaunchPathsImmediately(t *testing.T) {
 	}}
 	m.setupMAME = "~/bin/mame"
 	m.setupROM = "$HOME/roms"
+	if runtime.GOOS == "windows" {
+		m.setupROM = filepath.Join(home, "roms")
+	}
 
 	next, cmd := m.saveSetup()
 	if cmd != nil {
@@ -1256,12 +1261,15 @@ func TestControllerRotationMissingUtilityIsNonfatal(t *testing.T) {
 		t.Fatalf("missing utility: %#v", result)
 	}
 	updated, followup := updated.(Model).Update(result)
-	if followup != nil || updated.(Model).status != "DISPLAY ROTATE NOT INSTALLED" {
+	if followup != nil || updated.(Model).status != platformRotateUnavailable() {
 		t.Fatalf("missing utility should set status without quitting: %#v", updated)
 	}
 }
 
 func TestControllerRotationExecutesInstalledUtility(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Linux-specific fixture; see Windows native tests")
+	}
 	dir := t.TempDir()
 	marker := filepath.Join(dir, "called")
 	script := filepath.Join(dir, "hypr-rotate")

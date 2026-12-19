@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -17,7 +18,7 @@ type hyprlandWindowState struct {
 }
 
 func marchineHyprlandFullscreen() bool {
-	if os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") == "" {
+	if runtime.GOOS == "windows" || os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") == "" {
 		return false
 	}
 
@@ -44,7 +45,7 @@ func parseMarchineHyprlandFullscreen(output []byte) bool {
 
 func restoreMarchineWindowCmd(restoreFullscreen bool) tea.Cmd {
 	return func() tea.Msg {
-		if os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") == "" {
+		if runtime.GOOS == "windows" || os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") == "" {
 			return nil
 		}
 

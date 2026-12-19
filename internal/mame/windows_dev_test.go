@@ -1,0 +1,70 @@
+//go:build windows
+
+package mame
+
+import (
+	"fmt"
+	"github.com/magik23/marchine/internal/config"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// The test EXE can act as the MAME fixture without an external emulator,
+// shell script, downloaded ROM or PowerShell dependency. It refuses each
+// probe unless the executable's directory is also the working directory.
+func TestMain(m *testing.M) {
+	if len(os.Args) == 2 {
+		switch os.Args[1] {
+		case "-version", "-showconfig", "-listxml":
+			if _, err := os.Stat("fixture-sentinel"); err != nil {
+				os.Exit(9)
+			}
+			switch os.Args[1] {
+			case "-version":
+				fmt.Println("fixture-mame 0.289")
+			case "-showconfig":
+				fmt.Println("rompath roms")
+			case "-listxml":
+				fmt.Print(`<mame><machine name="fixture" runnable="yes"><description>Fixture Game</description><year>1985</year><manufacturer>Fixture</manufacturer><driver status="good"/></machine></mame>`)
+			}
+			os.Exit(0)
+		}
+	}
+	os.Exit(m.Run())
+}
+func TestWindowsMAMEPortableDirectory(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "MAME with spaces")
+	roms := filepath.Join(dir, "roms")
+	if err := os.MkdirAll(roms, 0700); err != nil {
+		t.Fatal(err)
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(dir, "mame.exe")
+	for path, data := range map[string][]byte{exe: binary, filepath.Join(dir, "fixture-sentinel"): {}, filepath.Join(roms, "fixture.zip"): {}} {
+		if err = os.WriteFile(path, data, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("MARCHINE_DEV_ROOT", t.TempDir())
+	cfg := config.Default().Arcade
+	cfg.MAMECommand = exe
+	res, err := Load(cfg, true)
+	if err != nil || len(res.Games) != 1 || res.MAMEVersion != "fixture-mame 0.289" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if res.Games[0].WorkingDir != dir || len(res.ROMPaths) == 0 || res.ROMPaths[0] != roms {
+		t.Fatalf("wrong portable paths: %+v", res)
+	}
+	cached, err := Load(cfg, false)
+	if err != nil || !cached.FromCache || cached.Games[0].WorkingDir != dir {
+		t.Fatalf("cache identity: %+v %v", cached, err)
+	}
+}

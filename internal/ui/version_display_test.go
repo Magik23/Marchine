@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 
@@ -56,6 +57,15 @@ func TestInfoSourceBarShowsVersion(t *testing.T) {
 func TestInfoDoesNotDuplicateVersionOrDescribeUnsupportedEmulators(t *testing.T) {
 	m := Model{Version: "1.27.0-2-gabcdef-dirty", theme: ThemeByName("")}
 	info := m.renderInfo(124, 48)
+	if runtime.GOOS == "windows" {
+		if !strings.Contains(info, "Windows Display settings") {
+			t.Fatal("missing native rotation guidance")
+		}
+	} else {
+		if !strings.Contains(info, "View+RB: Hypr Rotate (if installed).") {
+			t.Fatal("missing Linux rotation guidance")
+		}
+	}
 	for _, unwanted := range []string{"Version:", "marchine --version", "EMULATOR MODEL", "(Default)"} {
 		if strings.Contains(info, unwanted) {
 			t.Fatalf("Info contains obsolete text %q", unwanted)
@@ -63,11 +73,9 @@ func TestInfoDoesNotDuplicateVersionOrDescribeUnsupportedEmulators(t *testing.T)
 	}
 	for _, required := range []string{
 		"ABOUT MARCHINE", "SOURCES", "ARCADE: MAME ROMs only.",
-		"GAMES: Executables, scripts, emulator commands.",
+		"GAMES: Executables,",
 		"PLAYLISTS: Mixed ARCADE and GAMES collections.",
 		"Documentation: github.com/Magik23/Marchine",
-		"System key: Super+Alt+R (Suggested)",
-		"View+RB: Hypr Rotate (if installed).",
 	} {
 		if !strings.Contains(info, required) {
 			t.Fatalf("Info missing %q", required)

@@ -1,0 +1,148 @@
+{
+  "defaultProfile": "{dd917cae-17f9-51e1-bfa5-dd12d1abc0e1}",
+  "firstWindowPreference": "defaultProfile",
+  "windowingBehavior": "useNew",
+  "launchMode": "fullscreen",
+  "initialCols": 124,
+  "initialRows": 48,
+  "initialPosition": "0,0",
+  "centerOnLaunch": true,
+  "showTabsInTitlebar": false,
+  "alwaysShowTabs": false,
+  "showTabsFullscreen": false,
+  "showTerminalTitleInTitlebar": true,
+  "confirmCloseAllTabs": false,
+  "theme": "dark",
+  "copyOnSelect": false,
+  "disabledProfileSources": [
+    "Windows.Terminal.Wsl",
+    "Windows.Terminal.Azure",
+    "Windows.Terminal.PowershellCore",
+    "Windows.Terminal.SSH",
+    "Windows.Terminal.VisualStudio",
+    "AlbenoirStudio.Marchine.Dev"
+  ],
+  "profiles": {
+    "defaults": {
+      "commandline": "",
+      "startingDirectory": "",
+      "icon": "",
+      "tabTitle": "Marchine",
+      "suppressApplicationTitle": true,
+      "padding": "8, 0, 8, 8",
+      "font": {
+        "face": "Cascadia Mono",
+        "size": 9
+      },
+      "background": "#100C15",
+      "foreground": "#E4DEFF",
+      "opacity": 100,
+      "useAcrylic": false,
+      "scrollbarState": "hidden",
+      "closeOnExit": "graceful",
+      "bellStyle": "none",
+      "elevate": false
+    },
+    "list": [
+      {
+        "guid": "{61c54bbd-c2c6-5271-96e7-009a87ff44bf}",
+        "hidden": true
+      },
+      {
+        "guid": "{0caa0dad-35be-5f56-a8ff-afceeeaa6101}",
+        "hidden": true
+      }
+    ]
+  },
+  "keybindings": [
+    {
+      "id": "unbound",
+      "keys": "ctrl+shift+t"
+    },
+    {
+      "id": "unbound",
+      "keys": "ctrl+shift+d"
+    },
+    {
+      "id": "unbound",
+      "keys": "ctrl+shift+n"
+    },
+    {
+      "id": "unbound",
+      "keys": "ctrl+shift+space"
+    },
+    {
+      "id": "unbound",
+      "keys": "ctrl+shift+p"
+    },
+    {
+      "id": "unbound",
+      "keys": "ctrl+shift+f"
+    },
+    {
+      "id": "unbound",
+      "keys": "ctrl+,"
+    },
+    {
+      "id": "unbound",
+      "keys": "ctrl+shift+,"
+    },
+    {
+      "id": "unbound",
+      "keys": "ctrl+alt+,"
+    },
+    {
+      "id": "unbound",
+      "keys": "alt+shift+-"
+    },
+    {
+      "id": "unbound",
+      "keys": "alt+shift+="
+    },
+    {
+      "id": "unbound",
+      "keys": "alt+shift+d"
+    },
+    {
+      "id": "unbound",
+      "keys": "ctrl+shift+1"
+    },
+    {
+      "id": "unbound",
+      "keys": "ctrl+shift+2"
+    },
+    {
+      "id": "unbound",
+      "keys": "ctrl+shift+3"
+    },
+    {
+      "id": "unbound",
+      "keys": "ctrl+shift+4"
+    },
+    {
+      "id": "unbound",
+      "keys": "ctrl+shift+5"
+    },
+    {
+      "id": "unbound",
+      "keys": "ctrl+shift+6"
+    },
+    {
+      "id": "unbound",
+      "keys": "ctrl+shift+7"
+    },
+    {
+      "id": "unbound",
+      "keys": "ctrl+shift+8"
+    },
+    {
+      "id": "unbound",
+      "keys": "ctrl+shift+9"
+    },
+    {
+      "id": "Terminal.ToggleFullscreen",
+      "keys": "f11"
+    }
+  ],
+  "alwaysOnTop": false
+}

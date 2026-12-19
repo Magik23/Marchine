@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   release:
-    name: Build and release Linux amd64
+    name: Verify Linux build and publish source release
     runs-on: ubuntu-latest
     env:
       GOTOOLCHAIN: local
@@ -58,40 +58,8 @@ jobs:
           make build VERSION="$VERSION"
           test "$(./dist/marchine --version)" = "marchine $VERSION"
 
-      - name: Package release
-        run: |
-          ROOT="marchine-${VERSION}-linux-amd64"
-          ASSET="${ROOT}.tar.gz"
-
-          mkdir -p "release/$ROOT/THIRD_PARTY_LICENSES"
-          install -m755 dist/marchine "release/$ROOT/marchine"
-          install -m644 LICENSE "release/$ROOT/LICENSE"
-          install -m644 README.md "release/$ROOT/README.md"
-          install -m644 config.example.toml "release/$ROOT/config.example.toml"
-
-          for size in 128 256 512; do
-            install -Dm644 "assets/icons/marchine-${size}.png" \
-              "release/$ROOT/share/icons/hicolor/${size}x${size}/apps/marchine.png"
-          done
-
-          while IFS= read -r license_file; do
-            rel="${license_file#vendor/}"
-            mkdir -p "release/$ROOT/THIRD_PARTY_LICENSES/$(dirname "$rel")"
-            cp "$license_file" "release/$ROOT/THIRD_PARTY_LICENSES/$rel"
-          done < <(find vendor -type f \( -iname 'LICENSE*' -o -iname 'COPYING*' -o -iname 'NOTICE*' \) -print | sort)
-
-          tar -czf "$ASSET" -C release "$ROOT"
-          sha256sum "$ASSET" > "$ASSET.sha256"
-
-          echo "ASSET=$ASSET" >> "$GITHUB_ENV"
-
-      - name: Create GitHub Release
+      - name: Publish source release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            "$ASSET" \
-            "$ASSET.sha256" \
-            --verify-tag \
-            --title "Marchine $GITHUB_REF_NAME" \
-            --generate-notes
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Marchine $GITHUB_REF_NAME" --generate-notes

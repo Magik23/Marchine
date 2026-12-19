@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -31,6 +32,9 @@ func writeLauncher(t *testing.T, path, name string) {
 }
 
 func TestImportDiscoversDesktopShortcutsAndExecutables(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Linux-specific fixture; see Windows native tests")
+	}
 	fakeGio(t)
 	dir := t.TempDir()
 	shortcut := filepath.Join(dir, "Hollow Knight.desktop")
@@ -73,6 +77,9 @@ func TestImportDiscoversDesktopShortcutsAndExecutables(t *testing.T) {
 }
 
 func TestImportSkipsUnsafeOrInvalidShortcuts(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Linux-specific fixture; see Windows native tests")
+	}
 	fakeGio(t)
 	dir := t.TempDir()
 	for name, source := range map[string]string{
@@ -140,6 +147,9 @@ func TestImportLargeScrollAndSelectionPersist(t *testing.T) {
 }
 
 func TestImportOneAtomicSaveAndCancellation(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Linux-specific fixture; see Windows native tests")
+	}
 	fakeGio(t)
 	dir := t.TempDir()
 	writeLauncher(t, filepath.Join(dir, "Steam Game.desktop"), "Steam Game")
@@ -215,6 +225,9 @@ func TestGameImportDemoDoesNotSave(t *testing.T) {
 }
 
 func TestImportNameFromGameFolderAndSkipWindowsTargets(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Linux-specific fixture; see Windows native tests")
+	}
 	if name := nativeImportName("/home/user/Games/Hollow Knight/start.sh"); name != "Hollow Knight" {
 		t.Fatalf("generic launch script should use its game directory: %q", name)
 	}

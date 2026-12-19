@@ -7,7 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 
 	tea "charm.land/bubbletea/v2"
@@ -28,6 +27,7 @@ func main() {
 		showVer    = flag.Bool("version", false, "print version and exit")
 		doctor     = flag.Bool("doctor", false, "print local MAME/config diagnostics and exit")
 		desktop    = flag.Bool("desktop", false, "launch Marchine in its desktop terminal")
+		marker     = flag.String("windows-marker", "", "private development window marker")
 	)
 
 	flag.Parse()
@@ -56,7 +56,7 @@ func main() {
 	}
 
 	if *desktop {
-		if err := launchDesktop(path); err != nil {
+		if err := launchDesktop(path, *demo); err != nil {
 			fatal(err)
 		}
 
@@ -76,6 +76,8 @@ func main() {
 		return
 	}
 
+	closeNative := openNativeWindow(*marker)
+	defer closeNative()
 	stopCursorTimeout := ui.StartMarchineCursorTimeout()
 	defer stopCursorTimeout()
 
@@ -88,20 +90,10 @@ func main() {
 
 	if _, err := p.Run(); err != nil {
 		stopCursorTimeout() // fatal calls os.Exit, skipping defers.
+		stopGamepads()
+		closeNative()
 		fatal(err)
 	}
-}
-
-func launchDesktop(configPath string) error {
-	self, err := os.Executable()
-	if err != nil {
-		return fmt.Errorf("locate Marchine executable: %w", err)
-	}
-
-	cmd := exec.Command("foot", desktopFootArgs(self, configPath)...)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	return cmd.Run()
 }
 
 func desktopFootArgs(self, configPath string) []string {

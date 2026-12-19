@@ -26,6 +26,20 @@ const (
 )
 
 func (m Model) View() tea.View {
+	return m.viewWithTopGutter(platformTopGutter())
+}
+
+// The dedicated Windows session has a native caption and physical bottom
+// padding. Reclaim two of the existing unused footer separator rows without
+// changing footer anchoring or the Linux composition.
+func footerRowsReclaimed(top int) int {
+	if top == 0 {
+		return 2
+	}
+	return 0
+}
+
+func (m Model) viewWithTopGutter(top int) tea.View {
 	w := m.width
 	if w <= 0 {
 		w = minTerminalWidth
@@ -36,25 +50,34 @@ func (m Model) View() tea.View {
 	}
 
 	if terminalTooSmall(w, h) {
-		v := tea.NewView(m.renderTerminalTooSmall(w, h))
+		v := tea.NewView(m.renderTerminalTooSmall(w, h, top == 0))
 		v.AltScreen = true
-		v.WindowTitle = "Marchine — Game Machinery."
-		return v
+		return configurePlatformView(v, m.theme, m.cfg.WindowsBackground)
 	}
 
 	// One explicit terminal-cell gutter on every edge. Marchine renders into
 	// the exact inner rectangle; frameViewport then pads/crops that rectangle
 	// so left/right and top/bottom can never drift apart as layouts change.
 	contentWidth := w - 2
-	contentHeight := h - 2
+	contentHeight := h - 1 - top
+	footerReclaim := footerRowsReclaimed(top)
+	footerWidth := contentWidth
+	displayHint := ""
+	if top == 0 {
+		// A private Windows host binds F11 natively; reserve room for its hint
+		// before choosing width-aware screen shortcuts. Keep Linux unchanged.
+		displayHint = lipgloss.NewStyle().Foreground(m.theme.Muted).Render("  ·  ") +
+			m.renderShortcutHint(shortcutHint{"F11", "FULL/WINDOW"})
+		footerWidth -= lipgloss.Width(displayHint)
+	}
 	header := m.renderHeader(contentWidth, contentHeight)
 	tabs := m.renderSourceTabs(contentWidth)
 
 	var parts []string
 	switch m.screen {
 	case screenPlaylists, screenPlaylistName, screenPlaylistSave:
-		footer := m.renderPlaylistFooter(contentWidth)
-		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3)
+		footer := m.renderPlaylistFooter(footerWidth)
+		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3+footerReclaim)
 		var body string
 		switch m.screen {
 		case screenPlaylists:
@@ -66,36 +89,36 @@ func (m Model) View() tea.View {
 		}
 		parts = []string{header, tabs, body, footer}
 	case screenSetup:
-		footer := m.renderSetupFooter(contentWidth)
-		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3)
+		footer := m.renderSetupFooter(footerWidth)
+		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3+footerReclaim)
 		parts = []string{header, tabs, m.renderSetup(contentWidth, bodyH), footer}
 	case screenGamePicker:
-		footer := m.renderGamePickerFooter(contentWidth)
-		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3)
+		footer := m.renderGamePickerFooter(footerWidth)
+		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3+footerReclaim)
 		parts = []string{header, tabs, m.renderGamePicker(contentWidth, bodyH), footer}
 	case screenGameEditor:
-		footer := m.renderGameEditorFooter(contentWidth)
-		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3)
+		footer := m.renderGameEditorFooter(footerWidth)
+		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3+footerReclaim)
 		parts = []string{header, tabs, m.renderGameEditor(contentWidth, bodyH), footer}
 	case screenGameImportPath, screenGameImportPreview:
-		footer := m.renderGameImportFooter(contentWidth)
-		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3)
+		footer := m.renderGameImportFooter(footerWidth)
+		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3+footerReclaim)
 		parts = []string{header, tabs, m.renderGameImport(contentWidth, bodyH), footer}
 	case screenInfo:
-		footer := m.renderInfoFooter(contentWidth)
-		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3)
+		footer := m.renderInfoFooter(footerWidth)
+		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3+footerReclaim)
 		parts = []string{header, tabs, m.renderInfo(contentWidth, bodyH), footer}
 	case screenCredits:
-		footer := m.renderCreditsFooter(contentWidth)
-		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3)
+		footer := m.renderCreditsFooter(footerWidth)
+		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3+footerReclaim)
 		parts = []string{header, tabs, m.renderCredits(contentWidth, bodyH), footer}
 	case screenCategories:
-		footer := m.renderCategoriesFooter(contentWidth)
-		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3)
+		footer := m.renderCategoriesFooter(footerWidth)
+		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3+footerReclaim)
 		parts = []string{header, tabs, m.renderCategories(contentWidth, bodyH), footer}
 	default:
 		search := m.renderSearch(contentWidth)
-		footer := m.renderFooter(contentWidth)
+		footer := m.renderFooter(footerWidth)
 
 		// Five vertical blocks produce four separator rows. Count those rows
 		// explicitly; older builds accidentally let the main area run long.
@@ -106,7 +129,7 @@ func (m Model) View() tea.View {
 				lipgloss.Height(tabs)-
 				lipgloss.Height(search)-
 				lipgloss.Height(footer)-
-				4,
+				4+footerReclaim,
 		)
 
 		parts = []string{
@@ -121,16 +144,19 @@ func (m Model) View() tea.View {
 	// Every screen owns the same fixed-height inner viewport. The final footer
 	// is anchored to the last row of that viewport so moving between Library,
 	// Info, Credits, Categories and Setup can never make the bottom menu jump.
-	content := composePage(parts, contentHeight)
-	content = frameViewport(content, w, h)
+	if displayHint != "" {
+		last := len(parts)-1
+		parts[last] = trim(parts[last], footerWidth) + displayHint
+	}
+	content := composePage(parts, contentHeight, top == 0)
+	content = frameViewportWithTop(content, w, h, top)
 
 	v := tea.NewView(content)
 	v.AltScreen = true
-	v.WindowTitle = "Marchine — Game Machinery."
-	return v
+	return configurePlatformView(v, m.theme, m.cfg.WindowsBackground)
 }
 
-func composePage(parts []string, targetHeight int) string {
+func composePage(parts []string, targetHeight int, exactFooter bool) string {
 	if len(parts) == 0 || targetHeight <= 0 {
 		return ""
 	}
@@ -159,6 +185,11 @@ func composePage(parts []string, targetHeight int) string {
 	}
 
 	used := lipgloss.Height(upper) + 1 + footerH
+	if exactFooter {
+		// Concatenating a newline between existing blocks does not add a
+		// blank row. The previous count left an accidental extra bottom row.
+		used--
+	}
 
 	if used < targetHeight {
 		upper += strings.Repeat("\n", targetHeight-used)
@@ -168,6 +199,10 @@ func composePage(parts []string, targetHeight int) string {
 }
 
 func frameViewport(content string, width, height int) string {
+	return frameViewportWithTop(content, width, height, 1)
+}
+
+func frameViewportWithTop(content string, width, height, top int) string {
 	if width <= 0 || height <= 0 {
 		return ""
 	}
@@ -183,7 +218,7 @@ func frameViewport(content string, width, height int) string {
 	}
 
 	innerW := width - 2
-	innerH := height - 2
+	innerH := height - 1 - top
 
 	lines := strings.Split(content, "\n")
 
@@ -197,7 +232,9 @@ func frameViewport(content string, width, height int) string {
 
 	blank := strings.Repeat(" ", width)
 	out := make([]string, 0, height)
-	out = append(out, blank)
+	if top == 1 {
+		out = append(out, blank)
+	}
 
 	for _, line := range lines {
 		line = ansi.Truncate(line, innerW, "")
@@ -1357,11 +1394,11 @@ func (m Model) renderSetupField(
 	muted lipgloss.Style,
 ) string {
 	value := m.setupMAME
-	hint := "mame, /usr/bin/mame, or emulator path"
+	hint := mamePathHint()
 
 	if field == setupFieldROM {
 		value = m.setupROM
-		hint = "/path/to/MAME/ROMs"
+		hint = romPathHint()
 	}
 
 	isHint := value == ""
@@ -1458,9 +1495,9 @@ func (m Model) renderInfo(width, height int) string {
 
 	about := "Marchine is a terminal-native game launcher."
 
-	sources := "ARCADE: MAME ROMs only.\nGAMES: Executables, scripts, emulator commands.\nPLAYLISTS: Mixed ARCADE and GAMES collections.\n\nDocumentation: github.com/Magik23/Marchine"
+	sources := sourcesHelp()
 
-	rotation := "Hypr Rotate: separate Hyprland utility.\nhttps://github.com/Magik23/hypr-rotate\n\nSystem key: Super+Alt+R (Suggested)\nView+RB: Hypr Rotate (if installed)."
+	rotation := rotationHelp()
 
 	keyboardLine := m.renderShortcutReference
 	shortcuts := strings.Join([]string{
@@ -1493,7 +1530,7 @@ func (m Model) renderInfo(width, height int) string {
 		controllerLine("View + Y", "Save to Playlist"),
 		controllerLine("Menu", "Credits"),
 		controllerLine("LB / RB", "Hide Non-Arcade / Theme"),
-		controllerLine("View + X / A", "Font Larger / Smaller"),
+		controllerFontHint(controllerLine),
 		controllerLine("LT / RT", "Prev / Next Letter"),
 		controllerLine("View + Menu", "Quit"),
 	}, "\n")
@@ -1518,6 +1555,9 @@ func (m Model) renderInfo(width, height int) string {
 	quickSettingsBlock := accent.Render("QUICK SETTINGS") + "\n\n" +
 		quickSettingLine(infoSettingHideNonArcade, "HIDE NON-ARCADE", stateLabel(m.cfg.Arcade.HideJunk)) + "\n" +
 		quickSettingLine(infoSettingTheme, "THEME", ThemeDisplayName(m.theme.Name))
+	if privateAppearance() {
+		quickSettingsBlock += "\n" + quickSettingLine(infoSettingBackground, "BACKGROUND", backgroundLabel(m.cfg.WindowsBackground))
+	}
 
 	if width >= 96 {
 		innerW := max(50, width-6)
@@ -1696,6 +1736,7 @@ func terminalTooSmall(width, height int) bool {
 func (m Model) renderTerminalTooSmall(
 	width,
 	height int,
+	privateHost bool,
 ) string {
 	t := m.theme
 
@@ -1711,16 +1752,17 @@ func (m Model) renderTerminalTooSmall(
 	}
 
 	// Keep even the fallback stable at absurdly tiny dimensions.
-	if width < 28 || height < 7 {
+	if width < 28 || height < 7 || (privateHost && height < 11) {
+		message := trim("Terminal too small.", width)
+		if privateHost && height >= 2 {
+			message += "\n" + trim("F11 FULL/WINDOW", width)
+		}
 		return lipgloss.Place(
 			width,
 			height,
 			lipgloss.Center,
 			lipgloss.Center,
-			trim(
-				"Terminal too small.",
-				width,
-			),
+			message,
 		)
 	}
 
@@ -1728,9 +1770,13 @@ func (m Model) renderTerminalTooSmall(
 		"Terminal too small.",
 	) + "\n\n" +
 		text.Render(fmt.Sprintf(
-			"Need at least %d × %d.\nReduce font: Ctrl+- or View+A.\nOr enlarge the window.",
+			fontRecoveryHint(),
 			minTerminalWidth, minTerminalHeight,
 		))
+
+	if privateHost {
+		message += "\n" + m.renderShortcutHint(shortcutHint{"F11", "FULL/WINDOW"})
+	}
 
 	boxW := min(
 		48,

@@ -523,7 +523,7 @@ func shellQuote(s string) string {
 func TestLaunchArgsPreserveMultipleExplicitROMPaths(t *testing.T) {
 	paths := []string{"/mnt/arcade-a", "/mnt/arcade-b", "/mnt/arcade-a"}
 	got := LaunchArgs("1942", paths)
-	want := []string{"1942", "-rompath", "/mnt/arcade-a;/mnt/arcade-b"}
+	want := []string{"1942", "-rompath", filepath.Clean("/mnt/arcade-a") + ";" + filepath.Clean("/mnt/arcade-b")}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("LaunchArgs=%#v want=%#v", got, want)
 	}
@@ -532,6 +532,7 @@ func TestLaunchArgsPreserveMultipleExplicitROMPaths(t *testing.T) {
 func TestCurrentCacheRehydratesLaunchIdentityFromConfig(t *testing.T) {
 	d := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(d, "cache"))
+	t.Setenv("MARCHINE_DEV_ROOT", filepath.Join(d, "dev"))
 
 	path, err := cachePath()
 	if err != nil {
@@ -569,7 +570,7 @@ func TestCurrentCacheRehydratesLaunchIdentityFromConfig(t *testing.T) {
 	if res.Games[0].Command != "/new/mame" {
 		t.Fatalf("cached command=%q want current config", res.Games[0].Command)
 	}
-	wantArgs := []string{"1942", "-rompath", "/new/roms;/more/roms"}
+	wantArgs := []string{"1942", "-rompath", filepath.Clean("/new/roms") + ";" + filepath.Clean("/more/roms")}
 	if !reflect.DeepEqual(res.Games[0].Args, wantArgs) {
 		t.Fatalf("cached launch args=%#v want=%#v", res.Games[0].Args, wantArgs)
 	}
@@ -578,6 +579,7 @@ func TestCurrentCacheRehydratesLaunchIdentityFromConfig(t *testing.T) {
 func TestLegacyCacheIsExplicitDegradedFallback(t *testing.T) {
 	d := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(d, "cache"))
+	t.Setenv("MARCHINE_DEV_ROOT", filepath.Join(d, "dev"))
 
 	path, err := cachePath()
 	if err != nil {
@@ -640,6 +642,7 @@ func TestForcedScanFailureKeepsCurrentCache(t *testing.T) {
 	goodXML := `<?xml version="1.0"?><mame><machine name="1942" runnable="yes"><description>1942</description><year>1984</year><manufacturer>Capcom</manufacturer><driver status="good"/><display rotate="90"/></machine></mame>`
 	writeFakeMAME(t, fake, roms, goodXML)
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(d, "cache"))
+	t.Setenv("MARCHINE_DEV_ROOT", filepath.Join(d, "dev"))
 
 	cfg := config.ArcadeConfig{Enabled: true, MAMECommand: fake, ROMPaths: []string{roms}}
 	first, err := Load(cfg, true)

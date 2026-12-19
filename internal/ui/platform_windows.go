@@ -1,0 +1,70 @@
+//go:build windows
+
+package ui
+
+import (
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/magik23/marchine/internal/winhost"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+)
+
+func platformTopGutter() int {
+	if winhost.Private() {
+		return 0
+	}
+	return 1
+}
+func privateAppearance() bool { return winhost.Private() }
+func configurePlatformView(v tea.View, t Theme, background string) tea.View {
+	v.WindowTitle = "Marchine — Game Machinery."
+	if winhost.Private() {
+		v.WindowTitle = ""
+		v.BackgroundColor = lipgloss.Color(canvasFor(t.Name, background))
+		winhost.ApplyTheme(t.Name+":"+background, v.BackgroundColor, t.Border, t.Accent)
+	}
+	return v
+}
+func configureGameProcess(cmd *exec.Cmd) {
+	// No new console for a GUI game or MAME. This does not hide GUI windows.
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000}
+	if path, err := filepath.Abs(cmd.Path); err == nil && cmd.Err == nil {
+		cmd.Path = path
+		if cmd.Dir == "" {
+			cmd.Dir = filepath.Dir(path)
+		}
+	}
+}
+func allowDesktopImport() bool { return false }
+func importableExecutable(path string, mode os.FileMode) bool {
+	return mode.IsRegular() && strings.EqualFold(filepath.Ext(path), ".exe")
+}
+func importExample() string { return `C:\Games\*.exe` }
+func importExampleSecondary() string {
+	return `C:\Games\Example\Game.exe  ·  select only trusted games`
+}
+func mamePathHint() string { return `mame.exe or C:\MAME\mame.exe` }
+func rotationHelp() string {
+	return "Display rotation: Windows Display settings.\nMarchine leaves the display configuration unchanged."
+}
+func controllerFontHint(line func(string, string) string) string {
+	return line("Ctrl+ + / -", "Font (keyboard)")
+}
+func fontRecoveryHint() string {
+	return "Need at least %d × %d.\nReduce font: Ctrl+- or maximize.\nOr enlarge the window."
+}
+func platformZoomError(_ error) string  { return "USE CTRL+PLUS / MINUS IN WINDOWS TERMINAL" }
+func platformRotateUnavailable() string { return "ROTATE IN WINDOWS DISPLAY SETTINGS" }
+
+func acceptNativeGamepad() bool { return !GamepadSuspended() && winhost.Foreground() }
+
+func romPathHint() string { return `C:\MAME\roms` }
+func sourcesHelp() string {
+	return "ARCADE: MAME ROMs only.\nGAMES: Executables, emulator commands.\nPLAYLISTS: Mixed ARCADE and GAMES collections.\n\nDocumentation: github.com/Magik23/Marchine"
+}
+
+func executableHint() string { return `C:\Games\Example\Game.exe` }

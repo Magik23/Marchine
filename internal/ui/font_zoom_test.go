@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 
@@ -41,7 +42,11 @@ func TestTooSmallViewIncludesFontRecoveryHint(t *testing.T) {
 	m := NewModel(config.Default(), "", false, true)
 	m.width, m.height = 123, 47
 	view := m.View().Content
-	for _, want := range []string{"Terminal too small.", "124", "48", "Ctrl+-", "View+A"} {
+	wantHints := []string{"Terminal too small.", "124", "48", "Ctrl+-"}
+	if runtime.GOOS != "windows" {
+		wantHints = append(wantHints, "View+A")
+	}
+	for _, want := range wantHints {
 		if !strings.Contains(view, want) {
 			t.Fatalf("too-small view missing %q", want)
 		}
@@ -51,7 +56,11 @@ func TestTooSmallViewIncludesFontRecoveryHint(t *testing.T) {
 func TestInfoIncludesFontShortcuts(t *testing.T) {
 	m := NewModel(config.Default(), "", false, true)
 	info := m.renderInfo(122, 36)
-	for _, want := range []string{"Ctrl+ + / - / 0", "View + X / A"} {
+	hints := []string{"Ctrl+ + / - / 0"}
+	if runtime.GOOS != "windows" {
+		hints = append(hints, "View + X / A")
+	}
+	for _, want := range hints {
 		if !strings.Contains(info, want) {
 			t.Errorf("Info missing %q", want)
 		}

@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -74,7 +75,11 @@ func TestRemoveConfirmationNeedsKeyboardY(t *testing.T) {
 // its final prompt; the regular Enter preview/toggle behavior is unaffected.
 func TestImportConfirmationNeedsKeyboardY(t *testing.T) {
 	dir := t.TempDir()
-	executable := filepath.Join(dir, "test-game.sh")
+	name := "test-game.sh"
+	if runtime.GOOS == "windows" {
+		name = "test-game.exe"
+	}
+	executable := filepath.Join(dir, name)
 	if err := os.WriteFile(executable, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}

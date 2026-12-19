@@ -347,7 +347,7 @@ func (m *Model) removeAllConfiguredGames() {
 
 // Single-command-line arguments with quotes; do not invoke a shell.
 // This keeps quoted paths intact (including when they contain spaces).
-func parseGameArguments(raw string) ([]string, error) {
+func parsePortableGameArguments(raw string) ([]string, error) {
 	var result []string
 	var current strings.Builder
 	var quote rune
@@ -407,7 +407,7 @@ func parseGameArguments(raw string) ([]string, error) {
 	return result, nil
 }
 
-func formatGameArguments(args []string) string {
+func formatPortableGameArguments(args []string) string {
 	parts := make([]string, 0, len(args))
 	for _, arg := range args {
 		if arg == "" || strings.ContainsAny(arg, " \t\n\r\"'\\") {
@@ -493,7 +493,7 @@ func (m Model) renderGameEditor(width, height int) string {
 	b.WriteString("\n\n")
 	fields := []struct{ label, hint string }{
 		{"NAME", "Game display name"},
-		{"EXECUTABLE", "Native binary / script / runner (wine, etc.)"},
+		{"EXECUTABLE", executableHint()},
 		{"ARGUMENTS", "Optional; quote paths containing spaces"},
 		{"WORKING DIRECTORY", "Optional game directory"},
 	}

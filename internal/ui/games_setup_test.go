@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -16,6 +17,9 @@ import (
 )
 
 func TestGameArgumentsQuotesAndRoundTrip(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Linux-specific fixture; see Windows native tests")
+	}
 	input := `-window "My Game.exe" 'other file' "" /tmp/file`
 	want := []string{"-window", "My Game.exe", "other file", "", "/tmp/file"}
 	got, err := parseGameArguments(input)

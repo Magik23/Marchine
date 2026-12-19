@@ -131,13 +131,13 @@ func Load(cfg config.ArcadeConfig, force bool) (Result, error) {
 		return Result{
 			MAMEVersion: readVersion(mamePath),
 			ROMPaths:    romPaths,
-			CatVerUsed:  detectCatVer(cfg.CatVerPath),
+			CatVerUsed:  detectCatVerForMAME(cfg.CatVerPath, mamePath),
 			Warning:     "NO ROMS FOUND — SET arcade.rom_paths",
 		}, nil
 	}
 
 	version := readVersion(mamePath)
-	catver := detectCatVer(cfg.CatVerPath)
+	catver := detectCatVerForMAME(cfg.CatVerPath, mamePath)
 
 	categories := map[string]string{}
 	warning := ""
@@ -244,6 +244,7 @@ func hydrateLaunchConfig(games []library.Game, cfg config.ArcadeConfig) {
 			continue
 		}
 		games[i].Command = command
+		games[i].WorkingDir = mameWorkingDir(command)
 		games[i].Args = LaunchArgs(games[i].ROM, cfg.ROMPaths)
 	}
 }
@@ -293,7 +294,7 @@ func detectROMPaths(mamePath string) []string {
 		}
 
 		if !filepath.IsAbs(p) {
-			if wd, err := os.Getwd(); err == nil {
+			if wd, err := mameRelativeRoot(mamePath); err == nil {
 				p = filepath.Join(wd, p)
 			}
 		}
@@ -312,7 +313,7 @@ func detectROMPaths(mamePath string) []string {
 	ctx, cancel := context.WithTimeout(context.Background(), showConfigTimeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, mamePath, "-showconfig")
+	cmd := mameProcess(ctx, mamePath, "-showconfig")
 	if b, err := cmd.Output(); err == nil {
 		s := bufio.NewScanner(strings.NewReader(string(b)))
 
@@ -332,6 +333,9 @@ func detectROMPaths(mamePath string) []string {
 		}
 	}
 
+	if root := mameWorkingDir(mamePath); root != "" {
+		add(filepath.Join(root, "roms"))
+	}
 	if home, err := os.UserHomeDir(); err == nil {
 		for _, p := range []string{
 			filepath.Join(home, ".mame", "roms"),
@@ -391,7 +395,7 @@ func parseInstalledMachines(
 	ctx, cancel := context.WithTimeout(context.Background(), listXMLTimeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, mamePath, "-listxml")
+	cmd := mameProcess(ctx, mamePath, "-listxml")
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -482,6 +486,7 @@ func parseInstalledMachines(
 			Vertical:     vertical,
 			ROM:          name,
 			Command:      mamePath,
+			WorkingDir:   mameWorkingDir(mamePath),
 			Args:         LaunchArgs(name, cfg.ROMPaths),
 			CloneOf:      mx.CloneOf,
 		})
@@ -555,7 +560,7 @@ func readVersion(mamePath string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), versionTimeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, mamePath, "-version")
+	cmd := mameProcess(ctx, mamePath, "-version")
 
 	b, err := cmd.Output()
 	if err != nil {
@@ -681,7 +686,7 @@ func writeCache(path string, r Result) (err error) {
 	if err = tmp.Close(); err != nil {
 		return err
 	}
-	if err = os.Rename(tmpName, path); err != nil {
+	if err = config.ReplaceFile(tmpName, path); err != nil {
 		return err
 	}
 

@@ -59,6 +59,7 @@ func TestRunDoctorAllowsDisabledArcade(t *testing.T) {
 
 func TestRunDoctorFailsOnOperationalDiagnostic(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("MARCHINE_DEV_ROOT", t.TempDir())
 
 	cfg := config.Default()
 	cfg.Arcade.MAMECommand = filepath.Join(t.TempDir(), "definitely-missing-mame")

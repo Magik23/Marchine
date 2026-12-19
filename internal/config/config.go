@@ -13,11 +13,12 @@ import (
 )
 
 type Config struct {
-	Theme         string           `toml:"theme"`
-	StartupSource string           `toml:"startup_source"`
-	Arcade        ArcadeConfig     `toml:"arcade"`
-	Games         []GameConfig     `toml:"games"`
-	Playlists     []PlaylistConfig `toml:"playlists,omitempty"`
+	WindowsBackground string           `toml:"windows_background,omitempty"`
+	Theme             string           `toml:"theme"`
+	StartupSource     string           `toml:"startup_source"`
+	Arcade            ArcadeConfig     `toml:"arcade"`
+	Games             []GameConfig     `toml:"games"`
+	Playlists         []PlaylistConfig `toml:"playlists,omitempty"`
 }
 
 type ArcadeConfig struct {
@@ -63,19 +64,19 @@ func Default() Config {
 }
 
 func ConfigPath() (string, error) {
-	d, err := os.UserConfigDir()
+	d, err := platformConfigDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(d, "marchine", "config.toml"), nil
+	return filepath.Join(d, "config.toml"), nil
 }
 
 func CacheDir() (string, error) {
-	d, err := os.UserCacheDir()
+	d, err := platformCacheDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(d, "marchine"), nil
+	return d, nil
 }
 
 func Load(path string) (Config, error) {
@@ -161,9 +162,9 @@ func ExpandPath(s string) string {
 	if s == "" {
 		return s
 	}
-	if strings.HasPrefix(s, "~/") {
+	if strings.HasPrefix(s, "~/") || (windowsPaths() && strings.HasPrefix(s, `~\`)) {
 		if home, err := os.UserHomeDir(); err == nil {
-			return filepath.Join(home, strings.TrimPrefix(s, "~/"))
+			return filepath.Join(home, s[2:])
 		}
 	}
 	return os.ExpandEnv(s)
@@ -221,7 +222,7 @@ func Save(path string, cfg Config) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmpName, path); err != nil {
+	if err := ReplaceFile(tmpName, path); err != nil {
 		return err
 	}
 	committed = true

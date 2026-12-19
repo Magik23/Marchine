@@ -23,6 +23,7 @@ func GamepadSuspended() bool {
 
 type GamepadMsg struct {
 	Action gamepad.Action
+	Native bool
 }
 
 func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {

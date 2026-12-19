@@ -4,7 +4,7 @@
 
 **Linux-first, terminal-native game launcher. Built on Arch. At home in Omarchy. MAME-first by design.**
 
-[Get Marchine](https://github.com/Magik23/Marchine/releases/latest) · [Albenoir Lab](https://albenoir.com/lab/)
+[Get Marchine](#get-marchine) · [Albenoir Lab](https://albenoir.com/lab/)
 
 ![Marchine browsing a local MAME library on Linux](docs/images/marchine-library.png)
 
@@ -14,11 +14,15 @@ It is intentionally **not** a game encyclopedia. There is no artwork scraping, a
 
 ## Get Marchine
 
-### Prebuilt Linux release
+Marchine is free and open source on Linux and Windows. Linux is the stable platform. The [Windows port](docs/WINDOWS-DEV01.md) is in development.
 
-The current GitHub release workflow publishes a **Linux amd64** archive and SHA-256 checksum.
+Official ready-to-run builds are planned for itch.io with optional contributions, including $0. Everyone gets the full application. Future GitHub releases will provide source and release notes. See the Linux build instructions below or the Windows development notes to build from source.
 
-1. Open the [latest release](https://github.com/Magik23/Marchine/releases/latest).
+### Previous Linux binaries
+
+For older releases with a **Linux amd64** archive and SHA-256 checksum, use the following steps.
+
+1. Choose a [release with Linux binaries](https://github.com/Magik23/Marchine/releases).
 2. Download:
    - `marchine-X.Y.Z-linux-amd64.tar.gz`
    - `marchine-X.Y.Z-linux-amd64.tar.gz.sha256`
@@ -432,5 +436,5 @@ An [**Albenoir Studio**](https://albenoir.com) project.
 
 Copyright © 2026 Pierre Dionne (Albenoir Studio).
 
-Marchine is licensed under the [GNU General Public License version 3](LICENSE) (GPL-3.0-only).
+Marchine for Linux and Windows is licensed under the [GNU General Public License version 3](LICENSE) (GPL-3.0-only).
 
