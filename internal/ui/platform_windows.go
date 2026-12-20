@@ -43,22 +43,24 @@ func allowDesktopImport() bool { return false }
 func importableExecutable(path string, mode os.FileMode) bool {
 	return mode.IsRegular() && strings.EqualFold(filepath.Ext(path), ".exe")
 }
-func importExample() string { return `C:\Games\*.exe` }
+func importExample() string {
+	return `Type steam for all installed Steam libraries, or paste a steamapps\common path.`
+}
 func importExampleSecondary() string {
-	return `C:\Games\Example\Game.exe  ·  select only trusted games`
+	return `C:\Games\**  ·  C:\Games\*.exe  ·  .lnk / Steam .url shortcuts`
 }
 func mamePathHint() string { return `mame.exe or C:\MAME\mame.exe` }
 func rotationHelp() string {
 	return "Display rotation: Windows Display settings.\nMarchine leaves the display configuration unchanged."
 }
 func controllerFontHint(line func(string, string) string) string {
-	return line("Ctrl+ + / -", "Font (keyboard)")
+	return line("View + X / A", "Font Larger / Smaller")
 }
 func fontRecoveryHint() string {
-	return "Need at least %d × %d.\nReduce font: Ctrl+- or maximize.\nOr enlarge the window."
+	return "Need at least %d × %d.\nReduce font: Ctrl+- or View+A.\nOr enlarge the window."
 }
-func platformZoomError(_ error) string  { return "USE CTRL+PLUS / MINUS IN WINDOWS TERMINAL" }
-func platformRotateUnavailable() string { return "ROTATE IN WINDOWS DISPLAY SETTINGS" }
+func platformZoomError(err error) string { return "FONT ZOOM: " + err.Error() }
+func platformRotateUnavailable() string  { return "ROTATE IN WINDOWS DISPLAY SETTINGS" }
 
 func acceptNativeGamepad() bool { return !GamepadSuspended() && winhost.Foreground() }
 
@@ -68,3 +70,5 @@ func sourcesHelp() string {
 }
 
 func executableHint() string { return `C:\Games\Example\Game.exe` }
+
+func nativeFontZoom(increase bool) (bool, error) { return true, winhost.ZoomFont(increase) }

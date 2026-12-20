@@ -36,9 +36,9 @@ The neutral executable label allows future command-line emulator drivers to reus
 
 GAMES is a general-purpose executable launcher. It does not require MAME or online game accounts.
 
-Select **ADD GAME**, **IMPORT GAMES**, **EDIT GAME**, or **REMOVE GAME** with the arrows/Tab and press Enter. Edit/Remove show existing entries in a selection list. In **REMOVE GAME**, `Enter` requests removal of the highlighted entry; `A` (controller **Menu**) requests **Remove All**. Both display a confirmation: **keyboard `Y` is the only way to proceed**; `N` or `Esc` cancels. `Enter` and controller A do not confirm removal. Remove All clears only configured GAMES entries in one atomic save; it never changes ARCADE settings or deletes executables, desktop shortcuts, or game files.
+Select **ADD GAMES**, **EDIT GAME**, or **REMOVE GAME** with the arrows/Tab and press Enter. Edit/Remove show existing entries in a selection list. In **REMOVE GAME**, `Enter` requests removal of the highlighted entry; `A` (controller **Menu**) requests **Remove All**. Both display a confirmation: **keyboard `Y` is the only way to proceed**; `N` or `Esc` cancels. `Enter` and controller A do not confirm removal. Remove All clears only configured GAMES entries in one atomic save; it never changes ARCADE settings or deletes executables, desktop shortcuts, or game files.
 
-Add/Edit provide four fields:
+From ADD GAMES, Ctrl+N (controller Menu) opens manual configuration. Manual Add/Edit provide four fields:
 
 | Field | Meaning |
 | --- | --- |
@@ -62,18 +62,20 @@ Quote an argument when a filename contains spaces. Marchine splits the entered a
 
 Saving changes `~/.config/marchine/config.toml` and updates the visible GAMES list **immediately**, without restarting Marchine or pressing `R`. In the GAMES section, `R` has no action. GAMES entries have persistent internal IDs: editing an entry preserves its ID so that references from [PLAYLISTS](../README.md#playlists) continue to resolve to the same game. Older configurations acquire IDs automatically on the next normal save; no reimport is necessary.
 
-### Batch import — IMPORT GAMES
+### Add games — single path or batch import
 
-Use **IMPORT GAMES** to bring in multiple native executables, executable scripts, AppImages, and standard Linux `.desktop` launchers. Import is path-driven: it has **no file browser**, performs no installation or downloads, and never executes a candidate during discovery.
+Use **ADD GAMES** to bring in multiple native executables, executable scripts, AppImages, and standard Linux `.desktop` launchers. Import is path-driven: it has **no file browser**, performs no installation or downloads, and never executes a candidate during discovery.
 
-1. Enter one path or filename pattern, for example `~/.local/share/applications/*.desktop`, `~/Games/*.AppImage`, `~/Games/*/start.sh`, or a directory of launchers. A directory lists its immediate files, **not** nested folders.
+1. Enter one path or filename pattern, for example `~/.local/share/applications/*.desktop`, `~/Games/*.AppImage`, `~/Games/*/start.sh`, or a directory of launchers. A regular directory lists its immediate files. Append /** (Windows: \**) for an explicit recursive scan; those results start unselected.
 2. Press **Enter** to preview matches in an Arcade-style scrollable playlist. Large sets (including 200+ matches) remain navigable; selection persists off-screen. New matches start selected; already-imported entries are marked `[-]` and cannot be selected again.
 3. Use **Up/Down** to scroll, **Space/Enter** to toggle the highlighted entry, **A** to select all, **N** to clear all, and **Home/End/PageUp/PageDown** for fast navigation. The selected count stays visible.
 4. Press **I** or **Ctrl+S** to request import. At the final prompt, **only keyboard `Y` saves**; `N`/`Esc` cancels. `Enter` and controller A do not confirm. Before the prompt, controller A toggles a candidate and controller Menu requests import. `Esc` from the preview returns to the path input without modifying configuration.
 
-Standard Linux `.desktop` shortcuts are launched through `gio launch <path-to-shortcut>`; the GIO utility and anything referenced by the shortcut must already be available. Shortcuts are **referenced**, not copied, so moving or deleting the original shortcut may break its GAMES entry. A desktop launcher may return immediately after handing off to another process; Marchine avoids forcibly restoring focus at that moment. Deleting the Marchine entry never deletes the shortcut. Windows `.lnk` files are not supported. For Windows `.exe` files, use ADD GAME and configure a suitable installed runner instead of importing the `.exe` directly.
+Standard Linux `.desktop` shortcuts are launched through `gio launch <path-to-shortcut>`; the GIO utility and anything referenced by the shortcut must already be available. Shortcuts are **referenced**, not copied, so moving or deleting the original shortcut may break its GAMES entry. A desktop launcher may return immediately after handing off to another process; Marchine avoids forcibly restoring focus at that moment. Deleting the Marchine entry never deletes the shortcut. Windows accepts local `.exe` files, standard `.lnk` shortcuts and Steam game `.url` shortcuts. Shortcut launches use Windows ShellExecute; only Steam game URLs are accepted, and arbitrary websites are ignored. Steam URL entries retain the App ID rather than the shortcut file; ordinary .lnk entries retain the shortcut path.
 
-A relative path is interpreted relative to Marchine's process working directory. Simple Go `filepath.Glob` patterns are supported, but recursive `**` is **not**. Only executable files and readable `Type=Application` desktop shortcuts are candidates; unrelated text files, hidden desktop entries, and directories are ignored.
+**Windows Steam:** Type `steam` in ADD GAMES and press Enter to discover libraries from Steam's local installation and libraryfolders.vdf. Alternatively paste a Steam library root, steamapps, or steamapps/common directory. Marchine reads installed app manifests and titles and launches through Steam using the App ID; it does not search for or copy game executables. Steam must be installed with its URL handler registered. Installed non-game Steam applications may also appear; deselect anything you do not want. No API key is required.
+
+A relative path is interpreted relative to Marchine's process working directory. Simple Go `filepath.Glob` patterns and the explicit directory/** recursive suffix are supported. Discovery skips unrelated files; recursive scans are bounded and require manual selection because utilities may be present.
 
 
 The import screen does not switch sources with `Tab`. Outside active field editing, `S` opens Setup from Info, Credits, and Categories as well as from the main library. Across screens, shortcut hints separate theme-colored **keys** from normal-colored **actions**, with muted separators.
@@ -84,3 +86,5 @@ The import screen does not switch sources with `Tab`. Outside active field editi
 - `T` cycles theme from Setup.
 - Foot uses `Ctrl+Shift+C` for copying selected terminal text and `Ctrl+Shift+V` for pasting.
 - Configuration is saved atomically, normally to `~/.config/marchine/config.toml`. Manual TOML editing remains supported.
+
+Q / View+Menu opens exit confirmation, default No; A/Enter applies, B/Esc cancels.

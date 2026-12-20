@@ -3,7 +3,6 @@ package ui
 import (
 	"fmt"
 	"os/exec"
-	"runtime"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -28,8 +27,8 @@ end`, key)
 
 func footFontZoomCmd(increase bool) tea.Cmd {
 	return func() tea.Msg {
-		if runtime.GOOS == "windows" {
-			return footFontZoomFinishedMsg{Err: fmt.Errorf("use Ctrl+plus/minus in Windows Terminal")}
+		if handled, err := nativeFontZoom(increase); handled {
+			return footFontZoomFinishedMsg{Err: err}
 		}
 		out, err := exec.Command("hyprctl", "eval", fontZoomLua(increase)).CombinedOutput()
 		if err != nil {

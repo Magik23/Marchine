@@ -70,7 +70,7 @@ $tiers = @(foreach ($tier in $catalog) {
     $size = [int]$tier.font
     @{
         guid = [string]$tier.id
-        name = $(if ($size -eq 9) { 'Marchine Dev' } else { "Marchine Dev ($size pt automatic)" })
+        name = $(if ($size -eq 10) { 'Marchine Dev' } else { "Marchine Dev ($size pt automatic)" })
         hidden = $false
         font = @{face='Cascadia Mono';size=$size}
     }

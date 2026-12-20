@@ -22,6 +22,8 @@ func TestDesktopArgsAndPrivateMarker(t *testing.T) {
 			t.Fatal(a)
 		}
 	}
+ expanded := strings.Join(desktopArgsForProfile(`C:\My App\marchine.exe`, "", marker, false, ProfileID, 199, 55), "|")
+ if !strings.Contains(expanded, "--size|199,55") { t.Fatal(expanded) }
 	compact := strings.Join(desktopArgsForProfile(`C:\My App\marchine.exe`, "", marker, false, launchProfiles[3].ID), "|")
 	if !strings.Contains(compact, "--profile|"+launchProfiles[3].ID) || !strings.Contains(compact, "--size|124,48") || strings.Contains(compact, "--fullscreen") || strings.Contains(compact, "--maximized") || strings.Contains(compact, "--pos") {
 		t.Fatal(compact)
@@ -46,9 +48,9 @@ func TestPortableHostIsolation(t *testing.T) {
 	}
 	template := filepath.Join(root,"host","marchine-settings-template.json")
 	if err := os.WriteFile(template, []byte(`{"defaultProfile":"old","launchMode":"fullscreen","centerOnLaunch":true}`),0600); err != nil { t.Fatal(err) }
-	if err := applyPrivateProfile(expected,launchProfiles[2]); err != nil { t.Fatal(err) }
+	if err := applyPrivateProfile(expected,launchProfiles[2],199,55); err != nil { t.Fatal(err) }
 	config, err := os.ReadFile(filepath.Join(root,"host","settings","settings.json"))
-	if err != nil || !strings.Contains(string(config),launchProfiles[2].ID) || !strings.Contains(string(config),"fullscreen") {
+	if err != nil || !strings.Contains(string(config),launchProfiles[2].ID) || !strings.Contains(string(config),"fullscreen") || !strings.Contains(string(config),`"initialCols": 199`) || !strings.Contains(string(config),`"initialRows": 55`) {
 		t.Fatalf("private settings default profile was not selected: %s %v",config,err)
 	}
 	if err := applyPrivateProfile(expected,launchProfiles[3]); err != nil { t.Fatal(err) }

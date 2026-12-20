@@ -27,8 +27,24 @@ type GamepadMsg struct {
 }
 
 func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
+	if m.exitPending {
+		switch action {
+		case gamepad.ActionUp, gamepad.ActionLeft:
+			return m.updateExit(specialKey(tea.KeyLeft))
+		case gamepad.ActionDown, gamepad.ActionRight:
+			return m.updateExit(specialKey(tea.KeyRight))
+		case gamepad.ActionConfirm:
+			return m.updateExit(specialKey(tea.KeyEnter))
+		case gamepad.ActionBack:
+			return m.updateExit(specialKey(tea.KeyEscape))
+		case gamepad.ActionFontIncrease, gamepad.ActionFontDecrease:
+			return m, footFontZoomCmd(action == gamepad.ActionFontIncrease)
+		default:
+			return m, nil
+		}
+	}
 	if action == gamepad.ActionQuit {
-		return m, tea.Quit
+		return m.requestExit()
 	}
 
 	if action == gamepad.ActionSaveToPlaylist {
@@ -131,6 +147,9 @@ func (m *Model) moveGamepadCursor(delta int) {
 }
 
 func (m Model) gamepadKey(action gamepad.Action) (tea.KeyPressMsg, bool) {
+	if m.screen == screenGameImportPath && action == gamepad.ActionMenu {
+		return tea.KeyPressMsg(tea.Key{Code: 'n', Mod: tea.ModCtrl}), true
+	}
 	if (m.screen == screenSetup && m.setupEditing) ||
 		(m.screen == screenGameEditor && m.gameEditing) ||
 		(m.screen == screenGameImportPath) ||

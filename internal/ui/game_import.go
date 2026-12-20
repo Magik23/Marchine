@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -37,9 +38,11 @@ func (m *Model) openGameImport() {
 
 func (m Model) updateGameImportPath(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
+	case "ctrl+n":
+		m.openGameEditor(-1)
 	case "esc":
 		m.screen = screenSetup
-		m.setupField = setupFieldImportGame
+		m.setupField = setupFieldAddGame
 	case "q":
 		// q is valid in a path; only Esc exits this input.
 		m.importPattern += msg.Text
@@ -92,7 +95,7 @@ func (m Model) updateGameImportPreview(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 	}
 	switch msg.String() {
 	case "q":
-		return m, tea.Quit
+		return m.requestExit()
 	case "esc":
 		m.screen = screenGameImportPath
 		m.status = "IMPORT PATH · ENTER TO PREVIEW"
@@ -195,7 +198,7 @@ func (m *Model) commitGameImport() {
 	m.reloadGames()
 	m.importConfirm = false
 	m.screen = screenSetup
-	m.setupField = setupFieldImportGame
+	m.setupField = setupFieldAddGame
 	m.status = fmt.Sprintf("IMPORT COMPLETE · %d ADDED · %d SKIPPED", added, skipped+m.importSkipped)
 }
 
@@ -225,7 +228,7 @@ func (m Model) renderGameImport(width, height int) string {
 	warn := lipgloss.NewStyle().Foreground(t.Warning)
 	innerW := max(46, width-8)
 	var b strings.Builder
-	b.WriteString(accent.Render("IMPORT GAMES"))
+	b.WriteString(accent.Render("ADD GAMES"))
 	b.WriteString(muted.Render("  // PATH / PATTERN · NO FILE BROWSER"))
 	b.WriteString("\n\n")
 	if m.screen == screenGameImportPath {
@@ -238,16 +241,20 @@ func (m Model) renderGameImport(width, height int) string {
 			line = "…" + string(runes[len(runes)-(innerW-4):])
 		}
 		b.WriteString(selected.Render("> " + pad(trim(line, innerW-2), innerW-2)))
-		b.WriteString("\n\n")
+		b.WriteString("\n\n\n")
 		b.WriteString(text.Render(importExample()))
 		b.WriteByte('\n')
 		b.WriteString(muted.Render(importExampleSecondary()))
-		b.WriteString("\n\n")
-		b.WriteString(muted.Render("Exact path, immediate directory, or simple glob. No recursive scan."))
+		b.WriteString("\n\n\n")
+		b.WriteString(muted.Render("Exact path, directory, simple glob, or directory/** for recursive scan."))
 		b.WriteByte('\n')
+		b.WriteString(muted.Render("Recursive results start unselected; choose only trusted game launchers."))
+		b.WriteString("\n\n")
 		b.WriteString(m.renderShortcutHints(shortcutHint{"Enter", "previews matches"}, shortcutHint{"Esc", "returns to Setup"}))
+		b.WriteString("\n\n\n")
+		b.WriteString(muted.Render("Ctrl+N / Menu: manually configure a game"))
 		if strings.HasPrefix(m.status, "IMPORT ERROR") || strings.HasPrefix(m.status, "IMPORT: ") {
-			b.WriteString("\n\n")
+			b.WriteString("\n\n\n")
 			b.WriteString(warn.Render(trim(m.status, innerW)))
 		}
 	} else {
@@ -325,8 +332,20 @@ func (m Model) renderGameImportFooter(width int) string {
 // gameImportKey compares actual launch identities rather than names. Different
 // games may legitimately share the same display title.
 func gameImportKey(g config.GameConfig) string {
-	return g.Command + "\x00" + strings.Join(g.Args, "\x00") + "\x00" + g.WorkingDir
+	if uri, ok := steamURI(g.Command); ok && len(g.Args) == 0 && g.WorkingDir == "" {
+		return uri
+	}
+	command, dir := g.Command, g.WorkingDir
+	if filepath.IsAbs(command) {
+		command = importPathKey(command)
+	}
+	if filepath.IsAbs(dir) {
+		dir = importPathKey(dir)
+	}
+	return command + "\x00" + strings.Join(g.Args, "\x00") + "\x00" + dir
 }
+
+const maxImportMatches = 10000
 
 func discoverImportCandidates(pattern string, existing []config.GameConfig) ([]importCandidate, int, error) {
 	pattern = strings.TrimSpace(pattern)
@@ -337,8 +356,52 @@ func discoverImportCandidates(pattern string, existing []config.GameConfig) ([]i
 	if pattern == "" {
 		return nil, 0, fmt.Errorf("enter a path or pattern")
 	}
+	if rows, skipped, handled, err := platformSteamImport(pattern); handled {
+		if err != nil {
+			return nil, skipped, err
+		}
+		return finalizeImportCandidates(rows, existing, false), skipped, nil
+	}
 	var paths []string
-	if strings.ContainsAny(pattern, "*?[") {
+	recursive := strings.HasSuffix(pattern, string(filepath.Separator)+"**") || strings.HasSuffix(pattern, "/**")
+	if recursive {
+		root := filepath.Clean(strings.TrimSuffix(pattern, "**"))
+		if st, err := os.Stat(root); err != nil || !st.IsDir() {
+			return nil, 0, fmt.Errorf("recursive import requires a readable directory")
+		}
+		const maxVisited = 100000
+		visited := 0
+		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			visited++
+			if visited > maxVisited {
+				return fmt.Errorf("too many files; choose a smaller directory")
+			}
+			if entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
+				return nil
+			}
+			info, err := entry.Info()
+			if err != nil {
+				return err
+			}
+			if !info.Mode().IsRegular() {
+				return nil
+			}
+			if !importableExecutable(path, info.Mode()) && !recursiveShortcutExtension(path) {
+				return nil
+			}
+			paths = append(paths, path)
+			if len(paths) > maxImportMatches {
+				return fmt.Errorf("too many matches; choose a smaller directory")
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, 0, err
+		}
+	} else if _, statErr := os.Stat(pattern); statErr != nil && strings.ContainsAny(pattern, "*?[") {
 		var err error
 		paths, err = filepath.Glob(pattern)
 		if err != nil {
@@ -361,16 +424,11 @@ func discoverImportCandidates(pattern string, existing []config.GameConfig) ([]i
 			paths = []string{pattern}
 		}
 	}
-	const maxImportMatches = 10000
 	if len(paths) > maxImportMatches {
 		return nil, 0, fmt.Errorf("too many matches (%d); refine the pattern", len(paths))
 	}
 	_, gioErr := exec.LookPath("gio")
-	seen := make(map[string]bool, len(existing)+len(paths))
 	missingGio := false
-	for _, g := range existing {
-		seen[gameImportKey(g)] = true
-	}
 	var candidates []importCandidate
 	skipped := 0
 	for _, path := range paths {
@@ -399,6 +457,8 @@ func discoverImportCandidates(pattern string, existing []config.GameConfig) ([]i
 			}
 			c.kind = "DESKTOP"
 			c.game = config.GameConfig{Name: name, Command: "gio", Args: []string{"launch", abs}}
+		} else if special, ok := platformImportCandidate(abs); ok {
+			c = special
 		} else {
 			if !importableExecutable(abs, st.Mode()) {
 				skipped++
@@ -407,6 +467,31 @@ func discoverImportCandidates(pattern string, existing []config.GameConfig) ([]i
 			c.kind = "EXECUTABLE"
 			c.game = config.GameConfig{Name: nativeImportName(abs), Command: abs, WorkingDir: filepath.Dir(abs)}
 		}
+		candidates = append(candidates, c)
+	}
+	if missingGio && len(candidates) == 0 {
+		return nil, skipped, fmt.Errorf("gio is required to import .desktop shortcuts")
+	}
+	return finalizeImportCandidates(candidates, existing, recursive), skipped, nil
+}
+
+func recursiveShortcutExtension(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".desktop":
+		return allowDesktopImport()
+	case ".lnk", ".url":
+		return !allowDesktopImport()
+	}
+	return false
+}
+
+func finalizeImportCandidates(candidates []importCandidate, existing []config.GameConfig, recursive bool) []importCandidate {
+	seen := make(map[string]bool, len(existing)+len(candidates))
+	for _, g := range existing {
+		seen[gameImportKey(g)] = true
+	}
+	for i := range candidates {
+		c := &candidates[i]
 		c.game.Name = strings.TrimSpace(strings.Map(func(r rune) rune {
 			if r < 0x20 || r == 0x7f {
 				return ' '
@@ -415,12 +500,8 @@ func discoverImportCandidates(pattern string, existing []config.GameConfig) ([]i
 		}, c.game.Name))
 		key := gameImportKey(c.game)
 		c.duplicate = seen[key]
-		c.selected = !c.duplicate
+		c.selected = !c.duplicate && !recursive
 		seen[key] = true
-		candidates = append(candidates, c)
-	}
-	if missingGio && len(candidates) == 0 {
-		return nil, skipped, fmt.Errorf("gio is required to import .desktop shortcuts")
 	}
 	sort.SliceStable(candidates, func(i, j int) bool {
 		a, b := strings.ToLower(candidates[i].game.Name), strings.ToLower(candidates[j].game.Name)
@@ -429,7 +510,7 @@ func discoverImportCandidates(pattern string, existing []config.GameConfig) ([]i
 		}
 		return a < b
 	})
-	return candidates, skipped, nil
+	return candidates
 }
 
 // This parser reads only metadata; it deliberately does NOT interpret Exec= or

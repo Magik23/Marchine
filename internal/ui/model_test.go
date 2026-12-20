@@ -1045,28 +1045,31 @@ func TestHideNonArcadeQuickSettingPersists(t *testing.T) {
 
 func TestQuitIsAvailableFromSetupAndController(t *testing.T) {
 	m := NewModel(config.Default(), "", false, true)
-	m.width = minTerminalWidth
-	m.height = minTerminalHeight
+	m.width, m.height = minTerminalWidth, minTerminalHeight
 	m.openSetup()
-
-	_, cmd := m.Update(tea.KeyPressMsg(tea.Key{Code: 'q', Text: "q"}))
-	if cmd == nil {
-		t.Fatal("Q should quit from Setup when not editing a field")
+	next, cmd := m.Update(textKey("q"))
+	m = next.(Model)
+	if cmd != nil || !m.exitPending || m.exitYes {
+		t.Fatal("quit must default to No")
 	}
-	if _, ok := cmd().(tea.QuitMsg); !ok {
-		t.Fatal("Q did not return a Bubble Tea quit message")
+	next, cmd = m.Update(specialKey(tea.KeyEnter))
+	m = next.(Model)
+	if cmd != nil || m.exitPending || m.screen != screenSetup {
+		t.Fatal("No must restore Setup")
 	}
-
-	m = NewModel(config.Default(), "", false, true)
 	m.width = minTerminalWidth - 1
-	m.height = minTerminalHeight
-
-	_, cmd = m.Update(GamepadMsg{Action: gamepad.ActionQuit})
+	next, cmd = m.Update(GamepadMsg{Action: gamepad.ActionQuit})
+	m = next.(Model)
+	if cmd != nil || !m.exitPending || m.exitYes {
+		t.Fatal("small terminal must prompt")
+	}
+	next, _ = m.Update(GamepadMsg{Action: gamepad.ActionRight})
+	_, cmd = next.(Model).Update(GamepadMsg{Action: gamepad.ActionConfirm})
 	if cmd == nil {
-		t.Fatal("controller quit chord should work even below minimum geometry")
+		t.Fatal("Yes must quit")
 	}
 	if _, ok := cmd().(tea.QuitMsg); !ok {
-		t.Fatal("controller quit action did not return a Bubble Tea quit message")
+		t.Fatal("expected QuitMsg")
 	}
 }
 

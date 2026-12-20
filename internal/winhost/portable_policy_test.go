@@ -20,18 +20,18 @@ func TestPortableHostPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	for k, want := range map[string]any{
-		"defaultProfile": ProfileID,
-		"launchMode": "fullscreen",
-		"centerOnLaunch": true,
-		"initialPosition": "0,0",
-		"initialCols": float64(launchCols),
-		"initialRows": float64(launchRows),
-		"alwaysShowTabs": false,
-		"showTabsInTitlebar": false,
+		"defaultProfile":              ProfileID,
+		"launchMode":                  "fullscreen",
+		"centerOnLaunch":              true,
+		"initialPosition":             "0,0",
+		"initialCols":                 float64(launchCols),
+		"initialRows":                 float64(launchRows),
+		"alwaysShowTabs":              false,
+		"showTabsInTitlebar":          false,
 		"showTerminalTitleInTitlebar": true,
-		"windowingBehavior": "useNew",
-		"firstWindowPreference": "defaultProfile",
-		"alwaysOnTop": false,
+		"windowingBehavior":           "useNew",
+		"firstWindowPreference":       "defaultProfile",
+		"alwaysOnTop":                 false,
 	} {
 		if cfg[k] != want {
 			t.Errorf("host setting %s = %v, expected %v", k, cfg[k], want)
@@ -40,15 +40,19 @@ func TestPortableHostPolicy(t *testing.T) {
 	profiles := cfg["profiles"].(map[string]any)
 	defaults := profiles["defaults"].(map[string]any)
 	for k, want := range map[string]any{
-		"padding": "8, 0, 8, 8",
-		"opacity": float64(100),
-		"useAcrylic": false,
-		"scrollbarState": "hidden",
+		"padding":                  "8, 0, 8, 8",
+		"opacity":                  float64(100),
+		"useAcrylic":               false,
+		"scrollbarState":           "hidden",
 		"suppressApplicationTitle": true,
 	} {
 		if defaults[k] != want {
 			t.Errorf("profile default %s = %v, expected %v", k, defaults[k], want)
 		}
+	}
+	font := defaults["font"].(map[string]any)
+	if font["size"] != float64(launchProfiles[0].Font) {
+		t.Error("default font does not match preferred launch tier")
 	}
 	disabled := map[string]bool{}
 	f11Bound := false

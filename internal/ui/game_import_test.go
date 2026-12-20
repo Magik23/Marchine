@@ -195,7 +195,7 @@ func TestImportOneAtomicSaveAndCancellation(t *testing.T) {
 	m = next.(Model)
 	next, _ = m.updateGameImportPreview(textKey("y"))
 	m = next.(Model)
-	if m.screen != screenSetup || m.setupField != setupFieldImportGame || len(m.games) != 3 {
+	if m.screen != screenSetup || m.setupField != setupFieldAddGame || len(m.games) != 3 {
 		t.Fatalf("commit did not refresh games: screen=%d games=%d status=%s", m.screen, len(m.games), m.status)
 	}
 	loaded, err := config.Load(path)
@@ -250,5 +250,25 @@ func TestDesktopHandoffClassification(t *testing.T) {
 	}
 	if isDesktopGameLaunch("wine", []string{"game.exe"}) || isDesktopGameLaunch("gio", []string{"open", "game.desktop"}) {
 		t.Fatal("ordinary executable incorrectly classified as desktop handoff")
+	}
+}
+
+func TestRecursiveImportRequiresSelection(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "Nested Game")
+	if err := os.Mkdir(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	name := "Game"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte("fixture"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	rows, _, err := discoverImportCandidates(filepath.Join(root, "**"), nil)
+	if err != nil || len(rows) != 1 || rows[0].selected || rows[0].game.Command != path || rows[0].game.WorkingDir != dir {
+		t.Fatalf("recursive import: %+v %v", rows, err)
 	}
 }

@@ -1,0 +1,72 @@
+package ui
+
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+)
+
+func (m Model) requestExit() (tea.Model, tea.Cmd) {
+	m.exitPending = true
+	m.exitYes = false
+	return m, nil
+}
+
+func (m Model) updateExit(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "left", "up":
+		m.exitYes = false
+	case "right", "down":
+		m.exitYes = true
+	case "tab", "shift+tab":
+		m.exitYes = !m.exitYes
+	case "esc", "n", "N":
+		m.exitPending = false
+	case "enter":
+		if m.exitYes {
+			return m, tea.Quit
+		}
+		m.exitPending = false
+	case "y", "Y":
+		return m, tea.Quit
+	}
+	return m, nil
+}
+
+func (m Model) renderExit(background string, w, h int) string {
+	selected := lipgloss.NewStyle().Foreground(m.theme.SelectText).Background(m.theme.Selection).Bold(true)
+	normal := lipgloss.NewStyle().Foreground(m.theme.Text)
+	no, yes := normal.Render(" NO "), normal.Render(" YES ")
+	if m.exitYes {
+		yes = selected.Render(" YES ")
+	} else {
+		no = selected.Render(" NO ")
+	}
+	title := lipgloss.NewStyle().Foreground(m.theme.Accent).Bold(true).Render("EXIT MARCHINE?")
+	choices := no + "    " + yes
+	box := lipgloss.NewStyle().Border(lipgloss.NormalBorder()).
+		BorderForeground(m.theme.Border).Width(26).Padding(1, 2).
+		Align(lipgloss.Center).Render(title + "\n\n" + choices)
+	if lipgloss.Width(box) > w || lipgloss.Height(box) > h {
+		// Keep confirmation usable even when the terminal is below its minimum.
+		if h < 3 {
+			return lipgloss.Place(w, h, lipgloss.Center, lipgloss.Center, trim(choices, w))
+		}
+		return lipgloss.Place(w, h, lipgloss.Center, lipgloss.Center, trim(title, w)+"\n"+trim(choices, w))
+	}
+	// Compose in terminal cells, preserving ANSI styling and wide characters.
+	base := lipgloss.NewLayer(background)
+	dialog := lipgloss.NewLayer(box).X((w - lipgloss.Width(box)) / 2).Y((h - lipgloss.Height(box)) / 2).Z(1)
+	canvas := lipgloss.NewCanvas(w, h)
+	content := canvas.Compose(lipgloss.NewCompositor(base, dialog)).Render()
+	// Canvas.Render trims trailing whitespace; restore the viewport dimensions.
+	lines := strings.Split(content, "\n")
+	for len(lines) < h {
+		lines = append(lines, "")
+	}
+	for i := range lines {
+		lines[i] += strings.Repeat(" ", max(0, w-lipgloss.Width(lines[i])))
+	}
+	return strings.Join(lines, "\n")
+}

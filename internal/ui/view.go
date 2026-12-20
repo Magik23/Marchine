@@ -50,7 +50,11 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 	}
 
 	if terminalTooSmall(w, h) {
-		v := tea.NewView(m.renderTerminalTooSmall(w, h, top == 0))
+		content := m.renderTerminalTooSmall(w, h, top == 0)
+		if m.exitPending {
+			content = m.renderExit(content, w, h)
+		}
+		v := tea.NewView(content)
 		v.AltScreen = true
 		return configurePlatformView(v, m.theme, m.cfg.WindowsBackground)
 	}
@@ -145,12 +149,15 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 	// is anchored to the last row of that viewport so moving between Library,
 	// Info, Credits, Categories and Setup can never make the bottom menu jump.
 	if displayHint != "" {
-		last := len(parts)-1
+		last := len(parts) - 1
 		parts[last] = trim(parts[last], footerWidth) + displayHint
 	}
 	content := composePage(parts, contentHeight, top == 0)
 	content = frameViewportWithTop(content, w, h, top)
 
+	if m.exitPending {
+		content = m.renderExit(content, w, h)
+	}
 	v := tea.NewView(content)
 	v.AltScreen = true
 	return configurePlatformView(v, m.theme, m.cfg.WindowsBackground)
@@ -1349,17 +1356,20 @@ func (m Model) renderSetup(width, height int) string {
 	b.WriteByte('\n')
 	b.WriteString(muted.Render("Empty primary ROM path uses MAME auto-detect; extra paths remain intact."))
 	b.WriteString("\n\n")
+	if height >= 34 {
+		b.WriteString(muted.Render(strings.Repeat("─", innerW)))
+		b.WriteString("\n\n")
+	}
 
 	// ARCADE stays first, matching Marchine's source order.
 	b.WriteString(accent.Render("GAMES SETUP"))
 	b.WriteString(muted.Render(fmt.Sprintf("  // %d CONFIGURED", len(m.cfg.Games))))
-	b.WriteByte('\n')
+	b.WriteString("\n\n")
 	for _, action := range []struct {
 		field int
 		label string
 	}{
-		{setupFieldAddGame, "ADD GAME"},
-		{setupFieldImportGame, "IMPORT GAMES"},
+		{setupFieldAddGame, "ADD GAMES"},
 		{setupFieldEditGame, "EDIT GAME"},
 		{setupFieldRemoveGame, "REMOVE GAME"},
 	} {
@@ -1371,6 +1381,9 @@ func (m Model) renderSetup(width, height int) string {
 			b.WriteString(text.Render(row))
 		}
 		b.WriteByte('\n')
+		if height >= 34 {
+			b.WriteByte('\n')
+		}
 	}
 	b.WriteByte('\n')
 	b.WriteString(m.renderShortcutHints(shortcutHint{"Ctrl+S", "saves a game in Add/Edit."}))
@@ -1379,11 +1392,27 @@ func (m Model) renderSetup(width, height int) string {
 		b.WriteString(muted.Render(trim(m.status, innerW)))
 	}
 
+	// Spend spare rows on separation, never on displacing the footer or status.
+	body := b.String()
+	room := height - 4 - lipgloss.Height(body)
+	if room > 0 {
+		body = strings.Replace(body, "\n"+muted.Render("LIBRARY "), "\n\n"+muted.Render("LIBRARY "), 1)
+		room--
+	}
+	if room > 0 {
+		body = strings.Replace(body, "\n"+muted.Render("CONFIG "), "\n\n"+muted.Render("CONFIG "), 1)
+		room--
+	}
+	if room > 0 {
+		hint := m.renderShortcutHints(shortcutHint{"Ctrl+S", "saves Arcade settings"}, shortcutHint{"R", "refreshes Arcade."})
+		body = strings.Replace(body, "\n\n"+hint, "\n\n\n"+hint, 1)
+	}
+
 	return panel.
 		Width(max(50, width)).
 		Height(max(16, height)).
 		Padding(1, 2).
-		Render(b.String())
+		Render(body)
 }
 
 func (m Model) renderSetupField(
@@ -1577,13 +1606,19 @@ func (m Model) renderInfo(width, height int) string {
 			innerW-leftW-gapW,
 		)
 
+		leftBody := section("ABOUT MARCHINE", about) + "\n\n" +
+			section("SOURCES", sources) + "\n\n" +
+			section("OPTIONAL DISPLAY ROTATION", rotation) + "\n\n\n" + quickSettingsBlock
+		roomierLeft := section("ABOUT MARCHINE", about) + "\n\n\n" +
+			section("SOURCES", sources) + "\n\n\n" +
+			section("OPTIONAL DISPLAY ROTATION", rotation) + "\n\n\n" + quickSettingsBlock
+		if lipgloss.Height(lipgloss.NewStyle().Width(leftW).Render(roomierLeft)) <= height-4 {
+			leftBody = roomierLeft
+		}
 		left := lipgloss.NewStyle().
 			Width(leftW).
 			Render(
-				section("ABOUT MARCHINE", about) + "\n\n" +
-					section("SOURCES", sources) + "\n\n" +
-					section("OPTIONAL DISPLAY ROTATION", rotation) + "\n\n\n" +
-					quickSettingsBlock,
+				leftBody,
 			)
 
 		// Keep both complete reference lists visible at the 124x48 minimum.
@@ -1699,9 +1734,14 @@ func (m Model) renderCredits(width, height int) string {
 			artBlock,
 		)
 	} else {
-		body += muted.Render(
-			creditsText,
-		) + "\n\n"
+		copyText := muted.Render(creditsText)
+		gap := "\n\n"
+		roomierCopy := muted.Render(strings.ReplaceAll(creditsText, "\n\n", "\n\n\n"))
+		if lipgloss.Height(body+roomierCopy+"\n\n\n"+artRaw) <= height-4 {
+			copyText = roomierCopy
+			gap = "\n\n\n"
+		}
+		body += copyText + gap
 
 		if artW <= innerW {
 			body += lipgloss.NewStyle().

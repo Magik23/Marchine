@@ -11,7 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-		"os"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -37,8 +37,12 @@ func DesktopArgs(exe, configPath, marker string, demo bool) []string {
 	return desktopArgsForProfile(exe, configPath, marker, demo, ProfileID)
 }
 
-func desktopArgsForProfile(exe, configPath, marker string, demo bool, profile string) []string {
-	args := []string{"--window", "new", "--size", fmt.Sprintf("%d,%d", launchCols, launchRows), "new-tab", "--profile", profile,
+func desktopArgsForProfile(exe, configPath, marker string, demo bool, profile string, grid ...int) []string {
+	cols, rows := launchCols, launchRows
+	if len(grid) == 2 {
+		cols, rows = grid[0], grid[1]
+	}
+	args := []string{"--window", "new", "--size", fmt.Sprintf("%d,%d", cols, rows), "new-tab", "--profile", profile,
 		"--title", marker, "--suppressApplicationTitle", "--startingDirectory", filepath.Dir(exe),
 		exe, "--windows-marker", marker}
 	if configPath != "" {
@@ -87,7 +91,7 @@ func logLaunchPlan(p launchPlan) {
 		return
 	}
 	defer f.Close()
-	fmt.Fprintf(f, "%s Launch plan: %dx%d grid, %dpt, dpi=%d, estimated restored %dx%d, work known=%t, fits estimate=%t, compact target=%t\n", time.Now().Format(time.RFC3339), launchCols, launchRows, p.Profile.Font, p.DPI, p.Width, p.Height, p.WorkKnown, p.Fits, p.Compact)
+	fmt.Fprintf(f, "%s Launch plan: %dx%d grid, %dpt, dpi=%d, estimated restored %dx%d, work known=%t, fits estimate=%t, compact target=%t\n", time.Now().Format(time.RFC3339), p.Cols, p.Rows, p.Profile.Font, p.DPI, p.Width, p.Height, p.WorkKnown, p.Fits, p.Compact)
 }
 
 // The installed Marchine executable lives in bin; its private portable host
@@ -111,7 +115,7 @@ func requirePortableHost(exe string) (string, error) {
 // the profile given to new-tab. Generate our private settings from the
 // app-owned template and set defaultProfile to the very same font tier.
 // Never touch a system Terminal settings file.
-func applyPrivateProfile(host string, profile launchProfile) error {
+func applyPrivateProfile(host string, profile launchProfile, grid ...int) error {
 	dir := filepath.Dir(host)
 	template, err := os.ReadFile(filepath.Join(dir, "marchine-settings-template.json"))
 	if err != nil {
@@ -129,6 +133,10 @@ func applyPrivateProfile(host string, profile launchProfile) error {
 		return err
 	}
 	settings["defaultProfile"] = id
+	if len(grid) == 2 {
+		settings["initialCols"], _ = json.Marshal(grid[0])
+		settings["initialRows"], _ = json.Marshal(grid[1])
+	}
 	out, err := json.MarshalIndent(settings, "", "  ")
 	if err != nil {
 		return err
@@ -185,11 +193,11 @@ func LaunchDesktop(exe, configPath string, demo bool) error {
 	}
 	marker := markerPrefix + hex.EncodeToString(nonce[:])
 	plan := currentLaunchPlan()
-	if err := applyPrivateProfile(host, plan.Profile); err != nil {
+	if err := applyPrivateProfile(host, plan.Profile, plan.Cols, plan.Rows); err != nil {
 		return err
 	}
 	logLaunchPlan(plan)
-	args := desktopArgsForProfile(exe, configPath, marker, demo, plan.Profile.ID)
+	args := desktopArgsForProfile(exe, configPath, marker, demo, plan.Profile.ID, plan.Cols, plan.Rows)
 	// Native centering is app-private in the portable settings; do not pass
 	// an estimated --pos or override the user's display scaling.
 	cmd := exec.Command(host, args...)

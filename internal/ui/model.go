@@ -71,7 +71,6 @@ const (
 	setupFieldMAME = iota
 	setupFieldROM
 	setupFieldAddGame
-	setupFieldImportGame
 	setupFieldEditGame
 	setupFieldRemoveGame
 	setupFieldCount
@@ -109,6 +108,8 @@ type Model struct {
 	launching   bool
 	demo        bool
 
+	exitPending    bool
+	exitYes        bool
 	screen         screenMode
 	overlayHistory []screenMode
 	setupField     int
@@ -248,7 +249,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Err != nil {
 			m.status = "LAUNCH FAILED: " + msg.Err.Error()
 		} else if msg.DesktopHandoff {
-			// gio launch normally hands off to another process and exits
+			// Desktop activation normally hands off to another process and exits
 			// before the game does. Do not refocus fullscreen Marchine over
 			// the new window or claim the game has already returned.
 			m.status = "LAUNCH REQUEST SENT · " + strings.ToUpper(msg.Name)
@@ -308,6 +309,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateGamepad(msg.Action)
 
 	case tea.KeyPressMsg:
+		if m.exitPending {
+			return m.updateExit(msg)
+		}
 		// Foot uses Ctrl+Shift+C/V for clipboard operations. Ignore Ctrl+C
 		// throughout Marchine rather than interpreting it as Quit. Handle it
 		// before screen dispatch, including when the terminal is too small.
@@ -362,7 +366,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.width > 0 && m.height > 0 && terminalTooSmall(m.width, m.height) {
 			switch msg.String() {
 			case "q":
-				return m, tea.Quit
+				return m.requestExit()
 			}
 			return m, nil
 		}
@@ -418,7 +422,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		key := msg.String()
 		switch key {
 		case "q":
-			return m, tea.Quit
+			return m.requestExit()
 		case "i", "I", "ctrl+k":
 			m.openInfo()
 		case "o", "O", "ctrl+g":
@@ -508,6 +512,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 				name := g.Name
 				restoreFullscreen := marchineHyprlandFullscreen()
+
+				if g.Source != library.SourceArcade && platformLaunchHandoff(g.Command) {
+					command, args, workingDir := g.Command, append([]string(nil), g.Args...), g.WorkingDir
+					return m, func() tea.Msg {
+						return launchFinishedMsg{
+							Name: name, Err: launchPlatformHandoff(command, args, workingDir),
+							RestoreFullscreen: restoreFullscreen, DesktopHandoff: true,
+						}
+					}
+				}
 
 				// Arcade/MAME is graphical, so keep Marchine's terminal UI alive
 				// behind the game instead of handing the terminal over to MAME.
@@ -659,7 +673,7 @@ func (m Model) updateCategories(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	switch msg.String() {
 	case "q":
-		return m, tea.Quit
+		return m.requestExit()
 	case "esc", "c":
 		m.screen = screenLibrary
 		m.status = "READY"
@@ -741,7 +755,7 @@ func (m *Model) openInfo() {
 func (m Model) updateInfo(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "q":
-		return m, tea.Quit
+		return m.requestExit()
 	case "up", "k", "shift+tab":
 		m.infoSetting = (m.infoSetting - 1 + m.infoSettingsCount()) % m.infoSettingsCount()
 	case "down", "j", "tab":
@@ -782,7 +796,7 @@ func (m *Model) openCredits() {
 func (m Model) updateCredits(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "q":
-		return m, tea.Quit
+		return m.requestExit()
 	case "i", "I", "ctrl+k":
 		m.openInfo()
 	case "s", "S":
@@ -815,7 +829,7 @@ func (m Model) updateSetup(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
 	switch key {
 	case "q":
-		return m, tea.Quit
+		return m.requestExit()
 	case "esc", "s":
 		m.screen = screenLibrary
 		m.status = "READY"
@@ -833,8 +847,6 @@ func (m Model) updateSetup(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				m.setupBuffer = m.setupROM
 			}
 		case setupFieldAddGame:
-			m.openGameEditor(-1)
-		case setupFieldImportGame:
 			m.openGameImport()
 		case setupFieldEditGame:
 			m.openGamePicker(setupFieldEditGame)
@@ -843,7 +855,7 @@ func (m Model) updateSetup(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case "ctrl+s":
 		if m.setupField >= setupFieldAddGame {
-			m.status = "SELECT ADD, IMPORT, EDIT OR REMOVE GAME"
+			m.status = "SELECT ADD, EDIT OR REMOVE GAME"
 			return m, nil
 		}
 		return m.saveSetup()

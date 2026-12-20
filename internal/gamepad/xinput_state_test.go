@@ -48,3 +48,24 @@ func TestXInputDeadZoneAndTriggers(t *testing.T) {
 		t.Fatal(a)
 	}
 }
+
+func TestXInputDefaultButtonsAndFontChords(t *testing.T) {
+	for _, tc := range []struct {
+		mask   uint16
+		action Action
+	}{
+		{1, ActionUp}, {2, ActionDown}, {4, ActionLeft}, {8, ActionRight}, {0x10, ActionMenu}, {0x20, ActionView}, {0x100, ActionHideNonArcade}, {0x200, ActionTheme}, {0x1000, ActionConfirm}, {0x2000, ActionBack}, {0x4000, ActionInfo}, {0x8000, ActionCategories},
+	} {
+		if got := xinputActions(xinputState{Buttons: tc.mask}); len(got) != 1 || !got[tc.action] {
+			t.Fatalf("mask %x: %v", tc.mask, got)
+		}
+	}
+	var pad xinputPad
+	var got []Action
+	for _, buttons := range []uint16{0, 0x20, 0x4020, 0x20, 0x1020, 0x20, 0x220, 0x20, 0} {
+		pad.sample(xinputState{Buttons: buttons}, time.Unix(0, 0), true, func(a Action) { got = append(got, a) })
+	}
+	if want := []Action{ActionFontIncrease, ActionFontDecrease, ActionRotateDisplay}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+}

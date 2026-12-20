@@ -121,7 +121,7 @@ func (m Model) updatePlaylists(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	switch key {
 	case "q":
-		return m, tea.Quit
+		return m.requestExit()
 	case "tab":
 		m.toggleSource()
 	case "esc":
@@ -236,7 +236,7 @@ func (m Model) updatePlaylistSave(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	m.normalizePlaylistCursor()
 	switch msg.String() {
 	case "q":
-		return m, tea.Quit
+		return m.requestExit()
 	case "esc":
 		m.screen = screenLibrary
 		m.status = "READY"

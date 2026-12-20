@@ -126,7 +126,7 @@ func (m Model) updateGamePicker(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	switch key {
 	case "q":
-		return m, tea.Quit
+		return m.requestExit()
 	case "esc":
 		m.screen = screenSetup
 		m.status = "READY"
@@ -220,7 +220,7 @@ func (m Model) updateGameEditor(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	switch key {
 	case "q":
-		return m, tea.Quit
+		return m.requestExit()
 	case "esc":
 		if m.gameIndex >= 0 {
 			m.screen = screenGamePicker
