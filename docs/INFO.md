@@ -34,11 +34,13 @@ The PLAYLISTS view exclusively creates, renames, opens, and deletes playlists; i
 
 For controller font resizing, **hold View first** and tap **X** (larger) or **A** (smaller). The chord suppresses the standalone X/A actions and does not switch sources. View + Menu and View + RB preserve their separate chord behavior. Font zoom requires the focused Marchine Foot desktop window on Hyprland, using `hyprctl`; ordinary terminal font shortcuts work independently. Font changes are not saved between launches.
 
-### Optional display rotation — separate Hyprland utility
+### Optional display rotation — separate Hyprland utility (Linux)
 
 [Hypr Rotate](https://github.com/Magik23/hypr-rotate) is an independent, general-purpose Hyprland utility, not a Marchine or MAME component. It rotates the focused monitor at runtime without writing monitor configuration or changing boot orientation. Install it separately if desired.
 
 A **suggested** keyboard shortcut, **Super+Alt+R**, can be configured in Hyprland and works system-wide, whether Marchine is open or not. This shortcut is a user-defined binding, not a built-in Marchine key. While Marchine is running and receiving controller input, **View + RB** optionally invokes `hypr-rotate` if the command is installed and on `PATH`. Marchine works normally without it.
+
+On Windows, Ctrl+R or View+RB cycles the focused private host monitor through all four orientations (0°, 90°, 180°, 270°) at runtime. Windows Display settings provides recovery; native acceptance pending.
 
 When Marchine's terminal is smaller than **124×48 cells**, it shows a resize/reduce-font hint instead of the full interface. View + A remains usable to decrease font size on supported Hyprland/Foot desktops.
 

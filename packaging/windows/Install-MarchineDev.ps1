@@ -62,7 +62,7 @@ try {
         try {
             $env:GOOS='windows'; $env:GOARCH='amd64'; $env:CGO_ENABLED='0'
             $env:GOTOOLCHAIN='local'; $env:GOPROXY='off'; $env:GOSUMDB='off'
-            Write-Host 'Running native Windows host and geometry tests...'
+            Write-Host 'Running native Windows host policy tests...'
             & $goExe test -mod=vendor ./internal/winhost
             if ($LASTEXITCODE -ne 0) { throw 'Windows host tests failed; installed build was not replaced.' }
             & $goExe test -mod=vendor ./internal/ui -run 'TestDedicatedWindowsFooterGeometry|TestDedicatedWindowsFullscreenHint'

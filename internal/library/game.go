@@ -23,4 +23,9 @@ type Game struct {
 	Args         []string
 	WorkingDir   string
 	CloneOf      string
+	Players      int    `json:",omitempty"`
+	Orientation  string `json:",omitempty"`
+	Video        string `json:",omitempty"`
+	Controls     string `json:",omitempty"`
+	Emulation    string `json:",omitempty"`
 }

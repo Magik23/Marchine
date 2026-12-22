@@ -60,7 +60,7 @@ At the PLAYLISTS manager root, `Esc`/controller B does not switch sources; only 
 
 ## Optional Hyprland cursor behavior
 
-`internal/ui/cursor_timeout.go` temporarily applies a short `cursor:inactive_timeout` at runtime only while the Marchine Foot window is focused and gamepad handling is not suspended. It restores the previous value on blur, game handoff or exit when Marchine still owns the override, without changing `cursor.invisible` or writing Hyprland configuration files. It does nothing outside a supported Hyprland session. Optional `View + RB` display rotation remains delegated to the independently installed `hypr-rotate` executable.
+`internal/ui/cursor_timeout.go` temporarily applies a short `cursor:inactive_timeout` at runtime only while the Marchine Foot window is focused and gamepad handling is not suspended. It restores the previous value on blur, game handoff or exit when Marchine still owns the override, without changing `cursor.invisible` or writing Hyprland configuration files. It does nothing outside a supported Hyprland session. Optional `View + RB` display rotation remains delegated to the independently installed `hypr-rotate` executable. On Windows, the same chord and Ctrl+R use the focused private host monitor and a tested runtime-only native display mode change; no registry update.
 
 ## Arcade driver
 

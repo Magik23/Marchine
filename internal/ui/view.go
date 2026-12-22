@@ -554,7 +554,8 @@ func (m Model) renderCategories(width, height int) string {
 
 	// The complete CatVer-backed category set can be longer than one terminal.
 	// Keep a stable scrolling viewport around the cursor instead of clipping.
-	visibleRows := max(5, height-8)
+	const maxCategoryRows = 24
+	visibleRows := min(maxCategoryRows, max(1, height-7))
 	visibleRows = min(visibleRows, len(filters))
 
 	start := 0
@@ -638,20 +639,6 @@ func (m Model) renderCategories(width, height int) string {
 		}
 	}
 
-	if start > 0 || end < len(filters) {
-		b.WriteByte('\n')
-
-		b.WriteString(
-			muted.Render(
-				fmt.Sprintf(
-					"%d–%d / %d",
-					start+1,
-					end,
-					len(filters),
-				),
-			),
-		)
-	}
 
 	box := lipgloss.NewStyle().
 		Border(lipgloss.NormalBorder()).
@@ -848,29 +835,8 @@ func (m Model) renderList(width, height int) string {
 	var b strings.Builder
 
 	if m.source == library.SourceArcade {
-		// Let wide windows benefit all three Arcade columns instead of giving
-		// nearly every extra cell to NAME. YEAR stays comfortably fixed while
-		// MANUFACTURER receives about a third of the available row width.
-		yearW := 7
-		makerW := max(16, innerW*34/100)
-		nameW := innerW - yearW - makerW - 2
-
-		// Defensive fallback for unusually narrow layouts. Marchine normally
-		// reaches its minimum-terminal gate before this becomes necessary.
-		if nameW < 20 {
-			makerW = max(10, innerW-yearW-22)
-			nameW = innerW - yearW - makerW - 2
-		}
-
-		b.WriteString(
-			muted.Render(
-				pad("NAME", nameW) +
-					" " +
-					pad("YEAR", yearW) +
-					" " +
-					pad("MANUFACTURER", makerW),
-			),
-		)
+		columns := arcadeListColumns(innerW)
+		b.WriteString(muted.Render(arcadeListRow(columns, library.Game{}, "", true)))
 
 		b.WriteByte('\n')
 
@@ -890,20 +856,7 @@ func (m Model) renderList(width, height int) string {
 				marker = "> "
 			}
 
-			row := marker +
-				pad(
-					trim(g.Name, nameW-2),
-					nameW-2,
-				) +
-				" " +
-				pad(
-					trim(g.Year, yearW),
-					yearW,
-				) +
-				" " +
-				trim(g.Manufacturer, makerW)
-
-			row = pad(row, innerW)
+			row := arcadeListRow(columns, g, marker, false)
 
 			if i == m.cursor {
 				b.WriteString(
@@ -1077,24 +1030,20 @@ func (m Model) renderDetail(width, height int) string {
 		}
 
 		if g.Source == library.SourceArcade {
-			meta := strings.Trim(
-				strings.Join(
-					[]string{
-						g.Year,
-						g.Manufacturer,
-					},
-					"  ·  ",
-				),
-				" ·",
-			)
-
-			b.WriteString(
-				text.Render(
-					trim(meta, innerW),
-				),
-			)
-
-			b.WriteByte('\n')
+			// Preserve the sculpture and title. Reserve room for status messages
+			// and render only complete metadata lines within the remaining rows.
+			budget := max(0, height-2-strings.Count(b.String(), "\n"))
+			if detailStatusVisible(m.status) {
+				budget = max(0, budget-2)
+			}
+			for _, line := range arcadeDetailLines(g, innerW) {
+				if budget == 0 {
+					break
+				}
+				b.WriteString(text.Render(line))
+				b.WriteByte('\n')
+				budget--
+			}
 		}
 	} else {
 		b.WriteString(
@@ -1143,7 +1092,12 @@ func (m Model) renderDetail(width, height int) string {
 		}
 	}
 
-	return panel.Render(b.String())
+	content := strings.TrimRight(b.String(), "\n")
+	lines := strings.Split(content, "\n")
+	if len(lines) > max(7, height)-2 {
+		lines = lines[:max(7, height)-2]
+	}
+	return panel.Render(strings.Join(lines, "\n"))
 }
 
 func (m Model) renderFooter(width int) string {
@@ -1679,7 +1633,7 @@ func (m Model) renderCredits(width, height int) string {
 	muted := lipgloss.NewStyle().
 		Foreground(t.Muted)
 
-	creditsText := "MARCHINE — Game Machinery.\n\nCreated and developed by Pierre Dionne.\nAn Albenoir Studio project.\n\nCopyright © 2026 Pierre Dionne (Albenoir Studio).\n\nReleased under GNU GPLv3."
+	creditsText := "MARCHINE — Game Machinery.\n\nCreated and developed by Pierre Dionne.\nAn Albenoir Studio project.\n\nCopyright © 2026 Pierre Dionne (Albenoir Studio).\n\nReleased under GNU GPLv3.\n\nArcade metadata: CatVer 0.289\nAntoPISA / progetto-SNAPS\nwww.progettosnaps.net"
 
 	studioLink := lipgloss.NewStyle().
 		Foreground(t.Accent2).

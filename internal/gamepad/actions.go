@@ -24,9 +24,9 @@ const (
 	ActionInfo
 
 	// Standalone View/Menu/RB actions fire on release; View + Menu quits.
-	// View + RB requests the optional external hypr-rotate utility.
+	// View + RB requests platform-specific display rotation.
 	// This is not a normal Marchine navigation binding; see the chord logic
-	// in manager_linux.go before removing or changing this shortcut.
+	// in chords.go before removing or changing this shortcut.
 	ActionView
 	ActionMenu
 

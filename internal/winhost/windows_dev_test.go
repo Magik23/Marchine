@@ -17,17 +17,18 @@ func TestDesktopArgsAndPrivateMarker(t *testing.T) {
 		t.Fatal("marker contract")
 	}
 	a := strings.Join(DesktopArgs(`C:\My App\marchine.exe`, "", marker, true), "|")
-	for _, want := range []string{"--window|new", "--size|124,48", "--profile|" + ProfileID, "--title|" + marker, "--windows-marker|" + marker, "--demo"} {
+	for _, want := range []string{"--window|new", "--profile|" + ProfileID, "--title|" + marker, "--windows-marker|" + marker, "--demo"} {
 		if !strings.Contains(a, want) {
 			t.Fatal(a)
 		}
 	}
- expanded := strings.Join(desktopArgsForProfile(`C:\My App\marchine.exe`, "", marker, false, ProfileID, 199, 55), "|")
- if !strings.Contains(expanded, "--size|199,55") { t.Fatal(expanded) }
-	compact := strings.Join(desktopArgsForProfile(`C:\My App\marchine.exe`, "", marker, false, launchProfiles[3].ID), "|")
-	if !strings.Contains(compact, "--profile|"+launchProfiles[3].ID) || !strings.Contains(compact, "--size|124,48") || strings.Contains(compact, "--fullscreen") || strings.Contains(compact, "--maximized") || strings.Contains(compact, "--pos") {
-		t.Fatal(compact)
+
+	for _, forbidden := range []string{"--size", "--pos", "--fullscreen", "--maximized"} {
+		if strings.Contains(a, forbidden) {
+			t.Fatal(a)
+		}
 	}
+
 }
 
 func TestPortableHostIsolation(t *testing.T) {
@@ -42,24 +43,16 @@ func TestPortableHostIsolation(t *testing.T) {
 	if _, err := requirePortableHost(exe); err == nil {
 		t.Fatal("missing host must fail closed")
 	}
-	if err := os.MkdirAll(filepath.Join(root,"host","settings"),0700); err != nil { t.Fatal(err) }
-	for _, path := range []string{expected,filepath.Join(root,"host",".portable"),filepath.Join(root,"host","marchine-settings-template.json")} {
-		if err := os.WriteFile(path,nil,0600); err != nil { t.Fatal(err) }
+	if err := os.MkdirAll(filepath.Join(root, "host", "settings"), 0700); err != nil {
+		t.Fatal(err)
 	}
-	template := filepath.Join(root,"host","marchine-settings-template.json")
-	if err := os.WriteFile(template, []byte(`{"defaultProfile":"old","launchMode":"fullscreen","centerOnLaunch":true}`),0600); err != nil { t.Fatal(err) }
-	if err := applyPrivateProfile(expected,launchProfiles[2],199,55); err != nil { t.Fatal(err) }
-	config, err := os.ReadFile(filepath.Join(root,"host","settings","settings.json"))
-	if err != nil || !strings.Contains(string(config),launchProfiles[2].ID) || !strings.Contains(string(config),"fullscreen") || !strings.Contains(string(config),`"initialCols": 199`) || !strings.Contains(string(config),`"initialRows": 55`) {
-		t.Fatalf("private settings default profile was not selected: %s %v",config,err)
+	for _, path := range []string{expected, filepath.Join(root, "host", ".portable"), filepath.Join(root, "host", "settings", "settings.json")} {
+		if err := os.WriteFile(path, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := applyPrivateProfile(expected,launchProfiles[3]); err != nil { t.Fatal(err) }
-	config, err = os.ReadFile(filepath.Join(root,"host","settings","settings.json"))
-	if err != nil || !strings.Contains(string(config),launchProfiles[3].ID) {
-		t.Fatalf("private settings could not be updated atomically: %s %v",config,err)
-	}
-	if host, err := requirePortableHost(exe); err != nil || !samePortableHost(host,expected) {
-		t.Fatalf("private host validation: %q %v",host,err)
+	if host, err := requirePortableHost(exe); err != nil || !samePortableHost(host, expected) {
+		t.Fatalf("private host validation: %q %v", host, err)
 	}
 }
 

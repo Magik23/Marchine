@@ -51,7 +51,7 @@ func importExampleSecondary() string {
 }
 func mamePathHint() string { return `mame.exe or C:\MAME\mame.exe` }
 func rotationHelp() string {
-	return "Display rotation: Windows Display settings.\nMarchine leaves the display configuration unchanged."
+	return "Ctrl+R / View+RB: Rotate focused display.\nRuntime only; Windows Display settings for recovery."
 }
 func controllerFontHint(line func(string, string) string) string {
 	return line("View + X / A", "Font Larger / Smaller")
@@ -72,3 +72,5 @@ func sourcesHelp() string {
 func executableHint() string { return `C:\Games\Example\Game.exe` }
 
 func nativeFontZoom(increase bool) (bool, error) { return true, winhost.ZoomFont(increase) }
+
+func platformRotateDisplay() error { return winhost.RotateDisplay() }

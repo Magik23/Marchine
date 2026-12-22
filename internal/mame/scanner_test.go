@@ -471,7 +471,7 @@ ddonpach=Shooter / Flying Vertical
 	}
 
 	if refreshed.Warning !=
-		"NO ROMS FOUND — SAVED LIBRARY KEPT" {
+		"ROM DIRECTORY UNAVAILABLE — SAVED LIBRARY KEPT" {
 		t.Fatalf(
 			"unexpected warning: %q",
 			refreshed.Warning,
@@ -616,7 +616,7 @@ func TestLegacyCacheIsExplicitDegradedFallback(t *testing.T) {
 	if !res.FromCache || len(res.Games) != 1 {
 		t.Fatalf("legacy fallback lost library: %#v", res)
 	}
-	if res.Warning != "LEGACY CACHE — REFRESH REQUIRED" {
+	if res.Warning != "MAME NOT FOUND — SAVED LIBRARY KEPT" {
 		t.Fatalf("legacy warning=%q", res.Warning)
 	}
 	if res.Diagnostic == "" {
@@ -689,5 +689,35 @@ func TestCacheFileCarriesCurrentSchema(t *testing.T) {
 	}
 	if len(matches) != 0 {
 		t.Fatalf("atomic cache write left temp files: %#v", matches)
+	}
+}
+
+func TestCachedLibraryGetsBundledCategoriesWithoutMAME(t *testing.T) {
+	d := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(d, "cache"))
+	t.Setenv("MARCHINE_DEV_ROOT", filepath.Join(d, "dev"))
+	path, err := cachePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cached := Result{Games: []library.Game{
+		{ROM: "ddonpach", Name: "DoDonPachi", Category: "UNCLASSIFIED", Vertical: true},
+		{ROM: "sf2", Name: "Street Fighter II", RawCategory: "Sports / Soccer", Category: "SPORTS"},
+	}, Warning: "CATVER NOT FOUND — ARCADE FILTERS LIMITED"}
+	if err := writeCache(path, cached); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.ArcadeConfig{Enabled: true, MAMECommand: filepath.Join(d, "missing-mame")}
+	for _, force := range []bool{false, true} {
+		res, err := Load(cfg, force)
+		if err != nil || !res.FromCache || len(res.Games) != 2 {
+			t.Fatalf("cache: %#v %v", res, err)
+		}
+		if res.Games[0].Category != "SHMUPS" || !res.Games[0].Vertical || res.Games[1].Category != "SPORTS" {
+			t.Fatalf("categories: %#v", res.Games)
+		}
+		if res.CatVerUsed != bundledCatVerSource {
+			t.Fatalf("source: %s", res.CatVerUsed)
+		}
 	}
 }

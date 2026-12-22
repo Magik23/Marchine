@@ -19,7 +19,7 @@ import (
 	"github.com/magik23/marchine/internal/library"
 )
 
-const cacheSchema = "marchine-index-v4"
+const cacheSchema = "marchine-index-v5"
 
 var errCacheSchema = errors.New("unsupported Marchine cache schema")
 
@@ -66,8 +66,20 @@ type machineXML struct {
 		Status string `xml:"status,attr"`
 	} `xml:"driver"`
 	Displays []struct {
-		Rotate string `xml:"rotate,attr"`
+		Rotate  string `xml:"rotate,attr"`
+		Width   int    `xml:"width,attr"`
+		Height  int    `xml:"height,attr"`
+		Refresh string `xml:"refresh,attr"`
+		Type    string `xml:"type,attr"`
 	} `xml:"display"`
+	Input struct {
+		Players  int `xml:"players,attr"`
+		Controls []struct {
+			Type    string `xml:"type,attr"`
+			Ways    string `xml:"ways,attr"`
+			Buttons int    `xml:"buttons,attr"`
+		} `xml:"control"`
+	} `xml:"input"`
 }
 
 func Load(cfg config.ArcadeConfig, force bool) (Result, error) {
@@ -115,7 +127,11 @@ func Load(cfg config.ArcadeConfig, force bool) (Result, error) {
 
 	roms, err := discoverROMs(romPaths)
 	if err != nil {
-		if res, ok := cacheFallback(saved, legacy, cfg, "REFRESH FAILED — SAVED LIBRARY KEPT", err); ok {
+		warning := "REFRESH FAILED — SAVED LIBRARY KEPT"
+		if errors.Is(err, os.ErrNotExist) {
+			warning = "ROM DIRECTORY UNAVAILABLE — SAVED LIBRARY KEPT"
+		}
+		if res, ok := cacheFallback(saved, legacy, cfg, warning, err); ok {
 			return res, nil
 		}
 		return Result{}, err
@@ -138,15 +154,9 @@ func Load(cfg config.ArcadeConfig, force bool) (Result, error) {
 
 	version := readVersion(mamePath)
 	catver := detectCatVerForMAME(cfg.CatVerPath, mamePath)
-
-	categories := map[string]string{}
-	warning := ""
-	if catver != "" {
-		categories, err = ParseCatVer(catver)
-		if err != nil {
-			warning = "CATVER READ FAILED"
-			categories = map[string]string{}
-		}
+	categories, catver, warning, err := loadCategoryMetadata(catver)
+	if err != nil {
+		return Result{}, err
 	}
 
 	games, err := parseInstalledMachines(mamePath, roms, categories, cfg)
@@ -163,10 +173,6 @@ func Load(cfg config.ArcadeConfig, force bool) (Result, error) {
 		ROMPaths:    romPaths,
 		CatVerUsed:  catver,
 		Warning:     warning,
-	}
-
-	if catver == "" && res.Warning == "" {
-		res.Warning = "CATVER NOT FOUND — ARCADE FILTERS LIMITED"
 	}
 
 	if cache != "" {
@@ -190,7 +196,7 @@ func cacheFallback(saved, legacy *cacheFile, cfg config.ArcadeConfig, warning st
 	}
 
 	if legacy != nil {
-		return resultFromCache(*legacy, cfg, "LEGACY CACHE — REFRESH REQUIRED", diagnostic), true
+		return resultFromCache(*legacy, cfg, warning, diagnostic), true
 	}
 
 	return Result{}, false
@@ -205,6 +211,12 @@ func resultFromCache(c cacheFile, cfg config.ArcadeConfig, warningOverride, diag
 
 	games := cloneGames(r.Games)
 	hydrateLaunchConfig(games, cfg)
+	if enrichCachedCategories(games) && r.CatVerUsed == "" {
+		r.CatVerUsed = bundledCatVerSource
+		if warning == "CATVER NOT FOUND — ARCADE FILTERS LIMITED" {
+			warning = ""
+		}
+	}
 
 	return Result{
 		Games:       games,
@@ -358,10 +370,6 @@ func discoverROMs(paths []string) (map[string]bool, error) {
 	for _, dir := range paths {
 		entries, err := os.ReadDir(dir)
 
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-
 		if err != nil {
 			return nil, fmt.Errorf("read ROM path %s: %w", dir, err)
 		}
@@ -473,6 +481,7 @@ func parseInstalledMachines(
 		browseCategory := BrowseCategory(rawCategory, mx.Description)
 		nonArcade := IsNonArcade(rawCategory, mx.Description)
 		vertical := isVerticalMachine(mx)
+		orientation, video, controls := arcadeTechnicalMetadata(mx)
 
 		games = append(games, library.Game{
 			ID:           "mame:" + name,
@@ -489,6 +498,11 @@ func parseInstalledMachines(
 			WorkingDir:   mameWorkingDir(mamePath),
 			Args:         LaunchArgs(name, cfg.ROMPaths),
 			CloneOf:      mx.CloneOf,
+			Players:      mx.Input.Players,
+			Orientation:  orientation,
+			Video:        video,
+			Controls:     controls,
+			Emulation:    mx.Driver.Status,
 		})
 	}
 

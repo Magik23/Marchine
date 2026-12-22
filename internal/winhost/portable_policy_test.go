@@ -23,9 +23,8 @@ func TestPortableHostPolicy(t *testing.T) {
 		"defaultProfile":              ProfileID,
 		"launchMode":                  "fullscreen",
 		"centerOnLaunch":              true,
-		"initialPosition":             "0,0",
-		"initialCols":                 float64(launchCols),
-		"initialRows":                 float64(launchRows),
+		"initialCols":                 float64(124),
+		"initialRows":                 float64(48),
 		"alwaysShowTabs":              false,
 		"showTabsInTitlebar":          false,
 		"showTerminalTitleInTitlebar": true,
@@ -35,6 +34,11 @@ func TestPortableHostPolicy(t *testing.T) {
 	} {
 		if cfg[k] != want {
 			t.Errorf("host setting %s = %v, expected %v", k, cfg[k], want)
+		}
+	}
+	for _, key := range []string{"initialPosition"} {
+		if _, exists := cfg[key]; exists {
+			t.Errorf("unexpected explicit startup geometry setting %s", key)
 		}
 	}
 	profiles := cfg["profiles"].(map[string]any)
@@ -51,8 +55,22 @@ func TestPortableHostPolicy(t *testing.T) {
 		}
 	}
 	font := defaults["font"].(map[string]any)
-	if font["size"] != float64(launchProfiles[0].Font) {
-		t.Error("default font does not match preferred launch tier")
+	if font["size"] != float64(8) {
+		t.Error("default font is not the fixed 8pt size")
+	}
+	count := 0
+	for _, item := range profiles["list"].([]any) {
+		profile := item.(map[string]any)
+		if profile["hidden"] == true {
+			continue
+		}
+		count++
+		if profile["guid"] != ProfileID || profile["font"] != nil {
+			t.Error("unexpected visible profile or font override")
+		}
+	}
+	if count != 1 {
+		t.Fatal("expected one visible Marchine profile")
 	}
 	disabled := map[string]bool{}
 	f11Bound := false

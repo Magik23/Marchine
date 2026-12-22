@@ -10,7 +10,6 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 # Windows PowerShell 5.1: allow TLS 1.2 in this process only.
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $version = 'v1.25.3131.0'
 $api = "https://api.github.com/repos/microsoft/terminal/releases/tags/$version"
 $downloadPrefix = "https://github.com/microsoft/terminal/releases/download/$version/"
@@ -62,23 +61,11 @@ if (-not (Test-Path -LiteralPath (Join-Path $hostStage 'WindowsTerminal.exe') -P
 $settingsDir = Join-Path $hostStage 'settings'
 New-Item -ItemType Directory -Force -Path $settingsDir | Out-Null
 $settings = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'portable-terminal-settings.json') | ConvertFrom-Json
-$catalog = Get-Content -Raw -LiteralPath (Join-Path $repo 'internal\winhost\launch_profiles.json') | ConvertFrom-Json
 $settings.profiles.defaults.commandline = ('"' + (Join-Path $Bin 'marchine.exe') + '"')
 $settings.profiles.defaults.startingDirectory = $Bin
 $settings.profiles.defaults.icon = Join-Path $Bin 'marchine.ico'
-$tiers = @(foreach ($tier in $catalog) {
-    $size = [int]$tier.font
-    @{
-        guid = [string]$tier.id
-        name = $(if ($size -eq 10) { 'Marchine Dev' } else { "Marchine Dev ($size pt automatic)" })
-        hidden = $false
-        font = @{face='Cascadia Mono';size=$size}
-    }
-})
-$settings.profiles.list = @($settings.profiles.list) + $tiers
 $privateSettings = ConvertTo-Json -InputObject $settings -Depth 15
-[IO.File]::WriteAllText((Join-Path $hostStage 'marchine-settings-template.json'),$privateSettings,(New-Object System.Text.UTF8Encoding($false)))
 [IO.File]::WriteAllText((Join-Path $settingsDir 'settings.json'),$privateSettings,(New-Object System.Text.UTF8Encoding($false)))
 $receipt = @{release=$version;asset=$asset.name;archiveSHA256=$expected;source=$asset.browser_download_url}
 [IO.File]::WriteAllText((Join-Path $hostStage 'marchine-host-receipt.json'),(ConvertTo-Json $receipt -Depth 3),(New-Object System.Text.UTF8Encoding($false)))
-Write-Host "Prepared verified private Terminal $version; real fullscreen, compact native restore and app-specific appearance."
+Write-Host "Prepared verified private Terminal $version; real fullscreen, native centered restore and app-specific appearance."

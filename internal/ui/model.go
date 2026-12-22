@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os/exec"
 	"runtime"
-	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -32,14 +31,10 @@ type displayRotateFinishedMsg struct {
 	Err error
 }
 
-// Optional companion utility: Marchine neither rotates monitors itself nor
-// requires hypr-rotate to be installed. The command runs asynchronously.
+// Platform-specific display rotation runs asynchronously.
 func rotateDisplayCmd() tea.Cmd {
 	return func() tea.Msg {
-		if runtime.GOOS == "windows" {
-			return displayRotateFinishedMsg{Err: exec.ErrNotFound}
-		}
-		return displayRotateFinishedMsg{Err: exec.Command("hypr-rotate").Run()}
+		return displayRotateFinishedMsg{Err: platformRotateDisplay()}
 	}
 }
 
@@ -106,6 +101,7 @@ type Model struct {
 	status      string
 	lastLaunch  string
 	launching   bool
+	rotating    bool
 	demo        bool
 
 	exitPending    bool
@@ -267,6 +263,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case displayRotateFinishedMsg:
+		m.rotating = false
 		switch {
 		case msg.Err == nil:
 			m.status = "DISPLAY ROTATED"
@@ -323,6 +320,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.status = "PASTE WITH CTRL+SHIFT+V"
 			}
 			return m, nil
+		}
+
+		if runtime.GOOS == "windows" && msg.String() == "ctrl+r" && !m.playlistRemovePending {
+			return m.requestRotation()
 		}
 
 		// Removal from a playlist is a deliberate two-step action. Never remove
@@ -1091,7 +1092,6 @@ func (m Model) filters() []string {
 	seen := map[string]bool{}
 	arcadeSeen := map[string]bool{}
 	hasVertical := false
-	hasNonArcade := false
 	for _, g := range m.arcade {
 		if g.Vertical && (!m.cfg.Arcade.HideJunk || !g.NonArcade) {
 			hasVertical = true
@@ -1102,9 +1102,6 @@ func (m Model) filters() []string {
 				arcadeSeen[g.Category] = true
 			}
 		}
-		if g.NonArcade {
-			hasNonArcade = true
-		}
 	}
 
 	out := []string{filterArcade}
@@ -1112,43 +1109,23 @@ func (m Model) filters() []string {
 		out = []string{filterAll, filterArcade}
 	}
 
+	if hasVertical {
+		out = append(out, filterVertical)
+	}
+
+	// Curate navigation only; all game classifications remain intact.
 	preferred := []string{
 		"ACTION", "BALL & PADDLE", "BEAT'EM UP", "FIGHTING", "LIGHTGUN",
 		"MAZE", "PLATFORM", "PUZZLE", "RACING", "RHYTHM", "RUN&GUN",
 		"SHMUPS", "SHOOTER", "SPORTS", "MINIGAMES", "QUIZ", "PINBALL",
-		"CASINO / GAMBLING", "MAHJONG", "MEDAL / PACHINKO",
-		"HANAFUDA / CARD", "TABLETOP / CARD", "OTHER / UTILITY",
-		"UNCLASSIFIED",
 	}
-	used := map[string]bool{}
 	for _, f := range preferred {
 		if !seen[f] || (m.cfg.Arcade.HideJunk && !arcadeSeen[f]) {
 			continue
 		}
 		out = append(out, f)
-		used[f] = true
 	}
 
-	// CatVer can introduce category families Marchine does not know yet. Keep
-	// those visible too, but when Hide Non-Arcade is ON omit category families
-	// that contain no actual arcade entries.
-	var extra []string
-	for f := range seen {
-		if used[f] || (m.cfg.Arcade.HideJunk && !arcadeSeen[f]) {
-			continue
-		}
-		extra = append(extra, f)
-	}
-	sort.Strings(extra)
-	out = append(out, extra...)
-
-	if hasVertical {
-		out = append(out, filterVertical)
-	}
-
-	if !m.cfg.Arcade.HideJunk && hasNonArcade {
-		out = append(out, filterNonArcade)
-	}
 	return out
 }
 

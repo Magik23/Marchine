@@ -2,6 +2,7 @@ package mame
 
 import (
 	"bufio"
+	"io"
 	"os"
 	"strings"
 )
@@ -34,12 +35,16 @@ func ParseCatVer(path string) (map[string]string, error) {
 	}
 	defer f.Close()
 
+	return parseCatVer(f)
+}
+
+func parseCatVer(r io.Reader) (map[string]string, error) {
 	categories := map[string]string{}
 	genres := map[string]string{}
 
 	section := ""
 
-	s := bufio.NewScanner(f)
+	s := bufio.NewScanner(r)
 	buf := make([]byte, 64*1024)
 	s.Buffer(buf, 2*1024*1024)
 

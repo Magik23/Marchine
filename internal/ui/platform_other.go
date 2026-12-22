@@ -45,3 +45,5 @@ func sourcesHelp() string {
 func executableHint() string { return "Native binary / script / runner (wine, etc.)" }
 
 func nativeFontZoom(_ bool) (bool, error) { return false, nil }
+
+func platformRotateDisplay() error { return exec.Command("hypr-rotate").Run() }

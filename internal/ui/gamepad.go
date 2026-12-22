@@ -53,8 +53,7 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 	}
 
 	if action == gamepad.ActionRotateDisplay {
-		m.status = "ROTATING DISPLAY…"
-		return m, rotateDisplayCmd()
+		return m.requestRotation()
 	}
 
 	// Zoom must remain available even when the terminal is too small to
@@ -356,4 +355,13 @@ func textKey(text string) tea.KeyPressMsg {
 		Text: text,
 		Code: runes[0],
 	})
+}
+
+func (m Model) requestRotation() (tea.Model, tea.Cmd) {
+	if m.rotating || m.launching || m.exitPending || GamepadSuspended() {
+		return m, nil
+	}
+	m.rotating = true
+	m.status = "ROTATING DISPLAY…"
+	return m, rotateDisplayCmd()
 }

@@ -72,7 +72,7 @@ Marchine has three intentionally simple sources: **ARCADE | GAMES | PLAYLISTS**.
 
 The current automatic Arcade driver is **MAME**.
 
-Marchine discovers installed ROMs, asks MAME for canonical machine identity and metadata, optionally applies local CatVer category data, and builds a persistent local Arcade library.
+Marchine discovers installed ROMs, asks MAME for canonical machine identity and metadata, applies bundled or local CatVer category data, and builds a persistent local Arcade library.
 
 Typical visible metadata is deliberately restrained:
 
@@ -176,7 +176,7 @@ R
 
 to **Refresh Arcade Library**.
 
-The refresh pipeline uses the configured ROM source, MAME metadata, and optional CatVer data to rebuild the saved library.
+The refresh pipeline uses the configured ROM source, MAME metadata, and CatVer data to rebuild the saved library.
 
 A temporarily unavailable ROM drive or missing MAME executable should not silently erase a previously valid library.
 
@@ -199,7 +199,7 @@ marchine --doctor --rescan
 
 Marchine treats categories as filters over the indexed MAME library, separate from user-created collections in PLAYLISTS.
 
-CatVer is optional local metadata. When available, Marchine can expose launcher-oriented groups such as:
+Marchine includes CatVer metadata and exposes launcher-oriented groups such as:
 
 ```text
 SHMUPS
@@ -251,9 +251,11 @@ Standalone View switches sources; standalone Menu opens Credits; standalone RB c
 
 **Font zoom:** Foot already supports `Ctrl++`/`Ctrl+=` (larger), `Ctrl+-` (smaller) and `Ctrl+0` (reset). The View+X/A controller chords send those existing Foot zoom keys to the **focused Marchine desktop window on Hyprland**; they require `hyprctl` and do not change global Foot settings. Outside Hyprland or when run inside another terminal, use that terminal's own font shortcuts. No font size or window size is saved by Marchine. If the terminal falls below 124×48 cells, a resize hint replaces the full UI; View+A is still accepted to shrink the font.
 
-**Optional display rotation:** `View + RB` invokes the [Hypr Rotate](https://github.com/Magik23/hypr-rotate) executable (`hypr-rotate`) from `PATH` if installed. Marchine does not install, configure, or depend on that utility, Hyprland, or Omarchy. Without the utility, Marchine remains fully functional and displays a nonfatal status message. Keyboard display rotation is configured separately in the desktop environment (for example `Super + Alt + R` in Hyprland), not by Marchine.
+**Optional display rotation (Linux):** `View + RB` invokes the [Hypr Rotate](https://github.com/Magik23/hypr-rotate) executable (`hypr-rotate`) from `PATH` if installed. Marchine does not install, configure, or depend on that utility, Hyprland, or Omarchy. Without the utility, Marchine remains fully functional and displays a nonfatal status message. Keyboard display rotation is configured separately in the desktop environment (for example `Super + Alt + R` in Hyprland), not by Marchine.
 
-**For developers modifying bindings:** `View + RB` is a separate, optional external-command chord — not an ordinary Marchine button assignment. Its handling lives in `internal/gamepad/manager_linux.go` (`shortcutChordState` and `chordButton`), while `internal/ui/gamepad.go` dispatches `ActionRotateDisplay` and `internal/ui/model.go` executes `hypr-rotate`. To remap or remove this integration, update those paths together with the Info legend and associated tests. Simply uninstalling `hypr-rotate` prevents rotation but does **not** disable chord interception: `View + RB` will still suppress the usual View and RB actions.
+**Windows:** `Ctrl+R` or `View + RB` cycles through all four orientations (0°, 90°, 180°, 270°) on the focused private host display, without saving the mode to the registry. Windows may adjust desktop layout; use Display settings for recovery. Native acceptance pending.
+
+**For developers modifying bindings:** `View + RB` is a platform-specific chord. Shared handling lives in `internal/gamepad/chords.go`; `internal/ui/gamepad.go` dispatches `ActionRotateDisplay`, and platform adapters invoke Hypr Rotate or the Windows native display API. To remap or remove this integration, update those paths together with the Info legend and associated tests. Simply uninstalling `hypr-rotate` prevents rotation but does **not** disable chord interception: `View + RB` will still suppress the usual View and RB actions.
 
 Marchine also supports `PgUp`, `PgDown`, `Home`, and `End` for longer lists (where applicable). These navigation keys are keyboard-only.
 
@@ -296,11 +298,13 @@ marchine --init-config
 
 An empty ROM path allows Marchine to use MAME's configured `rompath` and common Linux MAME locations.
 
-### Optional CatVer metadata
+### Arcade category metadata
 
 Marchine does not scrape online game databases.
 
-If a local CatVer file is available, it can be configured explicitly or discovered from common Linux locations such as:
+Marchine embeds CatVer 0.289 (revision 11.05) by AntoPISA / progetto-SNAPS (https://www.progettosnaps.net/catver/). The original upstream package and copyright notice are retained in `internal/mame/metadata/`. Only CatVer is active; the other files are reserved.
+
+A local CatVer file overrides matching entries in the bundled copy; missing entries retain bundled classifications. Saved libraries also receive missing bundled classifications without requiring a MAME rescan. Configure it explicitly or place it in the Windows MAME directory (or its `folders` subdirectory), or use common Linux locations such as:
 
 ```text
 ~/.mame/catver.ini
@@ -317,7 +321,7 @@ If a local CatVer file is available, it can be configured explicitly or discover
 - **go-evdev** for native Linux controller input
 - **MAME** for the current automatic Arcade driver
 - **TOML** for local configuration
-- optional **CatVer** for local category metadata
+- **CatVer** for offline category metadata
 
 The interface is a native terminal UI. There is no Electron shell, browser renderer, artwork service, or online account layer.
 
@@ -386,7 +390,7 @@ MAME
   emulation
 
 CatVer
-  optional local category metadata
+  bundled or external category metadata
 
 Marchine
   local indexing

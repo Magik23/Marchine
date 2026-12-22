@@ -710,29 +710,31 @@ func TestHideNonArcadePreservesVerticalAndHandlesSpecialFilters(t *testing.T) {
 	}
 }
 
-func TestCategoryMenuIncludesComprehensiveSpecialFilters(t *testing.T) {
-	cfg := config.Default()
-	m := NewModel(cfg, "", false, true)
+func TestCategoryMenuCuratedNavigation(t *testing.T) {
+	m := NewModel(config.Default(), "", false, true)
 	m.source = library.SourceArcade
-
-	clean := strings.Join(m.filters(), "|")
-	for _, want := range []string{"ARCADE ONLY", "SHMUPS", "FIGHTING", "PUZZLE"} {
-		if !strings.Contains(clean, want) {
-			t.Fatalf("clean category filters missing %q: %s", want, clean)
-		}
+	m.arcade = []library.Game{
+		{ID: "mame:a", Name: "A", Category: "SHMUPS", Vertical: true},
+		{ID: "mame:b", Name: "B", Category: "MAHJONG"},
+		{ID: "mame:c", Name: "C", Category: "UNKNOWN FAMILY"},
+		{ID: "mame:d", Name: "D", Category: "CASINO / GAMBLING", NonArcade: true},
+		{ID: "mame:e", Name: "E", Category: "PUZZLE", NonArcade: true},
 	}
-	for _, hidden := range []string{"ALL", "MAHJONG", "CASINO / GAMBLING", "NON - ARCADE"} {
-		if strings.Contains(clean, hidden) {
-			t.Fatalf("Hide Non-Arcade ON should remove %q from categories: %s", hidden, clean)
-		}
+	m.cfg.Arcade.HideJunk = true
+	m.filter = filterArcade
+	if got := strings.Join(m.filters(), "|"); got != "ARCADE ONLY|VERTICAL|SHMUPS" {
+		t.Fatalf("unexpected curated filters: %s", got)
 	}
-
+	if got := len(m.filtered()); got != 3 {
+		t.Fatalf("hidden categories must retain arcade games: got %d", got)
+	}
 	m.cfg.Arcade.HideJunk = false
-	full := strings.Join(m.filters(), "|")
-	for _, want := range []string{"ALL", "ARCADE ONLY", "SHMUPS", "FIGHTING", "PUZZLE", "MAHJONG", "CASINO / GAMBLING", "NON - ARCADE"} {
-		if !strings.Contains(full, want) {
-			t.Fatalf("full category filters missing %q: %s", want, full)
-		}
+	m.filter = filterAll
+	if got := strings.Join(m.filters(), "|"); got != "ALL|ARCADE ONLY|VERTICAL|PUZZLE|SHMUPS" {
+		t.Fatalf("unexpected full curated filters: %s", got)
+	}
+	if got := len(m.filtered()); got != len(m.arcade) {
+		t.Fatalf("ALL must retain every game: got %d", got)
 	}
 }
 
@@ -1253,6 +1255,9 @@ func TestInfoCreditsFootersOnlyShowContextualControls(t *testing.T) {
 
 // Rotation is an optional external utility, not a Marchine or MAME dependency.
 func TestControllerRotationMissingUtilityIsNonfatal(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Linux utility fixture")
+	}
 	t.Setenv("PATH", t.TempDir())
 	m := NewModel(config.Default(), "", false, true)
 	updated, cmd := m.updateGamepad(gamepad.ActionRotateDisplay)
@@ -1376,5 +1381,21 @@ func TestCtrlCNeverQuitsMarchine(t *testing.T) {
 				t.Fatal("Ctrl+C changed screen, in-progress text, or selection")
 			}
 		})
+	}
+}
+
+func TestRotationRequestInFlight(t *testing.T) {
+	m := NewModel(config.Default(), "", false, true)
+	updated, cmd := m.requestRotation()
+	if cmd == nil || !updated.(Model).rotating {
+		t.Fatal("rotation not queued")
+	}
+	_, duplicate := updated.(Model).requestRotation()
+	if duplicate != nil {
+		t.Fatal("duplicate rotation queued")
+	}
+	updated, _ = updated.(Model).Update(displayRotateFinishedMsg{})
+	if updated.(Model).rotating {
+		t.Fatal("rotation not cleared")
 	}
 }
