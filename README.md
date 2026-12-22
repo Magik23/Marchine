@@ -197,7 +197,7 @@ marchine --doctor --rescan
 
 ![Marchine arcade categories and local metadata filters](docs/images/marchine-categories.png)
 
-Marchine treats categories as filters over the indexed MAME library, separate from user-created collections in PLAYLISTS.
+Marchine treats categories as filters over the indexed MAME library, separate from user-created collections in PLAYLISTS. Press `C` to open the centered category overlay without leaving the arcade library. `Enter` applies the filter; `Esc` returns to the unchanged selection.
 
 Marchine includes CatVer metadata and exposes launcher-oriented groups such as:
 

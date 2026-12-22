@@ -1399,3 +1399,31 @@ func TestRotationRequestInFlight(t *testing.T) {
 		t.Fatal("rotation not cleared")
 	}
 }
+
+func TestCategoryOverlayPreservesLibrary(t *testing.T) {
+	for _, top := range []int{0, 1} {
+		m := NewModel(config.Default(), "", false, true)
+		m.source = library.SourceArcade
+		m.width, m.height = 140, 52
+		m.cursor = 1
+		before := strings.Split(ansiEscape.ReplaceAllString(m.viewWithTopGutter(top).Content, ""), "\n")
+		m.openCategories()
+		after := strings.Split(ansiEscape.ReplaceAllString(m.viewWithTopGutter(top).Content, ""), "\n")
+		if len(after) != m.height || !strings.Contains(strings.Join(after, "\n"), "ARCADE CATEGORIES") {
+			t.Fatal("category overlay missing or viewport changed")
+		}
+		for i := 0; i < 8; i++ {
+			if strings.TrimRight(before[i], " ") != strings.TrimRight(after[i], " ") {
+				t.Fatalf("category overlay changed library header row %d", i)
+			}
+		}
+		if !strings.Contains(strings.Join(after, "\n"), "ENTER APPLY") || m.screen != screenCategories || m.cursor != 1 {
+			t.Fatal("category overlay lost modal controls or changed library state")
+		}
+		next, _ := m.updateCategories(tea.KeyPressMsg(tea.Key{Code: tea.KeyEscape}))
+		m = next.(Model)
+		if m.screen != screenLibrary || m.cursor != 1 {
+			t.Fatal("cancel did not preserve library selection")
+		}
+	}
+}

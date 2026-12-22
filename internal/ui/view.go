@@ -74,6 +74,11 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 			m.renderShortcutHint(shortcutHint{"F11", "FULL/WINDOW"})
 		footerWidth -= lipgloss.Width(displayHint)
 	}
+	categories := m.screen == screenCategories
+	if categories {
+		// Render the library beneath the modal using this value-copy only.
+		m.screen = screenLibrary
+	}
 	header := m.renderHeader(contentWidth, contentHeight)
 	tabs := m.renderSourceTabs(contentWidth)
 
@@ -116,13 +121,12 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 		footer := m.renderCreditsFooter(footerWidth)
 		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3+footerReclaim)
 		parts = []string{header, tabs, m.renderCredits(contentWidth, bodyH), footer}
-	case screenCategories:
-		footer := m.renderCategoriesFooter(footerWidth)
-		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3+footerReclaim)
-		parts = []string{header, tabs, m.renderCategories(contentWidth, bodyH), footer}
 	default:
 		search := m.renderSearch(contentWidth)
 		footer := m.renderFooter(footerWidth)
+		if categories {
+			footer = m.renderCategoriesFooter(footerWidth)
+		}
 
 		// Five vertical blocks produce four separator rows. Count those rows
 		// explicitly; older builds accidentally let the main area run long.
@@ -154,6 +158,10 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 	}
 	content := composePage(parts, contentHeight, top == 0)
 	content = frameViewportWithTop(content, w, h, top)
+	if categories {
+		box := m.renderCategoryBox(contentHeight - lipgloss.Height(header) - lipgloss.Height(tabs) - 3)
+		content = centerOverlay(content, box, w, h)
+	}
 
 	if m.exitPending {
 		content = m.renderExit(content, w, h)
@@ -504,6 +512,10 @@ func groupedCount(count int) string {
 }
 
 func (m Model) renderCategories(width, height int) string {
+	return lipgloss.Place(width, height, lipgloss.Center, lipgloss.Center, m.renderCategoryBox(height))
+}
+
+func (m Model) renderCategoryBox(height int) string {
 	t := m.theme
 
 	border := lipgloss.NewStyle().
@@ -527,13 +539,7 @@ func (m Model) renderCategories(width, height int) string {
 	filters := m.filters()
 
 	if len(filters) == 0 {
-		return lipgloss.Place(
-			width,
-			height,
-			lipgloss.Center,
-			lipgloss.Center,
-			muted.Render("NO CATEGORIES"),
-		)
+		return muted.Render("NO CATEGORIES")
 	}
 
 	counts := map[string]int{}
@@ -640,20 +646,12 @@ func (m Model) renderCategories(width, height int) string {
 	}
 
 
-	box := lipgloss.NewStyle().
+	return lipgloss.NewStyle().
 		Border(lipgloss.NormalBorder()).
 		BorderForeground(t.Border).
 		Padding(1, 2).
 		Width(innerW + 6).
 		Render(b.String())
-
-	return lipgloss.Place(
-		width,
-		height,
-		lipgloss.Center,
-		lipgloss.Center,
-		box,
-	)
 }
 
 func (m Model) renderCategoriesFooter(width int) string {
