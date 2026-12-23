@@ -55,8 +55,8 @@ func TestPortableHostPolicy(t *testing.T) {
 		}
 	}
 	font := defaults["font"].(map[string]any)
-	if font["size"] != float64(8) {
-		t.Error("default font is not the fixed 8pt size")
+	if font["size"] != float64(10) {
+		t.Error("default font is not the fixed 10pt historical-font trial size")
 	}
 	count := 0
 	for _, item := range profiles["list"].([]any) {

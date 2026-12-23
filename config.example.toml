@@ -4,6 +4,7 @@
 # with S. The current automatic Arcade driver is MAME.
 
 # violet | cyan | green | amber
+# Legacy: violet, cyan, green, amber. T / RB also cycles 18 signal-* coordinated themes.
 theme = "violet"
 startup_source = "arcade"
 

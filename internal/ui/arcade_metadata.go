@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/magik23/marchine/internal/library"
 )
 
@@ -59,7 +60,14 @@ func arcadeDetailLines(g library.Game, width int) []string {
 			}
 		}
 		if len(parts) > 0 {
-			lines = append(lines, trim(strings.Join(parts, " · "), width))
+			joined := strings.Join(parts, " · ")
+			if len(parts) > 1 && ansi.StringWidth(joined) > width {
+				for _, part := range parts {
+					lines = append(lines, trim(part, width))
+				}
+			} else {
+				lines = append(lines, trim(joined, width))
+			}
 		}
 	}
 	add(g.Year, g.Manufacturer)
@@ -97,7 +105,7 @@ func detailStatusVisible(status string) bool {
 	if status == "" || status == "READY" || status == "SEARCH" || strings.HasPrefix(status, "THEME ·") {
 		return false
 	}
-	for _, word := range []string{"FAILED", "ERROR", "NOT FOUND", "UNAVAILABLE", "NO ROMS", "INDEX", "REFRESH", "LAUNCH", "RETURNED"} {
+	for _, word := range []string{"FAILED", "ERROR", "NOT FOUND", "UNAVAILABLE", "NO ROMS", "INVALID", "INDEX", "REFRESH", "LAUNCH", "RETURNED"} {
 		if strings.Contains(status, word) {
 			return true
 		}

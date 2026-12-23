@@ -42,7 +42,7 @@ A **suggested** keyboard shortcut, **Super+Alt+R**, can be configured in Hyprlan
 
 On Windows, Ctrl+R or View+RB cycles the focused private host monitor through all four orientations (0°, 90°, 180°, 270°) at runtime. Windows Display settings provides recovery; native acceptance pending.
 
-When Marchine's terminal is smaller than **124×48 cells**, it shows a resize/reduce-font hint instead of the full interface. View + A remains usable to decrease font size on supported Hyprland/Foot desktops.
+When Marchine's terminal is smaller than **80×34 cells**, it shows a resize/reduce-font hint instead of the full interface. View + A remains usable to decrease font size on the verified private Windows host and supported Hyprland/Foot desktops. Compact Info keeps quick settings pinned; Left/Right (controller D-pad/left stick or LT/RT) pages the reference. T/RB cycles the four legacy themes, followed by the eighteen coordinated Signal themes. Signal canvas colors follow the selected palette; legacy Windows background preference is retained.
 
 Inside Setup's text fields, paste with Foot `Ctrl+Shift+V`; `Ctrl+S` saves even while editing. Marchine ignores `Ctrl+C` to prevent accidental exits. `S` opens Setup from Info, Credits, and Categories as well as the library; `Tab` does not switch sources from these secondary screens. Shortcut key labels follow the active theme color, while descriptions and separators remain visually distinct. GAMES bulk import and removal use **keyboard `Y` only** for their final confirmations; `Enter` and controller A never count as Yes. See [Setup](SETUP.md) for the GAMES and Arcade workflows.
 

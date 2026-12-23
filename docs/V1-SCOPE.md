@@ -22,10 +22,10 @@ The filename is retained for project history; this document describes the curren
 - In-app emulator executable + primary ROM-path setup.
 - Multiple explicit ROM paths in config without Setup destroying secondary paths.
 - Cache-first startup, explicit refresh, current-schema cache validation, and saved-library fallback.
-- Four terminal color themes.
-- Fixed embedded ANSI fightstick sculpture with asset-fitted detail panel.
+- Four unchanged legacy themes plus eighteen coordinated Signal themes.
+- Procedural cell-responsive fightstick; metadata-first detail panel.
 - Consistently styled, active-theme-colored shortcut hints and responsive footer within the supported layout.
-- Hard minimum terminal gate at **124×48** cells.
+- Shared functional minimum at **80×34** cells; native terminal manages window geometry.
 - Separate Info and Credits screens.
 - Offline-capable vendored Go builds.
 

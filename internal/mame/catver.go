@@ -225,11 +225,6 @@ func BrowseCategory(cat, name string) string {
 	return strings.ToUpper(family)
 }
 
-// CoarseCategory is kept for compatibility with older callers/tests.
-func CoarseCategory(cat string) string {
-	return BrowseCategory(cat, "")
-}
-
 func IsNonArcade(cat, name string) bool {
 	c := strings.ToLower(strings.TrimSpace(cat))
 	n := strings.ToLower(strings.TrimSpace(name))
@@ -282,10 +277,6 @@ func IsNonArcade(cat, name string) bool {
 		"casino",
 		"lottery",
 	)
-}
-
-func IsJunkCategory(cat string) bool {
-	return IsNonArcade(cat, "")
 }
 
 func IsJunkName(name string) bool {

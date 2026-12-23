@@ -21,7 +21,7 @@ internal/mame
 
 internal/ui
     Bubble Tea model/update/view, ARCADE/GAMES browser and PLAYLISTS manager
-    themes, fixed responsive layout, embedded ANSI sculpture
+    themes, cell-responsive layout, procedural fightstick
 ```
 
 ## Launch model
@@ -38,7 +38,7 @@ GAMES entries are persisted as `[[games]]` configuration. In-app Add/Import/Edit
 
 ### GAMES import and external desktop shortcuts
 
-`internal/ui/game_import.go` accepts an exact file, the immediate files in a directory, or a simple `filepath.Glob` pattern (with an explicit directory/** suffix for a bounded recursive scan). On Windows, Steam import reads local library and app manifest metadata and creates normal persistent GAMES entries using validated Steam game URIs. Windows ShellExecute activates Steam URLs and .lnk shortcuts without taking ownership of the game process lifetime. Steam .url shortcuts resolve to the same URI identity. Recursive candidates start unselected. Discovery checks candidates without launching anything. Supported imports include executable local files and standard readable Linux `Type=Application` `.desktop` shortcuts. Preview keeps selected states across a fixed-height, scrollable viewport; existing entries are deduplicated by launch identity (command, arguments, working directory).
+`internal/ui/game_import.go` accepts an exact file, the immediate files in a directory, or a simple `filepath.Glob` pattern (with an explicit directory/** suffix for a bounded recursive scan). On Windows, Steam import reads local library and app manifest metadata and creates normal persistent GAMES entries using validated Steam game URIs. Windows ShellExecute activates Steam URLs and .lnk shortcuts without taking ownership of the game process lifetime. Steam .url shortcuts resolve to the same URI identity. Recursive candidates start unselected. Discovery checks candidates without launching anything. Supported imports include executable local files and standard readable Linux `Type=Application` `.desktop` shortcuts. Preview keeps selected states across a fixed-height, scrollable viewport; existing entries are deduplicated by launch identity (command, arguments, working directory). A plain Steam -applaunch entry with only an app ID and no working directory is equivalent to the corresponding Steam game URI for import duplicate detection.
 
 Import commits selected new entries in one atomic configuration save. Removing one or all configured GAMES entries changes only `[[games]]` and never deletes the referenced files or changes ARCADE settings. Both import and remove warning screens require an explicit keyboard `Y`—not Enter or controller A.
 
@@ -74,7 +74,7 @@ mame -version
 mame -listxml
 ```
 
-Marchine discovers top-level `.zip` and `.7z` ROM archives in the configured/detected ROM directories, then filters MAME XML to machines whose ROM archive is present.
+Marchine discovers top-level `.zip` and `.7z` ROM archives in the configured/detected ROM directories, then streams MAME XML, decoding metadata only for machines whose ROM archive is present. Unmatched machine subtrees are skipped by the XML decoder. A scan with no matching archives is rejected, preserving any saved library; a scan with matches that are all excluded by the configured indexing policy can legitimately yield an empty index.
 
 Marchine does not inject MAME display-rotation flags. Display orientation and rotation remain under MAME's own configuration.
 
@@ -85,7 +85,7 @@ If Marchine has explicit `arcade.rom_paths`, the same paths are passed to MAME u
 The Arcade cache is `arcade.json` under the platform user cache directory and carries schema:
 
 ```text
-marchine-index-v4
+marchine-index-v5
 ```
 
 Startup is cache-first. A forced refresh updates the cache atomically. A valid current cache is preserved as a fallback when a refresh fails or an external ROM source is temporarily unavailable.
@@ -98,12 +98,37 @@ Legacy caches are never silently treated as current-schema data. If the live sou
 
 Only one Arcade refresh may be started from the UI at a time. Repeated refresh requests while one scan is in progress do not spawn additional `mame -listxml` processes.
 
-## Sculpture renderer
+## Sculpture renderer and shared responsive layout
 
-`internal/ui/fightstick.ans` is embedded by `internal/ui/sculpture.go`.
+`internal/ui/sculpture.go` generates the enclosure, eight button outlines, joystick
+shaft and solid ball from one normalized drawing. See [Sculpture](SCULPTURE.md).
+The right panel's width is determined by available cells, not the drawing.
+The selected title, curated metadata and status get space first; decorative art
+shrinks or disappears when a complete legible drawing cannot fit.
 
-The current plain geometry is **62×22 terminal cells**. Rendering is 1:1: Marchine does not resample, dither, morph, or reflow the character matrix. The detail panel derives its width from the asset. Limited vertical space may use a stable center crop; insufficient width hides the sculpture rather than deforming it.
+`View()` owns an 80×34-cell supported viewport. The horizontal minimum budgets
+two outer cells, a 44-cell name-list panel, a two-cell gap, and a 32-cell detail
+panel. The vertical minimum budgets the compact identity, source bar, search,
+wrapped action hints, forms and modal controls. Larger grids preserve the full
+identity and progressive list columns. Info uses pinned quick settings and
+pageable reference text when the complete two-column reference cannot fit.
+Beyond the gate, normal rendering is purely a function of terminal cells:
+native resize events update width/height without delayed repair or host callbacks.
+Below the gate, the resize/zoom hint retains native zoom, exit and rotation recovery.
 
-## Minimum terminal geometry
+A single filter result supplies the library counter and both panels per view.
+Category counts are derived in one pass, using the same hide/category predicates.
+Bounded artwork rasterization replaces the rejected fixed three-tier experiment.
+No dependency or config schema change.
 
-The normal launcher is rendered only at **124×48 terminal cells or larger**. Below that threshold `View()` returns a dedicated resize panel instead of switching to a compact/stacked game-browser layout.
+## Coordinated themes
+
+Original theme identifiers, roles and legacy canvas behavior stay unchanged.
+The Signal Collection adds 18 named palettes derived from owner-supplied Oldstroner
+THEMES and THEME_BACKGROUNDS, with exact fixed-xterm-color to RGB conversion.
+Bubble Tea owns foreground/background defaults (OSC 10/11) and resets them when
+relinquished or on normal shutdown; Windows' verified private host also matches
+the caption/border. The existing Windows fixed canvas setting applies only
+to the four legacy themes and retains its saved value when visiting Signal.
+No global terminal configuration writes. Support for OSC colors and glyph
+legibility depends on terminal capabilities and is part of native acceptance.

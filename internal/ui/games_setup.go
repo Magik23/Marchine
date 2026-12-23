@@ -506,7 +506,7 @@ func (m Model) renderGameEditor(width, height int) string {
 			value = field.hint
 		}
 		if m.gameEditing && m.gameField == i {
-			value = m.gameBuffer + "▌"
+			value = tailFit(m.gameBuffer + "▌", innerW-2)
 			isHint = false
 		}
 		line := trim(value, innerW-2)
@@ -525,7 +525,7 @@ func (m Model) renderGameEditor(width, height int) string {
 		b.WriteString(warn.Render(trim(m.status, innerW)))
 	}
 	return lipgloss.NewStyle().Border(lipgloss.NormalBorder()).BorderForeground(t.Border).
-		Width(max(50, width)).Height(max(16, height)).Padding(1, 2).Render(b.String())
+		Width(max(50, width)).Height(max(16, height)).Padding(1, 2).Render(compactBody(b.String(), innerW, height-4))
 }
 
 func (m Model) renderGamePickerFooter(width int) string {

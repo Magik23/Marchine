@@ -721,3 +721,59 @@ func TestCachedLibraryGetsBundledCategoriesWithoutMAME(t *testing.T) {
 		}
 	}
 }
+
+func TestUnmatchedROMRefreshPreservesCache(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell-script fixture; Windows portable fixture covers this case")
+	}
+	d := t.TempDir()
+	roms := filepath.Join(d, "roms")
+	if err := os.MkdirAll(roms, 0755); err != nil {
+		t.Fatal(err)
+	}
+	rom := filepath.Join(roms, "1942.zip")
+	if err := os.WriteFile(rom, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	fake := filepath.Join(d, "mame")
+	writeFakeMAME(t, fake, roms, `<mame><machine name="1942"><description>1942</description><driver status="good"/></machine><machine name="other"><description>Other</description></machine></mame>`)
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(d, "cache"))
+	cfg := config.ArcadeConfig{Enabled: true, MAMECommand: fake, ROMPaths: []string{roms}}
+	first, err := Load(cfg, true)
+	if err != nil || len(first.Games) != 1 {
+		t.Fatalf("initial scan: %+v %v", first, err)
+	}
+	cache, err := cachePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(rom); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(roms, "unrelated.zip"), nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(cfg, true)
+	if err != nil || !got.FromCache || len(got.Games) != 1 || got.Games[0].ROM != "1942" {
+		t.Fatalf("unmatched refresh: %+v %v", got, err)
+	}
+	after, err := os.ReadFile(cache)
+	if err != nil || string(before) != string(after) {
+		t.Fatalf("unmatched refresh modified cache: %v", err)
+	}
+	// A matched machine may legitimately be excluded by the user's index
+	// policy. That is not an unmatched scan and should produce an empty index.
+	if err := os.WriteFile(rom, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	writeFakeMAME(t, fake, roms, `<mame><machine name="1942"><driver status="preliminary"/></machine></mame>`)
+	cfg.HidePreliminary = true
+	got, err = Load(cfg, true)
+	if err != nil || got.FromCache || len(got.Games) != 0 {
+		t.Fatalf("valid filtered scan: %+v %v", got, err)
+	}
+}

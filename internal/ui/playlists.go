@@ -340,11 +340,11 @@ func (m Model) renderPlaylists(width, height int) string {
 			label = "GAME"
 		}
 		count := groupedCount(len(p.Items)) + " " + label
-		const nameWidth = 44
+		nameWidth := min(44, max(12, width-26))
 		rows = append(rows, pad(trim(p.Name, nameWidth), nameWidth)+"  "+count)
 	}
 	notice := ""
-	if m.playlistDeletePending {
+	if m.playlistDeletePending && m.playlistCursor >= 0 && m.playlistCursor < len(m.cfg.Playlists) {
 		notice = "DELETE '" + m.cfg.Playlists[m.playlistCursor].Name + "'?  Y YES · N NO"
 	}
 	if strings.Contains(m.status, "FAILED") && notice == "" {
@@ -358,7 +358,7 @@ func (m Model) renderPlaylistName(width, height int) string {
 	if m.playlistEditIndex >= 0 {
 		heading = "RENAME PLAYLIST"
 	}
-	content := m.playlistName + "▌"
+	content := tailFit(m.playlistName + "▌", min(width-6, 60)-2)
 	notice := ""
 	if strings.Contains(m.status, "REQUIRED") || strings.Contains(m.status, "EXISTS") || strings.Contains(m.status, "LONG") || strings.Contains(m.status, "FAILED") {
 		notice = m.status
@@ -394,7 +394,6 @@ func (m Model) renderPlaylistFooter(width int) string {
 		return m.renderShortcutHintsFit(width,
 			[]shortcutHint{{"↑↓", "SELECT"}, {"ENTER", "OPEN"}, {"N", "NEW"}, {"R", "RENAME"}, {"D", "DELETE"}, {"TAB", "SOURCE"}, {"I", "INFO"}, {"Q", "QUIT"}},
 			[]shortcutHint{{"ENTER", "OPEN"}, {"N", "NEW"}, {"R", "RENAME"}, {"D", "DELETE"}, {"TAB", "SOURCE"}, {"I", "INFO"}, {"Q", "QUIT"}},
-			[]shortcutHint{{"ENTER", "OPEN"}, {"N", "NEW"}, {"TAB", "SOURCE"}, {"I", "INFO"}, {"Q", "QUIT"}},
 		)
 	case screenPlaylistName:
 		return m.renderShortcutHints(shortcutHint{"ENTER", "SAVE"}, shortcutHint{"ESC", "CANCEL"})

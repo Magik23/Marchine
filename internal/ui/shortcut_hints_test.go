@@ -10,7 +10,7 @@ import (
 
 func TestShortcutHintsAcrossThemes(t *testing.T) {
 	want := "Y YES  ·  N NO  ·  ESC CANCEL"
-	for _, name := range []string{"violet", "cyan", "green", "amber"} {
+	for _, name := range themeOrder {
 		t.Run(name, func(t *testing.T) {
 			m := Model{theme: ThemeByName(name), gameDeletePending: true}
 			for title, got := range map[string]string{

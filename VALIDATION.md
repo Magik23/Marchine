@@ -73,7 +73,7 @@ From **Setup → GAMES** verify:
 5. Linux `.desktop` files launch via GIO when their underlying launch targets are available; a short-lived handoff does not forcibly refocus Marchine.
 6. `REMOVE GAME` removes one entry with confirmation; `A`/controller Menu requests Remove All. **`Y` alone** completes either removal; `Enter`/controller A never accept the warning. No physical files or Arcade configuration are deleted.
 7. Setup is reachable with `S` from Info, Credits, and Categories; navigation back does not get stuck in earlier screens. `Tab` does not switch sources from Info or Setup.
-8. All four themes show accent-colored keys, ordinary action labels, and muted separators across Library, Info, Credits, Categories, Setup, GAMES editor/removal, and import/confirmation footers.
+8. All 22 themes show accent-colored keys, ordinary action labels, and muted separators across Library, Info, Credits, Categories, Setup, GAMES editor/removal, and import/confirmation footers.
 
 ## v1.28.0 playlist, identity and UI smoke checks
 
@@ -86,7 +86,7 @@ This is an acceptance checklist, **not a claim that every step has been performe
 5. `D` removes an entry inside an opened playlist or a whole collection in the manager. **Only physical keyboard `Y` confirms**; N/Esc cancel. Underlying games, executable files, ROMs and GAMES entries are untouched.
 6. Remove a disposable configured GAMES entry referenced by a playlist; the missing item must remain `[UNAVAILABLE]` and must not launch another game. Reordering or editing other GAMES entries cannot retarget its reference.
 7. For a copied **v1.27.0** config lacking game IDs, confirm Marchine loads without reimport. IDs appear on the next normal save, not at mere startup; a subsequent restart resolves the original playlist items.
-8. Across ARCADE, GAMES and PLAYLISTS, source-bar counts stay inside the frame, the playlist manager uses normal panel geometry, and shortcut footers prioritize local actions before `TAB SOURCE`, Info and Quit. Check singular/plural labels and all four themes at **124×48** or larger.
+8. Across ARCADE, GAMES and PLAYLISTS, source-bar counts stay inside the frame, the playlist manager uses normal panel geometry, and shortcut footers prioritize local actions before `TAB SOURCE`, Info and Quit. Check singular/plural labels and all 22 themes at **80×34** or larger.
 9. INFO shows `ABOUT MARCHINE`, a **SOURCES** explanation, the documentation URL, and optional Hypr Rotate with `Super+Alt+R` labeled **Suggested** (not preinstalled/default). The running version appears once in the source bar.
 10. On a supported Hyprland/Foot desktop, the temporary cursor timeout must not hide the pointer on the desktop after blur/game launch/exit. Marchine must not set global `cursor.invisible`, persist Hyprland settings, or require Hypr Rotate to run.
 11. In a mixed PLAYLISTS collection, confirm game rows no longer append `[ARCADE]` / `[GAMES]`; selecting MAME and native entries shows the correct `SOURCE: ARCADE` / `SOURCE: GAMES` in the detail panel. Confirm metadata and launches still work, and `[UNAVAILABLE]` remains visible for missing references.
@@ -101,16 +101,24 @@ git status -sb
 
 ## UI smoke checks
 
-Verify at and above **124×48**:
+Verify at **80×34**, 90×36, the observed 116×48 and 123×48 mixed-DPI
+restored sizes, 124×48 and large fullscreen/portrait grids:
 
-- Library remains two-column;
-- Name / Year / Manufacturer columns expand without starving Manufacturer;
-- embedded fightstick remains fixed **62×22** terminal-cell geometry;
-- all four themes remain legible;
-- Info, Credits, Categories, Setup, and Library share the expected footer baseline;
-- below 124×48, only the terminal-too-small recovery message is shown; View+A can still decrease font size;
-- Info's source bar shows a compact version label, without Git commit hashes;
-- Setup displays ARCADE before GAMES, and game picker/editor footers remain visible at the minimum geometry.
+- Library remains two-column with progressive metadata columns; selected title,
+  detail, status and both bottom panel borders are visible.
+- Fightstick scales continuously, remains coherent and uses semantic theme colors;
+  it is omitted only when a complete legible drawing cannot fit.
+- All 22 themes remain legible; Signal themes coordinate the entire canvas;
+  the original four retain legacy palette/canvas behavior.
+- Info, Credits, Categories, Setup and Library retain an anchored footer.
+  Compact Info quick settings remain pinned, Left/Right pages reference text.
+- Below 80×34 only the resize/zoom hint is shown; View+A still decreases font size.
+- Info's compact version label has no Git hash.
+- Setup ARCADE precedes GAMES, picker/editor/import/playlist actions and
+  confirmation text remain accessible, including the final row of long lists.
+- Verify native manual resize, font zoom/reset, F11 and mixed-DPI transitions;
+  the actual grid need not be 124×48. Do not require pixel-identical sizes.
+- Confirm ordinary Terminal/Foot settings and other apps are unaffected.
 
 ## Release artifact gate
 

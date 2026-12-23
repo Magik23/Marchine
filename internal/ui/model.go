@@ -140,6 +140,7 @@ type Model struct {
 
 	categoryCursor int
 	infoSetting    int
+	infoHelpPage   int
 }
 
 func NewModel(cfg config.Config, configPath string, forceRescan, demo bool) Model {
@@ -223,7 +224,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Setup save made during indexing can never leave stale launch commands.
 		mame.ApplyLaunchConfig(msg.Result.Games, m.cfg.Arcade)
 		m.arcadeMeta = msg.Result
+		// A refresh may finish while the category overlay (or an overlay
+		// above it) is open. Preserve the highlighted category by identity,
+		// not its old position in a possibly shorter/reordered menu.
+		previousCategories := m.filters()
+		previousCategory := previousCategories[min(max(0, m.categoryCursor), len(previousCategories)-1)]
 		m.arcade = msg.Result.Games
+		m.categoryCursor = 0
+		for i, category := range m.filters() {
+			if category == previousCategory {
+				m.categoryCursor = i
+				break
+			}
+		}
 		if m.filter == "" && m.cfg.Arcade.HideJunk {
 			m.filter = filterArcade
 		}
@@ -571,6 +584,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *Model) cycleTheme() {
 	m.theme = NextTheme(m.theme.Name)
+	m.infoSetting = min(m.infoSetting, m.infoSettingsCount()-1)
 	m.cfg.Theme = m.theme.Name
 	m.status = "THEME · " + ThemeDisplayName(m.theme.Name)
 	if m.demo {
@@ -672,6 +686,7 @@ func (m Model) updateCategories(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	m.categoryCursor = min(max(0, m.categoryCursor), len(filters)-1)
 	switch msg.String() {
 	case "q":
 		return m.requestExit()
@@ -750,6 +765,7 @@ func (m *Model) openInfo() {
 	m.searchMode = false
 	if !returning {
 		m.infoSetting = infoSettingHideNonArcade
+		m.infoHelpPage = 0
 	}
 }
 
@@ -761,6 +777,10 @@ func (m Model) updateInfo(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.infoSetting = (m.infoSetting - 1 + m.infoSettingsCount()) % m.infoSettingsCount()
 	case "down", "j", "tab":
 		m.infoSetting = (m.infoSetting + 1) % m.infoSettingsCount()
+	case "left", "pgup":
+		m.infoHelpPage--
+	case "right", "pgdown":
+		m.infoHelpPage++
 	case "enter":
 		switch m.infoSetting {
 		case infoSettingHideNonArcade:
@@ -768,7 +788,7 @@ func (m Model) updateInfo(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case infoSettingTheme:
 			m.cycleTheme()
 		case infoSettingBackground:
-			if privateAppearance() {
+			if m.hasBackgroundSetting() {
 				m.cycleBackground()
 			}
 		}
@@ -1055,10 +1075,20 @@ func (m *Model) normalizeCursor() {
 }
 
 func (m Model) pageSize() int {
-	if m.height <= 24 {
-		return 7
+	w, h := m.width, m.height
+	if w <= 0 {
+		w = minTerminalWidth
 	}
-	return max(8, m.height-16)
+	if h <= 0 {
+		h = minTerminalHeight
+	}
+	top := platformTopGutter()
+	cw, ch := w-2, h-1-top
+	fw, hint := m.footerGeometry(cw, top)
+	footer := m.pageFooter(m.renderFooter(fw), hint, fw)
+	mainH := availableBodyHeight(ch, top, 9, m.renderHeader(cw, ch),
+		m.renderSourceTabsCount(cw, 0), m.renderSearch(cw), footer)
+	return max(4, mainH-4)
 }
 
 func (m Model) selected() (library.Game, bool) {

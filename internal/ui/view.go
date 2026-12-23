@@ -19,10 +19,10 @@ import (
 )
 
 const (
-	// Marchine keeps the full two-column launcher intact down to this size.
-	// Below it we hide the application instead of progressively collapsing it.
-	minTerminalWidth  = 124
-	minTerminalHeight = 48
+	// The shared layout needs room for source tabs, editing forms, a usable
+	// game-name column, metadata and navigation. Artwork is never the gate.
+	minTerminalWidth  = 80
+	minTerminalHeight = 34
 )
 
 func (m Model) View() tea.View {
@@ -64,29 +64,27 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 	// so left/right and top/bottom can never drift apart as layouts change.
 	contentWidth := w - 2
 	contentHeight := h - 1 - top
-	footerReclaim := footerRowsReclaimed(top)
-	footerWidth := contentWidth
-	displayHint := ""
-	if top == 0 {
-		// A private Windows host binds F11 natively; reserve room for its hint
-		// before choosing width-aware screen shortcuts. Keep Linux unchanged.
-		displayHint = lipgloss.NewStyle().Foreground(m.theme.Muted).Render("  ·  ") +
-			m.renderShortcutHint(shortcutHint{"F11", "FULL/WINDOW"})
-		footerWidth -= lipgloss.Width(displayHint)
-	}
+	footerWidth, displayHint := m.footerGeometry(contentWidth, top)
 	categories := m.screen == screenCategories
 	if categories {
 		// Render the library beneath the modal using this value-copy only.
 		m.screen = screenLibrary
 	}
 	header := m.renderHeader(contentWidth, contentHeight)
-	tabs := m.renderSourceTabs(contentWidth)
+	var items []library.Game
+	if m.screen == screenLibrary {
+		items = m.filtered()
+	}
+	tabs := m.renderSourceTabsCount(contentWidth, len(items))
+	finishFooter := func(footer string) string {
+		return m.pageFooter(footer, displayHint, footerWidth)
+	}
 
 	var parts []string
 	switch m.screen {
 	case screenPlaylists, screenPlaylistName, screenPlaylistSave:
-		footer := m.renderPlaylistFooter(footerWidth)
-		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3+footerReclaim)
+		footer := finishFooter(m.renderPlaylistFooter(footerWidth))
+		bodyH := availableBodyHeight(contentHeight, top, 12, header, tabs, footer)
 		var body string
 		switch m.screen {
 		case screenPlaylists:
@@ -98,53 +96,45 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 		}
 		parts = []string{header, tabs, body, footer}
 	case screenSetup:
-		footer := m.renderSetupFooter(footerWidth)
-		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3+footerReclaim)
+		footer := finishFooter(m.renderSetupFooter(footerWidth))
+		bodyH := availableBodyHeight(contentHeight, top, 12, header, tabs, footer)
 		parts = []string{header, tabs, m.renderSetup(contentWidth, bodyH), footer}
 	case screenGamePicker:
-		footer := m.renderGamePickerFooter(footerWidth)
-		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3+footerReclaim)
+		footer := finishFooter(m.renderGamePickerFooter(footerWidth))
+		bodyH := availableBodyHeight(contentHeight, top, 12, header, tabs, footer)
 		parts = []string{header, tabs, m.renderGamePicker(contentWidth, bodyH), footer}
 	case screenGameEditor:
-		footer := m.renderGameEditorFooter(footerWidth)
-		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3+footerReclaim)
+		footer := finishFooter(m.renderGameEditorFooter(footerWidth))
+		bodyH := availableBodyHeight(contentHeight, top, 12, header, tabs, footer)
 		parts = []string{header, tabs, m.renderGameEditor(contentWidth, bodyH), footer}
 	case screenGameImportPath, screenGameImportPreview:
-		footer := m.renderGameImportFooter(footerWidth)
-		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3+footerReclaim)
+		footer := finishFooter(m.renderGameImportFooter(footerWidth))
+		bodyH := availableBodyHeight(contentHeight, top, 12, header, tabs, footer)
 		parts = []string{header, tabs, m.renderGameImport(contentWidth, bodyH), footer}
 	case screenInfo:
-		footer := m.renderInfoFooter(footerWidth)
-		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3+footerReclaim)
+		footer := finishFooter(m.renderInfoFooter(footerWidth))
+		bodyH := availableBodyHeight(contentHeight, top, 12, header, tabs, footer)
 		parts = []string{header, tabs, m.renderInfo(contentWidth, bodyH), footer}
 	case screenCredits:
-		footer := m.renderCreditsFooter(footerWidth)
-		bodyH := max(12, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(footer)-3+footerReclaim)
+		footer := finishFooter(m.renderCreditsFooter(footerWidth))
+		bodyH := availableBodyHeight(contentHeight, top, 12, header, tabs, footer)
 		parts = []string{header, tabs, m.renderCredits(contentWidth, bodyH), footer}
 	default:
 		search := m.renderSearch(contentWidth)
-		footer := m.renderFooter(footerWidth)
+		footer := finishFooter(m.renderFooter(footerWidth))
 		if categories {
-			footer = m.renderCategoriesFooter(footerWidth)
+			footer = finishFooter(m.renderCategoriesFooter(footerWidth))
 		}
 
 		// Five vertical blocks produce four separator rows. Count those rows
 		// explicitly; older builds accidentally let the main area run long.
-		mainH := max(
-			9,
-			contentHeight-
-				lipgloss.Height(header)-
-				lipgloss.Height(tabs)-
-				lipgloss.Height(search)-
-				lipgloss.Height(footer)-
-				4+footerReclaim,
-		)
+		mainH := availableBodyHeight(contentHeight, top, 9, header, tabs, search, footer)
 
 		parts = []string{
 			header,
 			tabs,
 			search,
-			m.renderMain(contentWidth, mainH),
+			m.renderMainItems(contentWidth, mainH, items),
 			footer,
 		}
 	}
@@ -152,14 +142,10 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 	// Every screen owns the same fixed-height inner viewport. The final footer
 	// is anchored to the last row of that viewport so moving between Library,
 	// Info, Credits, Categories and Setup can never make the bottom menu jump.
-	if displayHint != "" {
-		last := len(parts) - 1
-		parts[last] = trim(parts[last], footerWidth) + displayHint
-	}
 	content := composePage(parts, contentHeight, top == 0)
 	content = frameViewportWithTop(content, w, h, top)
 	if categories {
-		box := m.renderCategoryBox(contentHeight - lipgloss.Height(header) - lipgloss.Height(tabs) - 3)
+		box := m.renderCategoryBox(max(8, contentHeight - lipgloss.Height(header) - lipgloss.Height(tabs) - lipgloss.Height(parts[len(parts)-1]) - 3))
 		content = centerOverlay(content, box, w, h)
 	}
 
@@ -169,6 +155,46 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 	v := tea.NewView(content)
 	v.AltScreen = true
 	return configurePlatformView(v, m.theme, m.cfg.WindowsBackground)
+}
+
+func (m Model) footerGeometry(width, top int) (int, string) {
+	if top != 0 {
+		return width, ""
+	}
+	hint := lipgloss.NewStyle().Foreground(m.theme.Muted).Render("  ·  ") +
+		m.renderShortcutHint(shortcutHint{"F11", "FULL/WINDOW"})
+	return max(1, width-lipgloss.Width(hint)), hint
+}
+
+func availableBodyHeight(height, top, minimum int, blocks ...string) int {
+	room := height - len(blocks) + footerRowsReclaimed(top)
+	for _, block := range blocks {
+		room -= lipgloss.Height(block)
+	}
+	return max(minimum, room)
+}
+
+// Preserve complete shortcuts at narrow widths rather than clipping the
+// final key/action. Body budgeting uses this same wrapped footer.
+func (m Model) pageFooter(footer, displayHint string, width int) string {
+	if lipgloss.Width(footer) <= width {
+		return footer + displayHint
+	}
+	sep := lipgloss.NewStyle().Foreground(m.theme.Muted).Render("  ·  ")
+	var lines []string
+	line := ""
+	for _, item := range strings.Split(footer, sep) {
+		if line != "" && lipgloss.Width(line+sep+item) > width {
+			lines = append(lines, line)
+			line = ""
+		}
+		if line != "" {
+			line += sep
+		}
+		line += item
+	}
+	lines = append(lines, line+displayHint)
+	return strings.Join(lines, "\n")
 }
 
 func composePage(parts []string, targetHeight int, exactFooter bool) string {
@@ -286,7 +312,7 @@ func (m Model) renderHeader(width, height int) string {
 	text := lipgloss.NewStyle().
 		Foreground(t.Text)
 
-	if height >= 30 {
+	if height >= 40 {
 		logoRaw := wordmark()
 
 		// A little more visual mass without turning the secondary identity into
@@ -387,7 +413,7 @@ func (m Model) renderHeader(width, height int) string {
 		right
 }
 
-func (m Model) renderSourceTabs(width int) string {
+func (m Model) renderSourceTabsCount(width, gameCount int) string {
 	t := m.theme
 
 	border := lipgloss.NewStyle().
@@ -449,7 +475,7 @@ func (m Model) renderSourceTabs(width int) string {
 		}
 		counter = groupedCount(count) + " " + label
 	case m.screen == screenLibrary && !(m.loading && m.source == library.SourceArcade && len(m.arcade) == 0):
-		count := len(m.filtered())
+		count := gameCount
 		label := "GAMES"
 		if count == 1 {
 			label = "GAME"
@@ -511,10 +537,6 @@ func groupedCount(count int) string {
 	return digits
 }
 
-func (m Model) renderCategories(width, height int) string {
-	return lipgloss.Place(width, height, lipgloss.Center, lipgloss.Center, m.renderCategoryBox(height))
-}
-
 func (m Model) renderCategoryBox(height int) string {
 	t := m.theme
 
@@ -542,24 +564,30 @@ func (m Model) renderCategoryBox(height int) string {
 		return muted.Render("NO CATEGORIES")
 	}
 
-	counts := map[string]int{}
-
-	for _, filter := range filters {
-		for _, g := range m.arcade {
-			if matchesArcadeFilter(
-				g,
-				filter,
-				m.cfg.Arcade.HideJunk,
-			) {
-				counts[filter]++
-			}
+	counts := make(map[string]int, len(filters))
+	for _, g := range m.arcade {
+		if m.cfg.Arcade.HideJunk && g.NonArcade {
+			continue
+		}
+		counts[filterAll]++
+		if !g.NonArcade {
+			counts[filterArcade]++
+		}
+		if g.Vertical {
+			counts[filterVertical]++
+		}
+		switch g.Category {
+		case filterAll, filterArcade, filterVertical, filterNonArcade:
+			// Synthetic filters are counted by their own predicates.
+		default:
+			counts[g.Category]++
 		}
 	}
 
 	const innerW = 40
+	m.categoryCursor = min(max(0, m.categoryCursor), len(filters)-1)
 
-	// The complete CatVer-backed category set can be longer than one terminal.
-	// Keep a stable scrolling viewport around the cursor instead of clipping.
+	// Keep a stable scrolling viewport around the curated category cursor.
 	const maxCategoryRows = 24
 	visibleRows := min(maxCategoryRows, max(1, height-7))
 	visibleRows = min(visibleRows, len(filters))
@@ -645,7 +673,6 @@ func (m Model) renderCategoryBox(height int) string {
 		}
 	}
 
-
 	return lipgloss.NewStyle().
 		Border(lipgloss.NormalBorder()).
 		BorderForeground(t.Border).
@@ -704,7 +731,7 @@ func (m Model) renderSearch(width int) string {
 		}
 
 		inside = promptStyle.Render("/ ") +
-			textStyle.Render(q) +
+			textStyle.Render(tailFit(q, width-6-lipgloss.Width(cursor))) +
 			cursor
 	}
 
@@ -729,66 +756,26 @@ func (m Model) renderSearch(width int) string {
 		)
 }
 
-func (m Model) renderMain(width, height int) string {
-	// The detail column follows the actual embedded ANSI width. Replacing
-	// fightstick.ans with a smaller sculpture therefore makes the container
-	// smaller too; Marchine never stretches the panel around an old hard-coded
-	// 88-column assumption. `height` is the exact viewport height reserved by
-	// View(), not the terminal height.
-	rightW := sculpturePanelWidth()
-
-	const minListW = 44
-
-	if width < minListW+rightW+2 {
-		// This path is only a defensive fallback. Normal operation reaches the
-		// hard minimum-size screen before the two-column launcher can collapse.
-		list := m.renderList(
-			width,
-			max(9, height/2),
-		)
-
-		detailW := min(width, rightW)
-
-		detail := m.renderDetail(
-			detailW,
-			max(9, height-height/2),
-		)
-
-		if detailW < width {
-			detail = lipgloss.NewStyle().
-				Width(width).
-				Align(lipgloss.Center).
-				Render(detail)
-		}
-
-		return lipgloss.JoinVertical(
-			lipgloss.Left,
-			list,
-			detail,
-		)
-	}
-
-	leftW := width - rightW - 2
-
-	left := m.renderList(
-		leftW,
-		max(9, height),
-	)
-
-	right := m.renderDetail(
-		rightW,
-		max(9, height),
-	)
-
-	return lipgloss.JoinHorizontal(
-		lipgloss.Top,
-		left,
-		"  ",
-		right,
-	)
+// Keep the existing two-column composition, with a name-first list. The
+// detail width scales with available cells and is capped on ultrawide screens.
+func mainPanelWidths(width int) (left, right int) {
+	right = min(96, max(32, width*45/100), width-44-2)
+	return width-right-2, right
 }
 
-func (m Model) renderList(width, height int) string {
+func (m Model) renderMainItems(width, height int, items []library.Game) string {
+	leftW, rightW := mainPanelWidths(width)
+	left := m.renderListItems(leftW, height, items)
+	var g library.Game
+	ok := m.cursor >= 0 && m.cursor < len(items)
+	if ok {
+		g = items[m.cursor]
+	}
+	right := m.renderDetailGame(rightW, height, g, ok)
+	return lipgloss.JoinHorizontal(lipgloss.Top, left, "  ", right)
+}
+
+func (m Model) renderListItems(width, height int, items []library.Game) string {
 	t := m.theme
 
 	borderStyle := lipgloss.NewStyle().
@@ -811,7 +798,6 @@ func (m Model) renderList(width, height int) string {
 		Width(max(20, width)).
 		Height(max(7, height))
 
-	items := m.filtered()
 	rows := max(4, height-4)
 
 	// Let the selector move naturally near the top of the library, then keep it
@@ -917,7 +903,7 @@ func (m Model) renderList(width, height int) string {
 			b.WriteString(
 				"\n" +
 					muted.Render(
-						"INDEXING LOCAL MAME LIBRARY…",
+						trim("INDEXING LOCAL MAME LIBRARY…", innerW),
 					),
 			)
 		} else {
@@ -928,7 +914,7 @@ func (m Model) renderList(width, height int) string {
 			b.WriteString(
 				"\n" +
 					muted.Render(
-						empty,
+						trim(empty, innerW),
 					),
 			)
 		}
@@ -937,165 +923,65 @@ func (m Model) renderList(width, height int) string {
 	return panel.Render(b.String())
 }
 
-func (m Model) renderDetail(width, height int) string {
+func (m Model) renderDetailGame(width, height int, g library.Game, ok bool) string {
 	t := m.theme
-
-	panel := lipgloss.NewStyle().
-		Border(lipgloss.NormalBorder()).
-		BorderForeground(t.Border).
-		Width(max(20, width)).
-		Height(max(7, height))
-
-	accent := lipgloss.NewStyle().
-		Foreground(t.Accent).
-		Bold(true)
-
-	text := lipgloss.NewStyle().
-		Foreground(t.Text)
-
-	muted := lipgloss.NewStyle().
-		Foreground(t.Muted)
-
-	warn := lipgloss.NewStyle().
-		Foreground(t.Warning)
-
-	innerW := max(18, width-2)
-
-	_, artH := sculptureDimensions()
-
-	// Give the ANSI only the rows it actually owns. Extra panel height belongs
-	// to the game information below it, not to artificial black bands around
-	// the sculpture. At unusually short heights the stable center crop remains.
-	sculptH := min(
-		artH,
-		max(
-			minSculptureVisibleH,
-			height-8,
-		),
-	)
-
-	var b strings.Builder
-
-	if sculpture := FightstickSculpture(innerW, sculptH, m.theme); sculpture != "" {
-		b.WriteString(sculpture)
-		b.WriteByte('\n')
-
-		b.WriteString(
-			muted.Render(
-				strings.Repeat("─", innerW),
-			),
-		)
-
-		b.WriteByte('\n')
-	}
-
-	if g, ok := m.selected(); ok {
-		b.WriteByte('\n')
-
-		b.WriteString(
-			accent.Render(
-				trim(g.Name, innerW),
-			),
-		)
-
-		b.WriteByte('\n')
-
-		b.WriteString(
-			muted.Render(
-				strings.Repeat(
-					"─",
-					min(
-						innerW,
-						max(
-							12,
-							len([]rune(g.Name)),
-						),
-					),
-				),
-			),
-		)
-
-		b.WriteString("\n\n")
-
-		// In a mixed playlist, the selected game's source is useful
-		// context. Keep it out of the game list so titles have room.
+	panel := lipgloss.NewStyle().Border(lipgloss.NormalBorder()).BorderForeground(t.Border).
+		Width(width).Height(height)
+	accent := lipgloss.NewStyle().Foreground(t.Accent).Bold(true)
+	text := lipgloss.NewStyle().Foreground(t.Text)
+	muted := lipgloss.NewStyle().Foreground(t.Muted)
+	warn := lipgloss.NewStyle().Foreground(t.Warning)
+	innerW := width-2
+	var detail []string
+	if ok {
+		detail = append(detail, accent.Render(trim(g.Name, innerW)),
+			muted.Render(strings.Repeat("─", min(innerW, max(12, lipgloss.Width(g.Name))))), "")
 		if m.source == library.SourcePlaylists {
 			switch g.Source {
 			case library.SourceArcade, library.SourceGames:
-				b.WriteString(muted.Render("SOURCE: " + strings.ToUpper(string(g.Source))))
-				b.WriteByte('\n')
+				detail = append(detail, muted.Render("SOURCE: "+strings.ToUpper(string(g.Source))))
 			}
 		}
-
 		if g.Source == library.SourceArcade {
-			// Preserve the sculpture and title. Reserve room for status messages
-			// and render only complete metadata lines within the remaining rows.
-			budget := max(0, height-2-strings.Count(b.String(), "\n"))
-			if detailStatusVisible(m.status) {
-				budget = max(0, budget-2)
-			}
 			for _, line := range arcadeDetailLines(g, innerW) {
-				if budget == 0 {
-					break
-				}
-				b.WriteString(text.Render(line))
-				b.WriteByte('\n')
-				budget--
+				detail = append(detail, text.Render(line))
 			}
 		}
 	} else {
-		b.WriteString(
-			"\n" +
-				muted.Render("NO SELECTION"),
-		)
+		detail = append(detail, muted.Render("NO SELECTION"))
 	}
-
-	// Normal READY/search/theme/sculpture chatter stays out of this clean panel.
-	// Only information that asks for attention is surfaced here.
 	status := strings.TrimSpace(m.status)
-
-	if status != "" &&
-		status != "READY" &&
-		status != "SEARCH" &&
-		!strings.HasPrefix(status, "THEME ·") {
-
-		if strings.Contains(status, "FAILED") ||
-			strings.Contains(status, "ERROR") ||
-			strings.Contains(status, "NOT FOUND") ||
-			strings.Contains(status, "UNAVAILABLE") ||
-			strings.HasPrefix(status, "CREATE A PLAYLIST") ||
-			strings.Contains(status, "NO ROMS") {
-
-			b.WriteByte('\n')
-
-			b.WriteString(
-				warn.Render(
-					trim(status, innerW),
-				),
-			)
-		} else if strings.Contains(status, "INDEX") ||
-			strings.Contains(status, "REFRESH") ||
-			strings.Contains(status, "LAUNCH") ||
-			strings.Contains(status, "RETURNED") ||
-			strings.HasPrefix(status, "SAVED TO") ||
-			strings.HasPrefix(status, "REMOVED FROM PLAYLIST") {
-
-			b.WriteByte('\n')
-
-			b.WriteString(
-				muted.Render(
-					trim(status, innerW),
-				),
-			)
+	if detailStatusVisible(status) {
+		style := muted
+		for _, word := range []string{"FAILED", "ERROR", "NOT FOUND", "UNAVAILABLE", "INVALID", "NO ROMS", "CREATE A PLAYLIST"} {
+			if strings.Contains(status, word) {
+				style = warn
+				break
+			}
+		}
+		statusLines := strings.Split(ansi.Wrap(status, innerW, ""), "\n")
+		if len(statusLines) > 2 {
+			statusLines[1] = trim(strings.Join(statusLines[1:], " "), innerW)
+			statusLines = statusLines[:2]
+		}
+		detail = append(detail, "")
+		for _, line := range statusLines {
+			detail = append(detail, style.Render(line))
 		}
 	}
 
-	content := strings.TrimRight(b.String(), "\n")
-	lines := strings.Split(content, "\n")
-	if len(lines) > max(7, height)-2 {
-		lines = lines[:max(7, height)-2]
+	// Reserve the entire useful detail block first. Artwork may shrink or
+	// disappear; it can never crop the selected title, metadata or status.
+	available := height-2-len(detail)-3
+	art := FightstickSculpture(innerW-2, available, t)
+	if art != "" {
+		var artLines []string
+		for _, line := range strings.Split(art, "\n") {
+			artLines = append(artLines, " "+line+" ")
+		}
+		detail = append(append(artLines, muted.Render(strings.Repeat("─", innerW)), ""), detail...)
 	}
-	return panel.Render(strings.Join(lines, "\n"))
+	return panel.Render(strings.Join(detail, "\n"))
 }
 
 func (m Model) renderFooter(width int) string {
@@ -1364,7 +1250,7 @@ func (m Model) renderSetup(width, height int) string {
 		Width(max(50, width)).
 		Height(max(16, height)).
 		Padding(1, 2).
-		Render(body)
+		Render(compactBody(body, innerW, height-4))
 }
 
 func (m Model) renderSetupField(
@@ -1390,7 +1276,7 @@ func (m Model) renderSetupField(
 
 	if m.setupEditing &&
 		m.setupField == field {
-		value = m.setupBuffer + "▌"
+		value = tailFit(m.setupBuffer + "▌", width-2)
 		isHint = false
 	}
 
@@ -1533,10 +1419,14 @@ func (m Model) renderInfo(width, height int) string {
 		return style.Render(fmt.Sprintf("%s%-20s [ %s ]", marker, label, value))
 	}
 
+	themeLabel := ThemeDisplayName(m.theme.Name)
+	if m.theme.Background != "" {
+		themeLabel = "SIGNAL · " + themeLabel
+	}
 	quickSettingsBlock := accent.Render("QUICK SETTINGS") + "\n\n" +
 		quickSettingLine(infoSettingHideNonArcade, "HIDE NON-ARCADE", stateLabel(m.cfg.Arcade.HideJunk)) + "\n" +
-		quickSettingLine(infoSettingTheme, "THEME", ThemeDisplayName(m.theme.Name))
-	if privateAppearance() {
+		quickSettingLine(infoSettingTheme, "THEME", themeLabel)
+	if m.hasBackgroundSetting() {
 		quickSettingsBlock += "\n" + quickSettingLine(infoSettingBackground, "BACKGROUND", backgroundLabel(m.cfg.WindowsBackground))
 	}
 
@@ -1573,7 +1463,7 @@ func (m Model) renderInfo(width, height int) string {
 				leftBody,
 			)
 
-		// Keep both complete reference lists visible at the 124x48 minimum.
+		// Keep both complete reference lists visible when enough space exists.
 		// Using a single line after each heading avoids clipping Quit.
 		right := lipgloss.NewStyle().
 			Width(rightW).
@@ -1591,17 +1481,33 @@ func (m Model) renderInfo(width, height int) string {
 			right,
 		)
 
-		return panel.Render(body)
+		if lipgloss.Height(body) <= height-4 {
+			return panel.Render(body)
+		}
 	}
 
 	body := section("ABOUT MARCHINE", about) + "\n\n" +
 		section("SOURCES", sources) + "\n\n" +
 		section("OPTIONAL DISPLAY ROTATION", rotation) + "\n\n" +
 		accent.Render("KEYBOARD SHORTCUTS") + "\n\n" + shortcuts + "\n\n" +
-		accent.Render("CONTROLLER") + "\n\n" + controller + "\n\n\n" +
-		quickSettingsBlock
+		accent.Render("CONTROLLER") + "\n\n" + controller
 
-	return panel.Render(body)
+	// Quick settings stay reachable; paginate read-only reference text in the
+	// remaining room. Left/right (also controller) do not change settings.
+	innerW := width-6
+	settings := ansi.Wrap(quickSettingsBlock, innerW, "")
+	reference := strings.Split(ansi.Wrap(body, innerW, ""), "\n")
+	rows := max(1, height-4-lipgloss.Height(settings)-3)
+	pages := max(1, (len(reference)+rows-1)/rows)
+	page := (m.infoHelpPage%pages+pages)%pages
+	first := page*rows
+	last := min(len(reference), first+rows)
+	label := mutedInfoLabel(t, page+1, pages)
+	return panel.Render(settings+"\n\n"+label+"\n"+strings.Join(reference[first:last], "\n"))
+}
+
+func mutedInfoLabel(t Theme, page, pages int) string {
+	return lipgloss.NewStyle().Foreground(t.Muted).Render(fmt.Sprintf("←/→ HELP  %d/%d", page, pages))
 }
 
 func (m Model) renderInfoFooter(width int) string {
@@ -1658,7 +1564,7 @@ func (m Model) renderCredits(width, height int) string {
 	const minCopyW = 42
 	const creditGap = 7
 
-	if innerW >= minCopyW+creditGap+artW {
+	if innerW >= minCopyW+creditGap+artW && lipgloss.Height(artRaw)+2 <= height-4 {
 		copyW := innerW -
 			creditGap -
 			artW
@@ -1693,9 +1599,10 @@ func (m Model) renderCredits(width, height int) string {
 			copyText = roomierCopy
 			gap = "\n\n\n"
 		}
-		body += copyText + gap
+		body += copyText
 
-		if artW <= innerW {
+		if artW <= innerW && lipgloss.Height(body+gap+artRaw) <= height-4 {
+			body += gap
 			body += lipgloss.NewStyle().
 				Width(innerW).
 				Align(lipgloss.Center).
@@ -1704,14 +1611,10 @@ func (m Model) renderCredits(width, height int) string {
 						artRaw,
 					),
 				)
-		} else {
-			body += accent2.Render(
-				artRaw,
-			)
 		}
 	}
 
-	return panel.Render(body)
+	return panel.Render(compactBody(body, innerW, height-4))
 }
 
 func (m Model) renderCreditsFooter(width int) string {
@@ -1759,7 +1662,7 @@ func (m Model) renderTerminalTooSmall(
 	}
 
 	message := accent.Render(
-		"Terminal too small.",
+		fmt.Sprintf("Terminal too small. (%d x %d)", m.width, m.height),
 	) + "\n\n" +
 		text.Render(fmt.Sprintf(
 			fontRecoveryHint(),
@@ -1874,6 +1777,36 @@ func wordmark() string {
 		rows,
 		"\n",
 	)
+}
+
+// Compact forms retain all meaningful rows; only decorative vertical space
+// is removed when the wrapped content would otherwise exceed its panel.
+func compactBody(body string, width, height int) string {
+	wrapped := strings.TrimRight(body, "\n")
+	if lipgloss.Width(wrapped) > width {
+		wrapped = ansi.Wrap(wrapped, max(1, width), "")
+	}
+	if lipgloss.Height(wrapped) <= height {
+		return wrapped
+	}
+	rows := strings.Split(wrapped, "\n")
+	out := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if strings.TrimSpace(ansi.Strip(row)) != "" {
+			out = append(out, row)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+func tailFit(value string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	if n := ansi.StringWidth(value); n > width {
+		return ansi.TruncateLeft(value, n-width+1, "…")
+	}
+	return value
 }
 
 func trim(s string, width int) string {

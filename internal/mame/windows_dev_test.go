@@ -3,6 +3,7 @@
 package mame
 
 import (
+	"bytes"
 	"fmt"
 	"github.com/magik23/marchine/internal/config"
 	"os"
@@ -66,5 +67,29 @@ func TestWindowsMAMEPortableDirectory(t *testing.T) {
 	cached, err := Load(cfg, false)
 	if err != nil || !cached.FromCache || cached.Games[0].WorkingDir != dir {
 		t.Fatalf("cache identity: %+v %v", cached, err)
+	}
+
+	cache, err := cachePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(roms, "fixture.zip")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(roms, "unrelated.zip"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg.ROMPaths = []string{roms}
+	fallback, err := Load(cfg, true)
+	if err != nil || !fallback.FromCache || len(fallback.Games) != 1 || fallback.Games[0].ROM != "fixture" {
+		t.Fatalf("unmatched refresh did not preserve library: %+v %v", fallback, err)
+	}
+	after, err := os.ReadFile(cache)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("unmatched refresh modified cache: %v", err)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/magik23/marchine/internal/gamepad"
+	"github.com/magik23/marchine/internal/library"
 )
 
 var gamepadSuspended atomic.Bool
@@ -47,8 +48,14 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 		return m.requestExit()
 	}
 
-	if action == gamepad.ActionSaveToPlaylist {
-		m.openPlaylistSave()
+	// Do not allow controller navigation to change the item behind a
+	// pending keyboard-confirmed removal. B may cancel; only keyboard Y
+	// may commit it, as in the other destructive confirmation screens.
+	if m.screen == screenLibrary && m.source == library.SourcePlaylists && m.playlistRemovePending &&
+		action != gamepad.ActionFontIncrease && action != gamepad.ActionFontDecrease {
+		if action == gamepad.ActionBack {
+			return m.Update(specialKey(tea.KeyEscape))
+		}
 		return m, nil
 	}
 
@@ -66,6 +73,19 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	if action == gamepad.ActionSaveToPlaylist {
+		m.openPlaylistSave()
+		return m, nil
+	}
+
+	if m.screen == screenInfo {
+		switch action {
+		case gamepad.ActionLeft, gamepad.ActionPreviousLetter:
+			return m.updateInfo(specialKey(tea.KeyLeft))
+		case gamepad.ActionRight, gamepad.ActionNextLetter:
+			return m.updateInfo(specialKey(tea.KeyRight))
+		}
+	}
 	// The joystick's horizontal axis and LT/RT share the letter index.
 	if action == gamepad.ActionLeft {
 		action = gamepad.ActionPreviousLetter

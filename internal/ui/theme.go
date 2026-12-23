@@ -8,22 +8,43 @@ import (
 )
 
 type Theme struct {
-	Name       string
-	Accent     color.Color
-	Accent2    color.Color
-	Text       color.Color
-	Muted      color.Color
-	Border     color.Color
-	Success    color.Color
-	Warning    color.Color
-	Selection  color.Color
-	SelectText color.Color
+	Name        string
+	DisplayName string // coordinated palettes; legacy display names are unchanged
+	Background  string // non-empty only for coordinated themes
+	Accent      color.Color
+	Accent2     color.Color
+	Text        color.Color
+	Muted       color.Color
+	Border      color.Color
+	Success     color.Color
+	Warning     color.Color
+	Selection   color.Color
+	SelectText  color.Color
 }
 
-var themeOrder = []string{"violet", "cyan", "green", "amber"}
+var themeOrder = func() []string {
+	order := []string{"violet", "cyan", "green", "amber"}
+	for _, theme := range signalThemes {
+		order = append(order, theme.Name)
+	}
+	return order
+}()
+
+func coordinatedTheme(name string) (Theme, bool) {
+	for _, theme := range signalThemes {
+		if theme.Name == name {
+			return theme, true
+		}
+	}
+	return Theme{}, false
+}
 
 func ThemeByName(name string) Theme {
-	switch strings.ToLower(name) {
+	name = strings.ToLower(name)
+	if theme, ok := coordinatedTheme(name); ok {
+		return theme
+	}
+	switch name {
 	case "cyan":
 		return Theme{
 			Name: "cyan", Accent: lipgloss.Color("#2DE2E6"), Accent2: lipgloss.Color("#708BFF"),
@@ -68,7 +89,11 @@ func NextTheme(current string) Theme {
 
 // ThemeDisplayName is presentation-only. Keep the saved TOML identifiers stable.
 func ThemeDisplayName(name string) string {
-	switch strings.ToLower(name) {
+	name = strings.ToLower(name)
+	if theme, ok := coordinatedTheme(name); ok {
+		return theme.DisplayName
+	}
+	switch name {
 	case "cyan":
 		return "PLASMA"
 	case "green":

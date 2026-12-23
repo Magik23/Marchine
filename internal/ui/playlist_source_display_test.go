@@ -42,7 +42,7 @@ func TestPlaylistListOmitsSourceLabelsButDetailShowsSource(t *testing.T) {
 
 	for i, want := range []string{"SOURCE: ARCADE", "SOURCE: GAMES"} {
 		m.cursor = i
-		detail := ansi.Strip(m.renderDetail(sculpturePanelWidth(), 48))
+		detail := ansi.Strip(m.renderDetail(66, 48))
 		if !strings.Contains(detail, want) {
 			t.Fatalf("selected game detail missing %q: %q", want, detail)
 		}
@@ -50,7 +50,7 @@ func TestPlaylistListOmitsSourceLabelsButDetailShowsSource(t *testing.T) {
 
 	m.source = library.SourceArcade
 	m.cursor = 0
-	arcadeDetail := ansi.Strip(m.renderDetail(sculpturePanelWidth(), 48))
+	arcadeDetail := ansi.Strip(m.renderDetail(66, 48))
 	if strings.Contains(arcadeDetail, "SOURCE:") {
 		t.Fatal("source label should only appear when viewing mixed playlists")
 	}

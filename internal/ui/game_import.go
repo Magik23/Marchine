@@ -204,7 +204,7 @@ func (m *Model) commitGameImport() {
 
 func (m Model) importRowsVisible() int {
 	// Calculate the same body height as View() so PgUp/PgDown advance
-	// by exactly one visible playlist rather than an approximate page.
+	// by exactly one visible import list rather than an approximate page.
 	w, h := m.width, m.height
 	if w <= 0 {
 		w = minTerminalWidth
@@ -214,8 +214,10 @@ func (m Model) importRowsVisible() int {
 	}
 	top := platformTopGutter()
 	cw, ch := w-2, h-1-top
-	bodyH := max(12, ch-lipgloss.Height(m.renderHeader(cw, ch))-
-		lipgloss.Height(m.renderSourceTabs(cw))-lipgloss.Height(m.renderGameImportFooter(cw))-3+footerRowsReclaimed(top))
+	fw, hint := m.footerGeometry(cw, top)
+	footer := m.pageFooter(m.renderGameImportFooter(fw), hint, fw)
+	bodyH := availableBodyHeight(ch, top, 12, m.renderHeader(cw, ch),
+		m.renderSourceTabsCount(cw, 0), footer)
 	return max(1, bodyH-14)
 }
 
@@ -234,12 +236,8 @@ func (m Model) renderGameImport(width, height int) string {
 	if m.screen == screenGameImportPath {
 		b.WriteString(muted.Render("PATH OR PATTERN"))
 		b.WriteByte('\n')
-		line := m.importPattern + "▌"
-		// Keep the caret visible while entering long paths; the prefix is
-		// less important than the editable tail in a single-line field.
-		if runes := []rune(line); len(runes) > innerW-3 {
-			line = "…" + string(runes[len(runes)-(innerW-4):])
-		}
+		// Use terminal cells, not rune count; keep the editable tail visible.
+		line := tailFit(m.importPattern + "▌", innerW-2)
 		b.WriteString(selected.Render("> " + pad(trim(line, innerW-2), innerW-2)))
 		b.WriteString("\n\n\n")
 		b.WriteString(text.Render(importExample()))
@@ -263,7 +261,7 @@ func (m Model) renderGameImport(width, height int) string {
 		b.WriteString("\n")
 		b.WriteString(accent.Render(fmt.Sprintf("%d SELECTED  ·  %d/%d  ·  %d SKIPPED", m.importSelectedCount(), m.importCursor+1, total, m.importSkipped)))
 		b.WriteString("\n\n")
-		rows := min(m.importRowsVisible(), max(1, height-14))
+		rows := max(1, height-14)
 		// Track the highlighted row around 3/5 of the visible playlist,
 		// matching the main ARCADE browsing experience.
 		anchor := max(1, rows*3/5)
@@ -293,7 +291,7 @@ func (m Model) renderGameImport(width, height int) string {
 		}
 		b.WriteString("\n")
 		if total > 0 {
-			b.WriteString(muted.Render("PATH  " + trim(m.importCandidates[m.importCursor].path, innerW-7)))
+			b.WriteString(muted.Render("PATH  " + trim(m.importCandidates[min(max(0, m.importCursor), total-1)].path, innerW-7)))
 			b.WriteByte('\n')
 		}
 		if m.importConfirm {
@@ -309,7 +307,7 @@ func (m Model) renderGameImport(width, height int) string {
 		}
 	}
 	return lipgloss.NewStyle().Border(lipgloss.NormalBorder()).BorderForeground(t.Border).
-		Width(max(50, width)).Height(max(16, height)).Padding(1, 2).Render(b.String())
+		Width(max(50, width)).Height(max(16, height)).Padding(1, 2).Render(compactBody(b.String(), innerW, height-4))
 }
 
 func (m Model) renderGameImportFooter(width int) string {
@@ -336,6 +334,12 @@ func gameImportKey(g config.GameConfig) string {
 		return uri
 	}
 	command, dir := g.Command, g.WorkingDir
+	if dir == "" && len(g.Args) == 2 && g.Args[0] == "-applaunch" && steamAppID(g.Args[1]) {
+		base := filepath.Base(command)
+		if importPathKey(base) == importPathKey("steam") || importPathKey(base) == importPathKey("steam.exe") {
+			return steamURIPrefix + g.Args[1]
+		}
+	}
 	if filepath.IsAbs(command) {
 		command = importPathKey(command)
 	}

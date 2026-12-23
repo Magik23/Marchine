@@ -216,7 +216,7 @@ PUZZLE
 
 ![Marchine built-in help, shortcuts and Linux-first workflow](docs/images/marchine-help.png)
 
-Marchine keeps setup, shortcuts, project information, and credits inside the TUI. Shortcut hints use accent-colored keys, regular action text, and muted separators drawn from the **active theme** (Marchine, Plasma, Phosphor, or Ember), without decorative keycap boxes.
+Marchine keeps setup, shortcuts, project information, and credits inside the TUI. Shortcut hints use accent-colored keys, regular action text, and muted separators drawn from the **active theme** (Marchine, Plasma, Phosphor, Ember, or one of 18 coordinated Signal themes), without decorative keycap boxes.
 
 ### Main controls
 
@@ -249,7 +249,7 @@ Standalone View switches sources; standalone Menu opens Credits; standalone RB c
 
 **Running version:** The Info screen's source bar shows the compact release number derived from the running executable. Development commit details are hidden there; use `marchine --version` for the full build identifier. The Info page also links to this README for detailed guidance.
 
-**Font zoom:** Foot already supports `Ctrl++`/`Ctrl+=` (larger), `Ctrl+-` (smaller) and `Ctrl+0` (reset). The View+X/A controller chords send those existing Foot zoom keys to the **focused Marchine desktop window on Hyprland**; they require `hyprctl` and do not change global Foot settings. Outside Hyprland or when run inside another terminal, use that terminal's own font shortcuts. No font size or window size is saved by Marchine. If the terminal falls below 124×48 cells, a resize hint replaces the full UI; View+A is still accepted to shrink the font.
+**Font zoom:** Foot already supports `Ctrl++`/`Ctrl+=` (larger), `Ctrl+-` (smaller) and `Ctrl+0` (reset). The View+X/A controller chords send those existing Foot zoom keys to the **focused Marchine desktop window on Hyprland**; they require `hyprctl` and do not change global Foot settings. Outside Hyprland or when run inside another terminal, use that terminal's own font shortcuts. No font size or window size is saved by Marchine. The shared layout adapts to terminal cells: title and metadata take priority, the procedural fightstick scales to available space, and compact Info keeps settings visible with Left/Right help pages. If the terminal falls below 80×34 cells, a resize hint replaces the full UI; View+A is still accepted to shrink the font. The terminal manages all window geometry. Signal themes match the terminal canvas where runtime default-color commands are supported; the original four retain their prior appearance.
 
 **Optional display rotation (Linux):** `View + RB` invokes the [Hypr Rotate](https://github.com/Magik23/hypr-rotate) executable (`hypr-rotate`) from `PATH` if installed. Marchine does not install, configure, or depend on that utility, Hyprland, or Omarchy. Without the utility, Marchine remains fully functional and displays a nonfatal status message. Keyboard display rotation is configured separately in the desktop environment (for example `Super + Alt + R` in Hyprland), not by Marchine.
 

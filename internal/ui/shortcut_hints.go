@@ -32,6 +32,11 @@ func (m Model) renderShortcutHintsFit(width int, variants ...[]shortcutHint) str
 	if len(variants) == 0 {
 		return ""
 	}
+	// In the compact supported viewport, use two rows rather than hiding
+	// local actions. Retain the original one-line choices at larger sizes.
+	if width >= 54 && width <= 80 {
+		return m.renderShortcutHints(variants[0]...)
+	}
 	for _, hints := range variants {
 		result := m.renderShortcutHints(hints...)
 		if lipgloss.Width(result) <= width {

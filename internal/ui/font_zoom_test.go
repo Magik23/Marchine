@@ -39,9 +39,9 @@ func TestFontZoomTargetsFocusedMarchine(t *testing.T) {
 
 func TestTooSmallViewIncludesFontRecoveryHint(t *testing.T) {
 	m := NewModel(config.Default(), "", false, true)
-	m.width, m.height = 123, 47
+	m.width, m.height = minTerminalWidth-1, minTerminalHeight-1
 	view := m.View().Content
-	wantHints := []string{"Terminal too small.", "124", "48", "Ctrl+-"}
+	wantHints := []string{"Terminal too small.", "80", "34", "Ctrl+-"}
 	wantHints = append(wantHints, "View+A")
 	for _, want := range wantHints {
 		if !strings.Contains(view, want) {
@@ -52,7 +52,7 @@ func TestTooSmallViewIncludesFontRecoveryHint(t *testing.T) {
 
 func TestInfoIncludesFontShortcuts(t *testing.T) {
 	m := NewModel(config.Default(), "", false, true)
-	info := m.renderInfo(122, 36)
+	info := m.renderInfo(140, 52)
 	hints := []string{"Ctrl+ + / - / 0"}
 	hints = append(hints, "View + X / A")
 	for _, want := range hints {

@@ -50,7 +50,7 @@ func TestDedicatedWindowsFullscreenHint(t *testing.T) {
 	if len(lines) != 48 || !strings.Contains(lines[46], "F11 FULL/WINDOW") || !strings.Contains(lines[46], "Q QUIT") || strings.Contains(ordinary, "F11 FULL/WINDOW") {
 		t.Fatal("private-host F11 guidance leaked or missing")
 	}
-	m.width,m.height = 90,36
+	m.width,m.height = minTerminalWidth-1, minTerminalHeight
 	if !strings.Contains(ansi.Strip(m.viewWithTopGutter(0).Content), "F11 FULL/WINDOW") {
 		t.Fatal("too-small recovery screen lost fullscreen guidance")
 	}

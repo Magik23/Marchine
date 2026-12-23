@@ -10,7 +10,8 @@ import (
 
 func platformTopGutter() int  { return 1 }
 func privateAppearance() bool { return false }
-func configurePlatformView(v tea.View, _ Theme, _ string) tea.View {
+func configurePlatformView(v tea.View, t Theme, _ string) tea.View {
+	v = coordinatedView(v, t)
 	v.WindowTitle = "Marchine — Game Machinery."
 	return v
 }

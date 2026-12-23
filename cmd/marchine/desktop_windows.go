@@ -3,8 +3,9 @@
 package main
 
 import (
-	"github.com/magik23/marchine/internal/winhost"
 	"os"
+
+	"github.com/magik23/marchine/internal/winhost"
 )
 
 func launchDesktop(configPath string, demo bool) error {

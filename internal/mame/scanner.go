@@ -54,7 +54,6 @@ type cachedResult struct {
 }
 
 type machineXML struct {
-	Name         string `xml:"name,attr"`
 	CloneOf      string `xml:"cloneof,attr"`
 	IsBIOS       string `xml:"isbios,attr"`
 	IsDevice     string `xml:"isdevice,attr"`
@@ -251,12 +250,13 @@ func hydrateLaunchConfig(games []library.Game, cfg config.ArcadeConfig) {
 		command = "mame"
 	}
 
+	workingDir := mameWorkingDir(command)
 	for i := range games {
 		if games[i].Source != library.SourceArcade || strings.TrimSpace(games[i].ROM) == "" {
 			continue
 		}
 		games[i].Command = command
-		games[i].WorkingDir = mameWorkingDir(command)
+		games[i].WorkingDir = workingDir
 		games[i].Args = LaunchArgs(games[i].ROM, cfg.ROMPaths)
 	}
 }
@@ -419,6 +419,8 @@ func parseInstalledMachines(
 
 	dec := xml.NewDecoder(stdout)
 	var games []library.Game
+	matchedROM := false
+	workingDir := mameWorkingDir(mamePath)
 
 	for {
 		tok, err := dec.Token()
@@ -441,7 +443,22 @@ func parseInstalledMachines(
 		}
 
 		var mx machineXML
-		if err := dec.DecodeElement(&mx, &se); err != nil {
+		var name string
+		for _, attr := range se.Attr {
+			if attr.Name.Local == "name" {
+				name = strings.ToLower(attr.Value)
+				break
+			}
+		}
+		matches := roms[name]
+		if matches {
+			err = dec.DecodeElement(&mx, &se)
+		} else {
+			// Validate and consume the uninstalled machine without decoding
+			// its metadata into Go fields.
+			err = dec.Skip()
+		}
+		if err != nil {
 			terminateProcess(cmd)
 			if ctx.Err() != nil {
 				return nil, fmt.Errorf("mame -listxml timed out after %s: %w", listXMLTimeout, ctx.Err())
@@ -449,11 +466,10 @@ func parseInstalledMachines(
 			return nil, err
 		}
 
-		name := strings.ToLower(mx.Name)
-
-		if !roms[name] {
+		if !matches {
 			continue
 		}
+		matchedROM = true
 
 		if truthy(mx.IsBIOS) ||
 			truthy(mx.IsDevice) ||
@@ -495,7 +511,7 @@ func parseInstalledMachines(
 			Vertical:     vertical,
 			ROM:          name,
 			Command:      mamePath,
-			WorkingDir:   mameWorkingDir(mamePath),
+			WorkingDir:   workingDir,
 			Args:         LaunchArgs(name, cfg.ROMPaths),
 			CloneOf:      mx.CloneOf,
 			Players:      mx.Input.Players,
@@ -515,6 +531,13 @@ func parseInstalledMachines(
 			err,
 			strings.TrimSpace(stderr.String()),
 		)
+	}
+
+	// A successful process exit alone does not prove a usable index.
+	// Keep the prior cache if the supplied archives do not match any machine;
+	// do not confuse that case with a valid scan whose filters exclude games.
+	if !matchedROM {
+		return nil, errors.New("no ROM archives match the MAME machine list")
 	}
 
 	sort.SliceStable(games, func(i, j int) bool {

@@ -56,7 +56,7 @@ func TestArcadeDetailFitsPanel(t *testing.T) {
 		for _, status := range []string{"READY", "ROM DIRECTORY UNAVAILABLE — SAVED LIBRARY KEPT"} {
 			m.status = status
 			left := m.renderList(54, h)
-			right := m.renderDetail(sculpturePanelWidth(), h)
+			right := m.renderDetail(66, h)
 			if strings.Count(left, "\n") != strings.Count(right, "\n") {
 				t.Fatalf("panel heights differ at %d (%s)", h, status)
 			}

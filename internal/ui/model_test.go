@@ -77,7 +77,7 @@ func TestCompactFooterKeepsInfoAndQuitEscapeHatches(t *testing.T) {
 func TestInfoAndCreditsAreSeparateScreens(t *testing.T) {
 	cfg := config.Default()
 	m := NewModel(cfg, "", false, true)
-	info := m.renderInfo(120, 36)
+	info := m.renderInfo(140, 52)
 
 	for _, want := range []string{
 		"ABOUT MARCHINE",
@@ -306,7 +306,7 @@ func TestArcadeCategoriesMoveOutOfTopRowAndIntoMenu(t *testing.T) {
 		}
 	}
 
-	menu := m.renderCategories(100, 24)
+	menu := m.renderCategoryBox(24)
 	for _, want := range []string{"ARCADE CATEGORIES", "ARCADE ONLY", "SHMUPS", "FIGHTING", "RUN&GUN", "PUZZLE"} {
 		if !strings.Contains(menu, want) {
 			t.Fatalf("category menu missing %q", want)
@@ -372,7 +372,7 @@ func TestTerminalMinimumGate(t *testing.T) {
 	m.width = minTerminalWidth - 1
 	m.height = minTerminalHeight
 	view := m.View().Content
-	if !strings.Contains(view, "Terminal too small.") || !strings.Contains(view, "124") || !strings.Contains(view, "48") {
+	if !strings.Contains(view, "Terminal too small.") || !strings.Contains(view, "80") || !strings.Contains(view, "34") {
 		t.Fatalf("small-terminal view missing resize message: %q", view)
 	}
 }
@@ -791,11 +791,11 @@ func TestAllScreensRemainUsableAtMinimumGeometry(t *testing.T) {
 	}
 }
 
-func TestHeaderKeepsFullIdentityAtMinimumWidth(t *testing.T) {
+func TestHeaderKeepsFullIdentityAtOriginalWindowSize(t *testing.T) {
 	m := NewModel(config.Default(), "", false, true)
-	header := ansiEscape.ReplaceAllString(m.renderHeader(minTerminalWidth-2, minTerminalHeight-2), "")
+	header := ansiEscape.ReplaceAllString(m.renderHeader(124-2, 48-2), "")
 	if !strings.Contains(header, "G  A  M  E") || !strings.Contains(header, "BROWSE") {
-		t.Fatalf("minimum supported width fell back to compact header: %q", header)
+		t.Fatalf("original window size fell back to compact header: %q", header)
 	}
 }
 
