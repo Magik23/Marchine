@@ -73,6 +73,42 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	// Search and theme-selection own local input before generic actions
+	// (including save-to-playlist and letter navigation).
+	if m.virtualSearch {
+		return m.updateVirtualSearch(action)
+	}
+	if action == gamepad.ActionSearch {
+		m.openVirtualSearch()
+		return m, nil
+	}
+	if m.searchMode || m.infoSearching {
+		return m.updateControllerPhysicalSearch(action)
+	}
+	if m.screen == screenAppearance {
+		switch action {
+		case gamepad.ActionUp:
+			return m.updateAppearance(specialKey(tea.KeyUp))
+		case gamepad.ActionDown:
+			return m.updateAppearance(specialKey(tea.KeyDown))
+		case gamepad.ActionLeft:
+			return m.updateAppearance(specialKey(tea.KeyLeft))
+		case gamepad.ActionRight:
+			return m.updateAppearance(specialKey(tea.KeyRight))
+		case gamepad.ActionConfirm:
+			return m.updateAppearance(specialKey(tea.KeyEnter))
+		case gamepad.ActionBack, gamepad.ActionThemeSelector:
+			m.closeOverlay()
+		}
+		return m, nil
+	}
+	if action == gamepad.ActionThemeSelector {
+		if m.canThemeShortcut() {
+			m.openAppearance()
+		}
+		return m, nil
+	}
+
 	if action == gamepad.ActionSaveToPlaylist {
 		m.openPlaylistSave()
 		return m, nil

@@ -21,7 +21,7 @@ internal/mame
 
 internal/ui
     Bubble Tea model/update/view, ARCADE/GAMES browser and PLAYLISTS manager
-    themes, cell-responsive layout, procedural fightstick
+    themes, cell-responsive layout, embedded ASCII fightstick
 ```
 
 ## Launch model
@@ -100,11 +100,10 @@ Only one Arcade refresh may be started from the UI at a time. Repeated refresh r
 
 ## Sculpture renderer and shared responsive layout
 
-`internal/ui/sculpture.go` generates the enclosure, eight button outlines, joystick
-shaft and solid ball from one normalized drawing. See [Sculpture](SCULPTURE.md).
-The right panel's width is determined by available cells, not the drawing.
-The selected title, curated metadata and status get space first; decorative art
-shrinks or disappears when a complete legible drawing cannot fit.
+`internal/ui/sculpture.go` renders the original embedded ASCII fightstick in the
+active theme Accent. See [Sculpture](SCULPTURE.md). The right panel reserves
+native artwork width when the name-first list can fit. Title, curated metadata
+and status take priority; artwork may crop vertically or disappear on narrow grids.
 
 `View()` owns an 80×34-cell supported viewport. The horizontal minimum budgets
 two outer cells, a 44-cell name-list panel, a two-cell gap, and a 32-cell detail

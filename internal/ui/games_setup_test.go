@@ -235,7 +235,7 @@ func TestNewGameScreensMaintainFooterAtMinimumGeometry(t *testing.T) {
 	if !strings.Contains(plain, "FIRST") && !strings.Contains(plain, "First Game") {
 		t.Fatalf("picker lost game name at minimum geometry")
 	}
-	if !strings.Contains(plain, "ESC SETUP") {
+	if !strings.Contains(plain, "ESC BACK") {
 		t.Fatalf("picker lost footer at minimum geometry")
 	}
 	m.openGameEditor(0)

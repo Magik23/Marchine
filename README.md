@@ -225,47 +225,48 @@ Marchine keeps setup, shortcuts, project information, and credits inside the TUI
 | `↑` / `↓`, `j` / `k` | D-Pad / LS ↑ / ↓ | Navigate |
 | `[` / `]` | D-Pad / LS ← / →; LT / RT | Prev / Next Letter |
 | `Enter` | A | Launch / Apply |
-| `Esc` | B | Back / Cancel (no source change at top level) |
+| `Esc` | B | Back / Cancel / exit confirmation at root |
 | `Tab` | View | Cycle Arcade / Games / Playlists |
 | `P` | View + Y | Save selected ARCADE/GAMES game to playlist |
 | `C` | Y | Categories (ARCADE only) |
-| `I` | X | Info |
-| `O` | Menu | Credits |
+| `I` / `F1` | X | Help |
+| `O` / `F9` | Menu | About |
 | `H` | LB | Hide Non-Arcade |
-| `T` | RB | Theme |
+| `T` / `Shift+T` | RB / — | Next / previous theme |
 | — | View + RB | Rotate Display |
 | `Ctrl++` / `Ctrl+-` | View + X / View + A | Increase / decrease Foot font size |
 | `Ctrl+0` | — | Reset Foot font size (keyboard only) |
 | `Q` | View + Menu | Quit |
-| `/` | — | Search |
-| `S` | — | Setup |
+| `/` | View + B | Search library or HELP |
+| `S` / `F2` | — | Setup |
+| `F3` | View + LB | Appearance |
 | `R` | — | Refresh Arcade Library |
 
 For playlist-specific creation, rename, removal, and confirmation controls, see [PLAYLISTS](#playlists). Collections open and play only in PLAYLISTS, never as filters on ARCADE or GAMES.
 
-Standalone View switches sources; standalone Menu opens Credits; standalone RB changes Theme. All three fire on release so `View + Menu` quits and `View + RB` rotates without triggering any of their individual actions. Press either button first, then the other; release both before repeating a chord. **For font zoom, hold View first, then tap X (larger) or A (smaller)**; normal X/A actions are suppressed during the chord. L3/R3 have no launcher action. Setup, Refresh, and Search remain keyboard-only.
+Standalone View switches sources; standalone Menu opens About; standalone RB changes Theme. All three fire on release so `View + Menu` quits and `View + RB` rotates without triggering any of their individual actions. Press either button first, then the other; release both before repeating a chord. **For font zoom, hold View first, then tap X (larger) or A (smaller)**; normal X/A actions are suppressed during the chord. L3/R3 have no launcher action. Setup and Refresh remain keyboard-only. Hold View first for View+B (search); the standalone B and LB actions remain unchanged.
 
 **Desktop icons:** The source installer puts Marchine icons in `~/.local/share/icons/hicolor/` and creates a desktop entry when Foot is available. Release archives include the same 128/256/512 px icons; see the prebuilt install commands above.
 
 **Running version:** The Info screen's source bar shows the compact release number derived from the running executable. Development commit details are hidden there; use `marchine --version` for the full build identifier. The Info page also links to this README for detailed guidance.
 
-**Font zoom:** Foot already supports `Ctrl++`/`Ctrl+=` (larger), `Ctrl+-` (smaller) and `Ctrl+0` (reset). The View+X/A controller chords send those existing Foot zoom keys to the **focused Marchine desktop window on Hyprland**; they require `hyprctl` and do not change global Foot settings. Outside Hyprland or when run inside another terminal, use that terminal's own font shortcuts. No font size or window size is saved by Marchine. The shared layout adapts to terminal cells: title and metadata take priority, the procedural fightstick scales to available space, and compact Info keeps settings visible with Left/Right help pages. If the terminal falls below 80×34 cells, a resize hint replaces the full UI; View+A is still accepted to shrink the font. The terminal manages all window geometry. Signal themes match the terminal canvas where runtime default-color commands are supported; the original four retain their prior appearance.
+**Font zoom:** Foot already supports `Ctrl++`/`Ctrl+=` (larger), `Ctrl+-` (smaller) and `Ctrl+0` (reset). The View+X/A controller chords send those existing Foot zoom keys to the **focused Marchine desktop window on Hyprland**; they require `hyprctl` and do not change global Foot settings. Outside Hyprland or when run inside another terminal, use that terminal's own font shortcuts. No font size or window size is saved by Marchine. The shared layout adapts to terminal cells: title and metadata take priority, the original complete fightstick appears only when it fits, and HELP keeps search accessible while the reference scrolls. If the terminal falls below 80×34 cells, a resize hint replaces the full UI; View+A is still accepted to shrink the font. The terminal manages all window geometry. Signal themes match the terminal canvas where runtime default-color commands are supported; the original four retain their prior appearance.
 
 **Optional display rotation (Linux):** `View + RB` invokes the [Hypr Rotate](https://github.com/Magik23/hypr-rotate) executable (`hypr-rotate`) from `PATH` if installed. Marchine does not install, configure, or depend on that utility, Hyprland, or Omarchy. Without the utility, Marchine remains fully functional and displays a nonfatal status message. Keyboard display rotation is configured separately in the desktop environment (for example `Super + Alt + R` in Hyprland), not by Marchine.
 
 **Windows:** `Ctrl+R` or `View + RB` cycles through all four orientations (0°, 90°, 180°, 270°) on the focused private host display, without saving the mode to the registry. Windows may adjust desktop layout; use Display settings for recovery. Native acceptance pending.
 
-**For developers modifying bindings:** `View + RB` is a platform-specific chord. Shared handling lives in `internal/gamepad/chords.go`; `internal/ui/gamepad.go` dispatches `ActionRotateDisplay`, and platform adapters invoke Hypr Rotate or the Windows native display API. To remap or remove this integration, update those paths together with the Info legend and associated tests. Simply uninstalling `hypr-rotate` prevents rotation but does **not** disable chord interception: `View + RB` will still suppress the usual View and RB actions.
+**For developers modifying bindings:** `View + RB` is a platform-specific chord. Shared handling lives in `internal/gamepad/chords.go`; `internal/ui/gamepad.go` dispatches `ActionRotateDisplay`, and platform adapters invoke Hypr Rotate or the Windows native display API. To remap or remove this integration, update those paths together with the Help directory and associated tests. Simply uninstalling `hypr-rotate` prevents rotation but does **not** disable chord interception: `View + RB` will still suppress the usual View and RB actions.
 
 Marchine also supports `PgUp`, `PgDown`, `Home`, and `End` for longer lists (where applicable). These navigation keys are keyboard-only.
 
-On Linux, compatible evdev controllers are discovered by capabilities rather than fixed `/dev/input/event*` paths. Hotplug and multiple connected controllers are supported, and held D-Pad / left-stick navigation accelerates automatically. Search remains keyboard-driven.
+On Linux, compatible evdev controllers are discovered by capabilities rather than fixed `/dev/input/event*` paths. Hotplug and multiple connected controllers are supported, and held D-Pad / left-stick navigation accelerates automatically. Search supports physical typing and the controller virtual keyboard.
 
 **Prev / Next Letter** uses only first-character buckets present in the current list. Keyboard `[` / `]`, joystick Left/Right, or LT/RT cycle with wraparound; `Enter` / A confirms the jump, while `Esc` / B cancels and restores the original position.
 
 ## Setup
 
-Open Setup with `S` from the library, Info, Credits, or Categories. Source switching with `Tab` remains restricted to the library.
+Open Setup with `S` from the library, Help, About, or Categories. Source switching with `Tab` remains restricted to the library.
 
 Setup lists **ARCADE** first, then **GAMES**. In GAMES, select **ADD GAMES**, **EDIT GAME**, or **REMOVE GAME**. Add/Edit uses four fields (Name, Executable, Arguments, Working Directory); `Enter` edits/applies a field and `Ctrl+S` saves. In REMOVE GAME, `Enter` requests removal of the highlighted entry, while `A` (controller Menu) requests **Remove All**. Both removal actions require a separate **keyboard `Y`** confirmation. Removing entries never deletes executables, shortcuts, ROMs, or Arcade settings.
 
@@ -288,7 +289,7 @@ Configuration is stored at:
 ~/.config/marchine/config.toml
 ```
 
-The Info screen contains **Quick Settings** for **Hide Non-Arcade** and **Theme**. Up/Down selects a setting; Enter/A applies it. LB and RB are direct controller shortcuts. Both settings persist to the same config file. Theme labels are **MARCHINE → PLASMA → PHOSPHOR → EMBER**, while existing TOML identifiers remain `violet`, `cyan`, `green`, and `amber`.
+Help is a searchable, continuously scrolling reference. Up/Down scrolls one row, Left/Right or LT/RT scrolls a page. / searches shortcuts and descriptions; Enter jumps to a match and Esc restores the previous position. View+B opens the virtual keyboard; A types, X deletes, Y inserts space, LT/RT navigates results, Menu finishes, B cancels. Setup contains Hide Non-Arcade. F3 or View+LB opens Appearance; Left/Right switches lists, Enter/A applies, Esc/B returns. F1 Help, F2 Setup, F3 Appearance and F9 About switch directly between main sections; pressing the current section key returns to the library. Active text entry and confirmation dialogs retain priority. Backgrounds are independent of themes; Match Theme restores the recommended canvas. Existing background identifiers are retained. T/RB cycles themes; Shift+T reverses. Theme identifiers and persistence are unchanged. Q or View+Menu requests exit directly; Esc/B at a library root also requests exit with NO selected by default.
 
 You can create a starter configuration explicitly with:
 

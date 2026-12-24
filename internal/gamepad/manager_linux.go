@@ -177,7 +177,7 @@ func (m *Manager) run() {
 
 			// A/X normally fire on press. When View is held, intercept them
 			// before the ordinary action path (including releases).
-			if action == ActionConfirm || action == ActionInfo || action == ActionCategories {
+			if action == ActionConfirm || action == ActionInfo || action == ActionCategories || action == ActionBack || action == ActionHideNonArcade {
 				if state := chords[device.Path]; state != nil {
 					output, shouldEmit, handled := state.handleFontButton(action, input.signal.Pressed)
 					if handled {

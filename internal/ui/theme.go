@@ -22,6 +22,13 @@ type Theme struct {
 	SelectText  color.Color
 }
 
+// compactSelection highlights the label, never its layout padding. Use the
+// terminal foreground inversion for menus; data rows and active fields keep
+// their existing selection styles.
+func compactSelection(t Theme, label string) string {
+	return lipgloss.NewStyle().Foreground(t.Text).Reverse(true).Render(strings.TrimRight(label, " "))
+}
+
 var themeOrder = func() []string {
 	order := []string{"violet", "cyan", "green", "amber"}
 	for _, theme := range signalThemes {

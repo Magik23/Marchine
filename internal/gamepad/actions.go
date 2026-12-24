@@ -36,4 +36,5 @@ const (
 	ActionTheme
 	ActionHideNonArcade
 	ActionSaveToPlaylist
+	ActionThemeSelector
 )

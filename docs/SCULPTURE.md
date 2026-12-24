@@ -1,23 +1,11 @@
 # Sculpture
 
-Marchine generates one normalized fightstick drawing at runtime in `internal/ui/sculpture.go`.
-It is an original technical sketch: eight staggered buttons, joystick shaft and solid ball,
-shallow enclosure and subtle depth line. There is no embedded fightstick asset or static
-size tier. The separate Credits art remains unchanged.
+Marchine restores the original embedded `internal/ui/fightstick.ans` asset (62 × 22 cells), rendered in the active theme Accent. The procedural quadrant renderer has been removed. The separate Credits art is unchanged.
 
-- Approved V6 retro pixel-art geometry uses 2×2 quadrant blocks per terminal cell.
-  No physical-screen or DPI queries. Scheme B uses Muted for enclosure and mounting
-  ring, Border for buttons and shaft, Accent for the solid ball, across all themes.
-- The renderer chooses the largest complete width fitting both axes, between 44
-  and 48 columns, with 14–15 rows, then centers it horizontally. The 16:5 cell
-  aspect preserves the approved prototype. Never crop or insert static artwork.
-- Detail space is reserved for the title, curated metadata and status first. When
-  there is too little room for a legible complete fightstick, omit the decoration.
-  This is not an application error.
-- Drawing work and raster allocations are bounded by the 48-column ceiling.
-  No external dependency, timer, background worker, image protocol or geometry manager.
+- Preserve original glyphs and shading at native cell geometry; never resample or crop horizontally.
+- Reserve the asset width plus four cells when the name-first list can retain at least 44 cells. Narrow grids prioritize metadata and omit artwork when it cannot fit.
+- Reserve title, metadata and status height first. The original stable vertical center crop is permitted down to 12 rows; below that omit artwork. Retain the blank row below artwork before the separator.
+- Native font zoom enlarges ASCII glyphs along with text. A smaller handcrafted asset is a future design task, not an automatic resampling operation.
+- No physical-screen queries, DPI handling, timers or image protocols.
 
-Tests assert continuous sizing, bounds, complete geometry, eight button ring centers,
-solid ball, determinism and the responsive library. Benchmark with
-`go test -mod=vendor ./internal/ui -run '^$' -bench BenchmarkFightstickSculpture -benchmem`.
-Actual font/glyph appearance, legibility and aesthetic acceptance require native review.
+Tests verify native asset geometry, original edge rows, centering, crop and visibility rules, and responsive panel bounds. Native visual acceptance remains required.

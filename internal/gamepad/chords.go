@@ -1,6 +1,6 @@
 package gamepad
 
-// View modifies Menu (Quit), RB (Rotate), X/A (Font zoom) and Y (Save to Playlist).
+// View modifies Menu (Quit), RB (Rotate), X/A (Font zoom), Y (Save to Playlist), B (Search) and LB (Theme selector).
 // View/Menu/RB remain release-triggered for standalone actions.
 // X/A are immediate when pressed alone, but are intercepted if View is
 // already held. Always press View first for the font shortcuts.
@@ -75,6 +75,10 @@ func (s *shortcutChordState) handleFontButton(action Action, pressed bool) (outp
 		return ActionFontDecrease, true, true
 	case ActionCategories: // Y, contextual Save to Playlist chord
 		return ActionSaveToPlaylist, true, true
+	case ActionBack:
+		return ActionSearch, true, true
+	case ActionHideNonArcade:
+		return ActionThemeSelector, true, true
 	}
 	return ActionNone, false, false
 }

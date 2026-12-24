@@ -42,8 +42,8 @@ func TestSignalCanvasAndView(t *testing.T) {
 	for _, theme := range signalThemes {
 		t.Run(theme.Name, func(t *testing.T) {
 			for _, bg := range backgroundNames {
-				if canvasFor(theme.Name, bg) != theme.Background {
-					t.Fatalf("legacy preference overrode coordinated canvas: %s", bg)
+				if bg == "match" && canvasFor(theme.Name, bg) != theme.Background {
+					t.Fatalf("match canvas incorrect: %s", bg)
 				}
 			}
 			v := coordinatedView(tea.NewView(""), theme)

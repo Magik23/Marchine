@@ -72,8 +72,8 @@ From **Setup → GAMES** verify:
 4. `I`/`Ctrl+S` opens the final import warning, **`Y` alone** confirms; `Enter`/controller A do not. `N` and `Esc` cancel without saving.
 5. Linux `.desktop` files launch via GIO when their underlying launch targets are available; a short-lived handoff does not forcibly refocus Marchine.
 6. `REMOVE GAME` removes one entry with confirmation; `A`/controller Menu requests Remove All. **`Y` alone** completes either removal; `Enter`/controller A never accept the warning. No physical files or Arcade configuration are deleted.
-7. Setup is reachable with `S` from Info, Credits, and Categories; navigation back does not get stuck in earlier screens. `Tab` does not switch sources from Info or Setup.
-8. All 22 themes show accent-colored keys, ordinary action labels, and muted separators across Library, Info, Credits, Categories, Setup, GAMES editor/removal, and import/confirmation footers.
+7. Setup is reachable with `S` from Help, About, and Categories; navigation back does not get stuck in earlier screens. `Tab` does not switch sources from Help or Setup.
+8. All 22 themes show accent-colored keys, ordinary action labels, and muted separators across Library, Help, About, Categories, Setup, GAMES editor/removal, and import/confirmation footers.
 
 ## v1.28.0 playlist, identity and UI smoke checks
 
@@ -87,7 +87,7 @@ This is an acceptance checklist, **not a claim that every step has been performe
 6. Remove a disposable configured GAMES entry referenced by a playlist; the missing item must remain `[UNAVAILABLE]` and must not launch another game. Reordering or editing other GAMES entries cannot retarget its reference.
 7. For a copied **v1.27.0** config lacking game IDs, confirm Marchine loads without reimport. IDs appear on the next normal save, not at mere startup; a subsequent restart resolves the original playlist items.
 8. Across ARCADE, GAMES and PLAYLISTS, source-bar counts stay inside the frame, the playlist manager uses normal panel geometry, and shortcut footers prioritize local actions before `TAB SOURCE`, Info and Quit. Check singular/plural labels and all 22 themes at **80×34** or larger.
-9. INFO shows `ABOUT MARCHINE`, a **SOURCES** explanation, the documentation URL, and optional Hypr Rotate with `Super+Alt+R` labeled **Suggested** (not preinstalled/default). The running version appears once in the source bar.
+9. HELP shows `ABOUT MARCHINE`, a **SOURCES** explanation, the documentation URL, and optional Hypr Rotate with `Super+Alt+R` labeled **Suggested** (not preinstalled/default). The running version appears once in the source bar.
 10. On a supported Hyprland/Foot desktop, the temporary cursor timeout must not hide the pointer on the desktop after blur/game launch/exit. Marchine must not set global `cursor.invisible`, persist Hyprland settings, or require Hypr Rotate to run.
 11. In a mixed PLAYLISTS collection, confirm game rows no longer append `[ARCADE]` / `[GAMES]`; selecting MAME and native entries shows the correct `SOURCE: ARCADE` / `SOURCE: GAMES` in the detail panel. Confirm metadata and launches still work, and `[UNAVAILABLE]` remains visible for missing references.
 
@@ -106,12 +106,12 @@ restored sizes, 124×48 and large fullscreen/portrait grids:
 
 - Library remains two-column with progressive metadata columns; selected title,
   detail, status and both bottom panel borders are visible.
-- Fightstick scales continuously, remains coherent and uses semantic theme colors;
-  it is omitted only when a complete legible drawing cannot fit.
+- Original ASCII fightstick retains native glyph geometry and theme Accent;
+  stable vertical cropping or omission protects metadata on small grids.
 - All 22 themes remain legible; Signal themes coordinate the entire canvas;
   the original four retain legacy palette/canvas behavior.
-- Info, Credits, Categories, Setup and Library retain an anchored footer.
-  Compact Info quick settings remain pinned, Left/Right pages reference text.
+- Help, About, Categories, Setup and Library retain an anchored footer.
+  Help search remains pinned; Up/Down scrolls and Left/Right advances by a viewport.
 - Below 80×34 only the resize/zoom hint is shown; View+A still decreases font size.
 - Info's compact version label has no Git hash.
 - Setup ARCADE precedes GAMES, picker/editor/import/playlist actions and
@@ -149,3 +149,10 @@ Before submitting/updating the AUR repository, confirm:
 - `makepkg --cleanbuild --force` succeeds on Arch;
 - `namcap` is clean or every remaining warning is understood and intentional;
 - ideally, repeat the package build in a clean Arch chroot.
+
+## HELP, appearance and controller search (development candidate)
+
+- Test HELP browsing and search at 80×34, default restored, fullscreen, portrait and after resizing. Verify Setup settings remain reachable, every directory section can be scrolled, no-match and clear behavior, Enter returns to a match and Esc restores the previous directory position.
+- Test F1 Help, F2 Setup, F3 Appearance and F9 About from each main section, including same-key return, text focus, unsaved Setup drafts and destructive confirmation. Verify View+LB opens Appearance and selection highlights only the label. Test Esc/B at each root, nested Back, NO default and direct exit cancellation. Cycle all 22 themes forward/backward, including rapid changes; check the temporary notice, restart persistence, save-failure feedback and legacy fixed/Signal matched canvas behavior.
+- On a real XInput controller, hold View first, tap B, release View and type in each open game list and HELP. Check D-pad/left stick repeat, X delete, Y space, LT/RT results, Menu done and B close/cancel; never launch or delete while editing. Verify existing View+Y, View+RB, View+Menu, View+X/A, standalone B/LB/RB/View/Menu, focus loss and neutral rearm.
+- Recheck artwork omission/restoration, primary footer anchoring, native F11/rotation and ordinary launch/return. Qualify the shared code separately on Linux/Foot/evdev before synchronization; no Windows host or configuration changes in this iteration.

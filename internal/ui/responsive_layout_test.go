@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/magik23/marchine/internal/config"
@@ -63,16 +62,17 @@ func TestResponsiveScreens(t *testing.T) {
 				}
 				base.importCursor = 79
 				cases := []struct {
-					mode screenMode
-					want []string
+					mode   screenMode
+					want   []string
 					change func(*Model)
 				}{
 					{screenLibrary, []string{"Test Arcade", "Capcom", "59.64 Hz", "EXTERNAL CATVER INVALID", "Q QUIT"}, nil},
 					{screenLibrary, []string{"Hades", "Q QUIT"}, func(m *Model) { m.source = library.SourceGames }},
 					{screenCategories, []string{"ARCADE CATEGORIES", "ENTER APPLY"}, nil},
-					{screenSetup, []string{"ARCADE SETUP", "REMOVE GAME", "ESC RETURN"}, nil},
-					{screenInfo, []string{"QUICK SETTINGS", "HIDE NON-ARCADE", "THEME", "O CREDITS"}, nil},
-					{screenCredits, []string{"Pierre Dionne", "CatVer", "I INFO"}, nil},
+					{screenSetup, []string{"ARCADE SETUP", "REMOVE GAME", "ESC BACK"}, nil},
+					{screenInfo, []string{"Search Help", "DISPLAY", "O ABOUT"}, nil},
+					{screenAppearance, []string{"APPEARANCE", "Themes", "Backgrounds"}, nil},
+					{screenCredits, []string{"Pierre Dionne", "CatVer", "I HELP"}, nil},
 					{screenPlaylists, []string{"List 079", "R RENAME", "D DELETE"}, nil},
 					{screenPlaylistName, []string{"NEW PLAYLIST", "New Collection", "ENTER SAVE"}, nil},
 					{screenPlaylistSave, []string{"SAVE TO PLAYLIST", "List 079", "ENTER/A ADD"}, nil},
@@ -98,7 +98,7 @@ func TestResponsiveScreens(t *testing.T) {
 						}
 					}
 					lines := strings.Split(plain, "\n")
-					if top == 0 && !strings.Contains(lines[dim.h-2], "F11 FULL/WINDOW") {
+					if top == 0 && !strings.Contains(lines[dim.h-2], "F11 FULLSCREEN") {
 						t.Fatalf("case %d: missing anchored native fullscreen hint", i)
 					}
 					if tc.mode == screenLibrary {
@@ -107,7 +107,7 @@ func TestResponsiveScreens(t *testing.T) {
 							found = found || strings.Count(line, "└") >= 2 && strings.Count(line, "┘") >= 2
 						}
 						if !found {
-							t.Fatalf("case %d: bottom panel borders clipped", i)
+							t.Fatalf("case %d: bottom panel borders clipped:\n%s", i, plain)
 						}
 					}
 				}
@@ -124,27 +124,18 @@ func TestCompactInfoReferencePaging(t *testing.T) {
 	m := NewModel(config.Default(), "", false, true)
 	m.width, m.height = 80, 34
 	m.openInfo()
-	var reference strings.Builder
-	for page := 0; page < 8; page++ {
-		plain := ansi.Strip(m.renderInfo(78, 25))
-		if !strings.Contains(plain, "QUICK SETTINGS") || !strings.Contains(plain, "←/→ HELP") {
-			t.Fatal("compact reference displaced settings")
-		}
-		reference.WriteString(plain)
-		next, _ := m.Update(specialKey(tea.KeyRight))
-		m = next.(Model)
-	}
-	for _, want := range []string{"ABOUT MARCHINE", "KEYBOARD SHORTCUTS", "CONTROLLER", "Prev / Next Letter", "View + Menu", "Font Larger / Smaller"} {
-		if !strings.Contains(reference.String(), want) {
-			t.Fatalf("help pages lost %q", want)
+	reference := allInfoPages(m, 78, 25)
+	for _, want := range []string{"DISPLAY", "BASIC NAVIGATION", "CONTROLLER", "Prev / Next Letter", "View + Menu", "Font Larger / Smaller"} {
+		if !strings.Contains(reference, want) {
+			t.Fatalf("help lost %q", want)
 		}
 	}
-	before := m.infoHelpPage
-	next, _ := m.Update(GamepadMsg{Action: gamepad.ActionLeft})
+	next, _ := m.Update(GamepadMsg{Action: gamepad.ActionDown})
 	m = next.(Model)
-	if m.infoHelpPage != before-1 || m.infoSetting != infoSettingHideNonArcade {
-		t.Fatal("controller help navigation changed quick settings")
+	if m.infoHelpPage != 1 {
+		t.Fatal("controller must scroll one row")
 	}
+
 }
 
 func TestNarrowFooterKeepsWholeActions(t *testing.T) {
@@ -154,9 +145,83 @@ func TestNarrowFooterKeepsWholeActions(t *testing.T) {
 	if lipgloss.Width(footer) > 78 {
 		t.Fatal("footer exceeds terminal")
 	}
-	for _, want := range []string{"P SAVE TO PLAYLIST", "C CATEGORIES", "TAB SOURCE", "Q QUIT", "F11 FULL/WINDOW"} {
+	for _, want := range []string{"C CATEGORIES", "TAB SOURCE", "Q QUIT", "F11 FULLSCREEN"} {
 		if !strings.Contains(ansi.Strip(footer), want) {
 			t.Fatalf("compact footer lost action %q", want)
+		}
+	}
+}
+
+func TestLibraryASCIIPanelWidths(t *testing.T) {
+	for _, width := range []int{78, 90, 110, 112, 120, 150, 170, 200, 240, 317, 360} {
+		left, right := mainPanelWidths(width, true)
+		if left < 44 || right < 32 || left+right+2 != width || right > sculpturePanelWidth() {
+			t.Fatalf("width %d: panels %d/%d", width, left, right)
+		}
+		if width >= sculpturePanelWidth()+46 && right != sculpturePanelWidth() {
+			t.Fatalf("width %d: native artwork width not reserved", width)
+		}
+	}
+}
+
+func TestLibraryASCIIArtworkFit(t *testing.T) {
+	for _, width := range []int{90, 120, 150, 237} {
+		_, right := mainPanelWidths(width, true)
+		art := FightstickSculpture(right-4, 22, ThemeByName("violet"))
+		if (art != "") != (width >= sculpturePanelWidth()+46) {
+			t.Fatalf("width %d: unexpected artwork visibility", width)
+		}
+	}
+}
+
+func TestMetadataOnlyPanelReclaimsWidth(t *testing.T) {
+	for _, width := range []int{78, 110, 112, 150, 237} {
+		left, right := mainPanelWidths(width, false)
+		if left < 44 || right < 32 || right > 48 || left+right+2 != width {
+			t.Fatalf("metadata-only width %d: %d/%d", width, left, right)
+		}
+	}
+}
+
+func TestLibraryArtworkTransitions(t *testing.T) {
+	m := NewModel(config.Default(), "", false, true)
+	m.source = library.SourceArcade
+	m.loading = false
+	m.arcade = []library.Game{{Name: "Test Arcade", ID: "mame:test", Source: library.SourceArcade, Year: "1991", Manufacturer: "Capcom"}}
+	_, artH := sculptureDimensions()
+	for _, top := range []int{0, 1} {
+		for h := 34; h <= 85; h++ {
+			m.width, m.height = 150, h
+			plain := ansi.Strip(m.viewWithTopGutter(top).Content)
+			rows := 0
+			artLines := fightstickPlainLines()
+			for _, line := range strings.Split(plain, "\n") {
+				if rows < len(artLines) && strings.Contains(line, artLines[rows]) {
+					rows++
+				}
+			}
+			// Also detect a cropped asset that lacks its first row.
+			if rows == 0 {
+				for _, artLine := range artLines {
+					if strings.Contains(plain, artLine) {
+						t.Fatalf("height %d top %d: artwork fragment without first row", h, top)
+					}
+				}
+			}
+			if rows != 0 && rows != artH {
+				t.Fatalf("height %d top %d: partial artwork %d rows", h, top, rows)
+			}
+			if rows != 0 && lipgloss.Height(m.renderHeader(148, h-1-top)) == 1 {
+				t.Fatal("artwork survived compact header")
+			}
+			for _, hint := range []string{"C CATEGORIES", "Q QUIT"} {
+				if !strings.Contains(plain, hint) {
+					t.Fatalf("height %d lost %s", h, hint)
+				}
+			}
+			if h == 85 && rows != artH {
+				t.Fatal("large viewport lost sculpture")
+			}
 		}
 	}
 }

@@ -93,7 +93,7 @@ func (p *xinputPad) sample(s xinputState, now time.Time, accept bool, emit func(
 			}
 			continue
 		}
-		if a == ActionConfirm || a == ActionInfo || a == ActionCategories {
+		if a == ActionConfirm || a == ActionInfo || a == ActionCategories || a == ActionBack || a == ActionHideNonArcade {
 			if out, ok, handled := p.chord.handleFontButton(a, true); handled {
 				if ok {
 					emit(out)

@@ -61,7 +61,7 @@ func TestCompactFooterKeepsInfoAndQuitEscapeHatches(t *testing.T) {
 	m.source = library.SourceArcade
 	footer := m.renderFooter(46)
 
-	for _, want := range []string{"I", "INFO", "Q", "QUIT"} {
+	for _, want := range []string{"I", "HELP", "Q", "QUIT"} {
 		if !strings.Contains(footer, want) {
 			t.Fatalf("compact footer lost %q: %q", want, footer)
 		}
@@ -77,19 +77,10 @@ func TestCompactFooterKeepsInfoAndQuitEscapeHatches(t *testing.T) {
 func TestInfoAndCreditsAreSeparateScreens(t *testing.T) {
 	cfg := config.Default()
 	m := NewModel(cfg, "", false, true)
-	info := m.renderInfo(140, 52)
+	info := allInfoPages(m, 140, 52)
 
 	for _, want := range []string{
-		"ABOUT MARCHINE",
-		"SOURCES",
-		"ARCADE: MAME ROMs only.",
-		"PLAYLISTS: Mixed ARCADE and GAMES collections.",
-		"Documentation: github.com/Magik23/Marchine",
-		"SHORTCUTS",
-		"O",
-		"Credits",
-		"QUICK SETTING",
-		"HIDE NON-ARCADE",
+		"DISPLAY", "BASIC NAVIGATION", "About", "HELP DIRECTORY",
 	} {
 		if !strings.Contains(info, want) {
 			t.Fatalf("Info screen missing %q", want)
@@ -100,6 +91,7 @@ func TestInfoAndCreditsAreSeparateScreens(t *testing.T) {
 		"Pierre Dionne",
 		"Albenoir Studio",
 		"CREDITS\n",
+		"ABOUT MARCHINE", "Documentation:", "MAME ROMs only.",
 		"FULLSCREEN",
 	} {
 		if strings.Contains(info, forbidden) {
@@ -109,7 +101,7 @@ func TestInfoAndCreditsAreSeparateScreens(t *testing.T) {
 
 	credits := m.renderCredits(160, 48)
 	for _, want := range []string{
-		"CREDITS",
+		"ABOUT", "CREDITS", "github.com/Magik23/Marchine",
 		"Pierre Dionne",
 		"Albenoir Studio",
 		"MARCHINE — Game Machinery.",
@@ -179,7 +171,7 @@ func TestFrontFooterKeepsPrimaryActionsOnly(t *testing.T) {
 		"SOURCE",
 		"CATEGORIES",
 		"PLAY",
-		"INFO",
+		"HELP",
 		"QUIT",
 	} {
 		if !strings.Contains(footer, want) {
@@ -197,7 +189,7 @@ func TestTopNavigationOnlyShowsSources(t *testing.T) {
 			t.Fatalf("top navigation missing %q: %q", want, tabs)
 		}
 	}
-	for _, forbidden := range []string{"SETUP", "INFO"} {
+	for _, forbidden := range []string{"SETUP", "HELP"} {
 		if strings.Contains(tabs, forbidden) {
 			t.Fatalf("top navigation exposed utility %q: %q", forbidden, tabs)
 		}
@@ -417,7 +409,7 @@ func TestCreditASCIIIsHighInCreditsScreen(t *testing.T) {
 	artLine := -1
 	signature := creditArtSignature(t)
 	for i, line := range lines {
-		if creditLine < 0 && strings.Contains(line, "CREDITS") {
+		if creditLine < 0 && strings.Contains(line, "ABOUT") {
 			creditLine = i
 		}
 		if artLine < 0 && strings.Contains(line, signature) {
@@ -582,17 +574,18 @@ func TestHideNonArcadePreservesCategoryAndLiveCount(t *testing.T) {
 		}
 	}
 
-	// Controller LB and Info Quick Settings use the same toggle handler.
+	// Controller LB and Setup use the same toggle handler.
 	next, _ := m.Update(GamepadMsg{Action: gamepad.ActionHideNonArcade})
 	m = next.(Model)
 	if m.filter != "SHMUPS" || m.cfg.Arcade.HideJunk {
 		t.Fatal("controller LB should show non-arcade entries without leaving SHMUPS")
 	}
-	m.openInfo()
+	m.openSetup()
+	m.setupField = setupFieldHide
 	next, _ = m.Update(specialKey(tea.KeyEnter))
 	m = next.(Model)
 	if m.filter != "SHMUPS" || !m.cfg.Arcade.HideJunk {
-		t.Fatal("Info quick setting should preserve SHMUPS category")
+		t.Fatal("Setup should preserve SHMUPS category")
 	}
 }
 
@@ -653,7 +646,7 @@ func TestHideNonArcadeKeepsSelectionAndFindsNearestSurvivor(t *testing.T) {
 		t.Fatalf("selection not preserved after round trip: %#v, cursor=%d", g, m.cursor)
 	}
 
-	// Keyboard, controller, and Info Quick Settings share the same selection logic.
+	// Keyboard, controller, and Setup share the same selection logic.
 	for _, tc := range []struct {
 		name   string
 		toggle func(Model) Model
@@ -662,8 +655,9 @@ func TestHideNonArcadeKeepsSelectionAndFindsNearestSurvivor(t *testing.T) {
 			next, _ := m.Update(GamepadMsg{Action: gamepad.ActionHideNonArcade})
 			return next.(Model)
 		}},
-		{"Info Quick Settings", func(m Model) Model {
-			m.openInfo()
+		{"Setup", func(m Model) Model {
+			m.openSetup()
+			m.setupField = setupFieldHide
 			next, _ := m.Update(specialKey(tea.KeyEnter))
 			return next.(Model)
 		}},
@@ -738,7 +732,7 @@ func TestCategoryMenuCuratedNavigation(t *testing.T) {
 	}
 }
 
-func TestInfoSingleKeysAndHideNonArcadeToggle(t *testing.T) {
+func TestHelpSingleKeysAndHideNonArcadeToggle(t *testing.T) {
 	cfg := config.Default()
 	m := NewModel(cfg, "", false, true)
 	m.source = library.SourceArcade
@@ -751,7 +745,15 @@ func TestInfoSingleKeysAndHideNonArcadeToggle(t *testing.T) {
 		t.Fatalf("I should open Info, screen=%v", m.screen)
 	}
 
-	next, _ = m.Update(tea.KeyPressMsg(tea.Key{Code: 'h', Text: "h"}))
+	// Help is read-only; H must not change settings here.
+	next, _ = m.Update(textKey("h"))
+	m = next.(Model)
+	if !m.cfg.Arcade.HideJunk {
+		t.Fatal("Help must not change Hide Non-Arcade")
+	}
+	next, _ = m.Update(specialKey(tea.KeyEscape))
+	m = next.(Model)
+	next, _ = m.Update(textKey("h"))
 	m = next.(Model)
 	if m.cfg.Arcade.HideJunk {
 		t.Fatal("H should turn Hide Non-Arcade OFF")
@@ -774,10 +776,10 @@ func TestAllScreensRemainUsableAtMinimumGeometry(t *testing.T) {
 		want string
 	}{
 		{"library", screenLibrary, "Q QUIT"},
-		{"info", screenInfo, "O CREDITS"},
-		{"credits", screenCredits, "I INFO"},
+		{"info", screenInfo, "O ABOUT"},
+		{"credits", screenCredits, "I HELP"},
 		{"categories", screenCategories, "ENTER APPLY"},
-		{"setup", screenSetup, "ESC RETURN"},
+		{"setup", screenSetup, "ESC BACK"},
 	}
 	for _, tc := range cases {
 		m := NewModel(config.Default(), "", false, true)
@@ -982,20 +984,21 @@ func TestSetupNormalizesRuntimeLaunchPathsImmediately(t *testing.T) {
 	}
 }
 
-func TestInfoQuickSettingKeyboardAndGamepad(t *testing.T) {
+func TestSetupHideKeyboardAndGamepad(t *testing.T) {
 	cfg := config.Default()
 	m := NewModel(cfg, "", false, true)
 	m.source = library.SourceArcade
 	m.width = 140
 	m.height = 52
 
-	next, _ := m.Update(tea.KeyPressMsg(tea.Key{Code: 'i', Text: "i"}))
+	next, _ := m.Update(tea.KeyPressMsg(tea.Key{Code: 's', Text: "s"}))
 	m = next.(Model)
 
-	if m.screen != screenInfo {
-		t.Fatalf("I should open Info, screen=%v", m.screen)
+	if m.screen != screenSetup {
+		t.Fatalf("S should open Setup, screen=%v", m.screen)
 	}
 
+	m.setupField = setupFieldHide
 	next, _ = m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
 	m = next.(Model)
 
@@ -1014,11 +1017,11 @@ func TestInfoQuickSettingKeyboardAndGamepad(t *testing.T) {
 	m = next.(Model)
 
 	if m.screen != screenLibrary {
-		t.Fatalf("controller B should return from Info, screen=%v", m.screen)
+		t.Fatalf("controller B should return from Setup, screen=%v", m.screen)
 	}
 }
 
-func TestHideNonArcadeQuickSettingPersists(t *testing.T) {
+func TestHideNonArcadeSetupPersists(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	cfg := config.Default()
 	cfg.Arcade.Enabled = false
@@ -1026,7 +1029,8 @@ func TestHideNonArcadeQuickSettingPersists(t *testing.T) {
 	m := NewModel(cfg, path, false, false)
 	m.width = 140
 	m.height = 52
-	m.openInfo()
+	m.openSetup()
+	m.setupField = setupFieldHide
 
 	next, _ := m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
 	m = next.(Model)
@@ -1077,12 +1081,12 @@ func TestQuitIsAvailableFromSetupAndController(t *testing.T) {
 
 func TestInfoDocumentsQuitControls(t *testing.T) {
 	m := NewModel(config.Default(), "", false, true)
-	info := ansiEscape.ReplaceAllString(m.renderInfo(140, 52), "")
+	info := ansiEscape.ReplaceAllString(allInfoPages(m, 140, 52), "")
 	normalized := strings.Join(strings.Fields(info), " ")
 
 	for _, want := range []string{
 		"Q Quit",
-		"X Info",
+		"X Help",
 		"View + Menu Quit",
 	} {
 		if !strings.Contains(normalized, want) {
@@ -1111,32 +1115,24 @@ func TestViewChangesSourceAndMenuOpensCredits(t *testing.T) {
 	}
 }
 
-func TestInfoThemeSettingAndShoulderShortcuts(t *testing.T) {
+func TestHelpScrollAndThemeShortcut(t *testing.T) {
 	m := NewModel(config.Default(), "", false, true)
 	m.width, m.height = 140, 52
 	m.openInfo()
-	if m.infoSetting != infoSettingHideNonArcade {
-		t.Fatal("Info should initially select Hide Non-Arcade")
-	}
 	next, _ := m.Update(GamepadMsg{Action: gamepad.ActionDown})
 	m = next.(Model)
-	if m.infoSetting != infoSettingTheme {
-		t.Fatal("Down should select Theme")
+	if m.infoHelpPage != 1 {
+		t.Fatal("Down must scroll one row")
 	}
 	next, _ = m.Update(GamepadMsg{Action: gamepad.ActionConfirm})
 	m = next.(Model)
-	if m.theme.Name != "cyan" || ThemeDisplayName(m.theme.Name) != "PLASMA" {
-		t.Fatalf("Theme should cycle to PLASMA; got %q", m.theme.Name)
-	}
-	next, _ = m.Update(GamepadMsg{Action: gamepad.ActionHideNonArcade})
-	m = next.(Model)
-	if m.cfg.Arcade.HideJunk {
-		t.Fatal("LB shortcut should toggle Hide Non-Arcade OFF")
+	if m.theme.Name != "violet" {
+		t.Fatal("Help confirm changed theme")
 	}
 	next, _ = m.Update(GamepadMsg{Action: gamepad.ActionTheme})
 	m = next.(Model)
-	if m.theme.Name != "green" {
-		t.Fatal("RB should cycle Theme independently of Info selection")
+	if m.theme.Name != "cyan" {
+		t.Fatal("RB must cycle theme")
 	}
 }
 
@@ -1202,10 +1198,10 @@ func TestInfoCreditsNavigationUnwindsWithoutLoops(t *testing.T) {
 	}
 
 	m.openInfo()
-	m.infoSetting = infoSettingTheme
+	m.infoHelpPage = 2
 	m.openCredits()
 	m.openInfo() // Returning to the previous Info should not add a history entry.
-	if m.screen != screenInfo || m.infoSetting != infoSettingTheme || len(m.overlayHistory) != 1 {
+	if m.screen != screenInfo || m.infoHelpPage != 2 || len(m.overlayHistory) != 1 {
 		t.Fatalf("Credits -> Info did not restore selected setting and history: %+v", m.overlayHistory)
 	}
 	m.openCredits()
@@ -1233,17 +1229,17 @@ func TestInfoCreditsNavigationUnwindsWithoutLoops(t *testing.T) {
 func TestInfoCreditsFootersOnlyShowContextualControls(t *testing.T) {
 	m := NewModel(config.Default(), "", false, true)
 	info := ansiEscape.ReplaceAllString(m.renderInfoFooter(122), "")
-	for _, want := range []string{"↑ / ↓ SELECT", "ENTER APPLY", "ESC RETURN", "O CREDITS"} {
+	for _, want := range []string{"/ SEARCH", "ESC BACK", "S SETUP", "O ABOUT"} {
 		if !strings.Contains(info, want) {
 			t.Fatalf("Info footer missing %q: %q", want, info)
 		}
 	}
-	if strings.Contains(info, "THEME") || strings.Contains(info, "HIDE NON-ARCADE") {
+	if strings.Contains(info, "ENTER APPLY") || strings.Contains(info, "THEME") || strings.Contains(info, "HIDE NON-ARCADE") {
 		t.Fatalf("Info footer duplicates Quick Settings: %q", info)
 	}
 
 	credits := ansiEscape.ReplaceAllString(m.renderCreditsFooter(122), "")
-	for _, want := range []string{"ESC RETURN", "I INFO"} {
+	for _, want := range []string{"ESC BACK", "I HELP"} {
 		if !strings.Contains(credits, want) {
 			t.Fatalf("Credits footer missing %q: %q", want, credits)
 		}

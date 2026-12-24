@@ -29,7 +29,7 @@ func TestInfoSourceBarShowsVersion(t *testing.T) {
 	m := Model{
 		Version: "1.25.0-2-gabc1234-dirty",
 		theme:   ThemeByName(""),
-		screen:  screenInfo,
+		screen:  screenCredits,
 	}
 
 	tabs := m.renderSourceTabs(122)
@@ -62,7 +62,7 @@ func TestInfoDoesNotDuplicateVersionOrDescribeUnsupportedEmulators(t *testing.T)
 			t.Fatal("missing native rotation guidance")
 		}
 	} else {
-		if !strings.Contains(info, "View+RB: Hypr Rotate (if installed).") {
+		if !strings.Contains(info, "Hypr Rotate (if installed)") {
 			t.Fatal("missing Linux rotation guidance")
 		}
 	}
@@ -71,14 +71,14 @@ func TestInfoDoesNotDuplicateVersionOrDescribeUnsupportedEmulators(t *testing.T)
 			t.Fatalf("Info contains obsolete text %q", unwanted)
 		}
 	}
-	for _, required := range []string{
-		"ABOUT MARCHINE", "SOURCES", "ARCADE: MAME ROMs only.",
-		"GAMES: Executables,",
-		"PLAYLISTS: Mixed ARCADE and GAMES collections.",
-		"Documentation: github.com/Magik23/Marchine",
-	} {
+	for _, required := range []string{"DISPLAY", "BASIC NAVIGATION"} {
 		if !strings.Contains(info, required) {
-			t.Fatalf("Info missing %q", required)
+			t.Fatalf("Help missing %q", required)
+		}
+	}
+	for _, unwanted := range []string{"ABOUT MARCHINE", "Documentation:", "OPTIONAL DISPLAY ROTATION"} {
+		if strings.Contains(info, unwanted) {
+			t.Fatalf("Help contains %q", unwanted)
 		}
 	}
 }

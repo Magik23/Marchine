@@ -39,3 +39,14 @@ func TestDedicatedFrameRemovesOnlyTopGutter(t *testing.T) {
 		t.Fatalf("linux=%q win=%q", linux, win)
 	}
 }
+
+func TestIndependentSignalBackground(t *testing.T) {
+	for _, theme := range signalThemes {
+		if canvasFor(theme.Name, "match") != theme.Background {
+			t.Fatal("match theme lost")
+		}
+		if canvasFor(theme.Name, "solarized dark") != "#002B36" {
+			t.Fatal("fixed background lost")
+		}
+	}
+}

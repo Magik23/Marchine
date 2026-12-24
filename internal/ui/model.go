@@ -53,6 +53,7 @@ const (
 	screenPlaylists
 	screenPlaylistName
 	screenPlaylistSave
+	screenAppearance
 )
 
 const (
@@ -65,17 +66,12 @@ const (
 const (
 	setupFieldMAME = iota
 	setupFieldROM
+	setupFieldHide
+	setupFieldBackground
 	setupFieldAddGame
 	setupFieldEditGame
 	setupFieldRemoveGame
 	setupFieldCount
-)
-
-const (
-	infoSettingHideNonArcade = iota
-	infoSettingTheme
-	infoSettingCount
-	infoSettingBackground = infoSettingCount
 )
 
 type Model struct {
@@ -138,9 +134,19 @@ type Model struct {
 	playlistDeletePending bool
 	playlistRemovePending bool
 
-	categoryCursor int
-	infoSetting    int
-	infoHelpPage   int
+	categoryCursor   int
+	infoHelpPage     int
+	infoSearching    bool
+	infoQuery        string
+	infoSearchTop    int
+	infoOrigin       infoAnchor
+	virtualSearch    bool
+	virtualKey       int
+	themeNotice      string
+	themeNoticeID    uint64
+	themeSaveFailed  bool
+	appearanceGroup  int
+	appearanceCursor [2]int
 }
 
 func NewModel(cfg config.Config, configPath string, forceRescan, demo bool) Model {
@@ -209,8 +215,29 @@ func (m Model) loadArcadeCmd(force bool) tea.Cmd {
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case themeNoticeExpiredMsg:
+		if msg.id == m.themeNoticeID {
+			m.themeNotice = ""
+		}
+		return m, nil
+
 	case tea.WindowSizeMsg:
+		var anchor infoAnchor
+		if m.screen == screenInfo {
+			if m.infoSearching {
+				anchor = m.infoSearchAnchor()
+			} else {
+				anchor = m.infoPageAnchor()
+			}
+		}
 		m.width, m.height = msg.Width, msg.Height
+		if m.screen == screenInfo {
+			if m.infoSearching {
+				m.infoSearchTop = m.infoSearchPosition(anchor)
+			} else {
+				m.infoHelpPage = m.infoRestorePage(anchor)
+			}
+		}
 		return m, nil
 
 	case arcadeLoadedMsg:
@@ -288,6 +315,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.PasteMsg:
+		if m.exitPending {
+			return m, nil
+		}
+		if m.screen == screenInfo && m.infoSearching {
+			m.appendInfoQuery(msg.Content)
+			return m, nil
+		}
 		// Bubble Tea v2 emits bracketed terminal paste as its own message.
 		// Path fields are exactly where users are most likely to paste long text.
 		if m.screen == screenSetup && m.setupEditing {
@@ -307,7 +341,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.screen == screenLibrary && m.searchMode {
-			m.search += msg.Content
+			m.search += printableSearchText(msg.Content)
 			m.cursor = 0
 			return m, nil
 		}
@@ -319,6 +353,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateGamepad(msg.Action)
 
 	case tea.KeyPressMsg:
+		if msg.String() == "esc" && msg.Key().IsRepeat {
+			return m, nil
+		}
 		if m.exitPending {
 			return m.updateExit(msg)
 		}
@@ -380,11 +417,43 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.width > 0 && m.height > 0 && terminalTooSmall(m.width, m.height) {
 			switch msg.String() {
 			case "q":
-				return m.requestExit()
+				if !m.searchMode && !m.infoSearching {
+					return m.requestExit()
+				}
 			}
 			return m, nil
 		}
 
+		if m.canThemeShortcut() {
+			var target screenMode
+			switch msg.String() {
+			case "f1":
+				target = screenInfo
+			case "f2":
+				target = screenSetup
+			case "f3":
+				target = screenAppearance
+			case "f9":
+				target = screenCredits
+			}
+			if target != screenLibrary {
+				m.switchSection(target)
+				return m, nil
+			}
+		}
+		if m.screen == screenAppearance {
+			return m.updateAppearance(msg)
+		}
+		if m.canThemeShortcut() {
+			switch msg.String() {
+			case "t", "ctrl+t":
+				cmd := m.cycleTheme()
+				return m, cmd
+			case "T", "shift+t":
+				cmd := m.stepTheme(-1)
+				return m, cmd
+			}
+		}
 		if m.screen == screenPlaylists {
 			return m.updatePlaylists(msg)
 		}
@@ -491,9 +560,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else if m.search != "" {
 				m.search = ""
 				m.cursor = 0
+			} else {
+				return m.requestExit()
 			}
-		case "t", "ctrl+t":
-			m.cycleTheme()
 		case "h", "H":
 			m.toggleHideNonArcade()
 		case "r", "R":
@@ -580,19 +649,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return m, nil
-}
-
-func (m *Model) cycleTheme() {
-	m.theme = NextTheme(m.theme.Name)
-	m.infoSetting = min(m.infoSetting, m.infoSettingsCount()-1)
-	m.cfg.Theme = m.theme.Name
-	m.status = "THEME · " + ThemeDisplayName(m.theme.Name)
-	if m.demo {
-		return
-	}
-	if err := config.Save(m.configPath, m.cfg); err != nil {
-		m.status = "THEME SAVE FAILED: " + err.Error()
-	}
 }
 
 func (m *Model) toggleHideNonArcade() {
@@ -699,8 +755,6 @@ func (m Model) updateCategories(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.openSetup()
 	case "o", "O", "ctrl+g":
 		m.openCredits()
-	case "t", "ctrl+t":
-		m.cycleTheme()
 	case "h", "H":
 		m.toggleHideNonArcade()
 	case "up", "k":
@@ -760,52 +814,79 @@ func (m *Model) closeOverlay() {
 	m.overlayHistory = m.overlayHistory[:n-1]
 }
 
+// Function-key destinations share one library return point, not a stack.
+// Setup drafts live in the model and must survive switching destinations.
+func (m *Model) switchSection(target screenMode) {
+	previous := m.screen
+	root := screenLibrary
+	if m.source == library.SourcePlaylists && m.playlistIndex < 0 {
+		root = screenPlaylists
+	}
+	m.overlayHistory = nil
+	m.screen = root
+	if previous == target {
+		return
+	}
+	switch target {
+	case screenInfo:
+		m.openInfo()
+	case screenSetup:
+		mame, rom := m.setupMAME, m.setupROM
+		m.openSetup()
+		m.setupMAME, m.setupROM = mame, rom
+	case screenAppearance:
+		m.openAppearance()
+	case screenCredits:
+		m.openCredits()
+	}
+}
+
 func (m *Model) openInfo() {
 	returning := m.openOverlay(screenInfo)
 	m.searchMode = false
 	if !returning {
-		m.infoSetting = infoSettingHideNonArcade
 		m.infoHelpPage = 0
+		m.infoSearching = false
+		m.infoQuery = ""
+		m.virtualSearch = false
 	}
 }
 
 func (m Model) updateInfo(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.infoSearching {
+		return m.updateInfoSearch(msg)
+	}
 	switch msg.String() {
 	case "q":
 		return m.requestExit()
-	case "up", "k", "shift+tab":
-		m.infoSetting = (m.infoSetting - 1 + m.infoSettingsCount()) % m.infoSettingsCount()
-	case "down", "j", "tab":
-		m.infoSetting = (m.infoSetting + 1) % m.infoSettingsCount()
-	case "left", "pgup":
+	case "up", "k":
 		m.infoHelpPage--
-	case "right", "pgdown":
+	case "down", "j":
 		m.infoHelpPage++
-	case "enter":
-		switch m.infoSetting {
-		case infoSettingHideNonArcade:
-			m.toggleHideNonArcade()
-		case infoSettingTheme:
-			m.cycleTheme()
-		case infoSettingBackground:
-			if m.hasBackgroundSetting() {
-				m.cycleBackground()
-			}
-		}
+	case "left", "pgup":
+		w, h := m.infoGeometry()
+		m.infoHelpPage -= m.infoCapacity(w, h)
+	case "right", "pgdown":
+		w, h := m.infoGeometry()
+		m.infoHelpPage += m.infoCapacity(w, h)
+	case "home":
+		m.infoHelpPage = 0
+	case "end":
+		m.infoHelpPage = int(^uint(0) >> 1)
+	case "/":
+		m.beginInfoSearch()
 	case "o", "O", "ctrl+g":
 		m.openCredits()
 	case "s", "S":
 		m.openSetup()
-	case "t", "ctrl+t":
-		m.cycleTheme()
-	case "h", "H":
-		m.toggleHideNonArcade()
 	case "esc", "i", "I", "ctrl+k":
 		m.closeOverlay()
 		if m.status == "" {
 			m.status = "READY"
 		}
 	}
+	w, h := m.infoGeometry()
+	m.infoHelpPage = infoPageStart(m.infoHelpPage, len(m.infoRows(w-6, "")), m.infoCapacity(w, h))
 	return m, nil
 }
 
@@ -822,8 +903,6 @@ func (m Model) updateCredits(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.openInfo()
 	case "s", "S":
 		m.openSetup()
-	case "t", "ctrl+t":
-		m.cycleTheme()
 	case "esc", "o", "O", "ctrl+g":
 		m.closeOverlay()
 		m.status = "READY"
@@ -853,11 +932,20 @@ func (m Model) updateSetup(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.requestExit()
 	case "esc", "s":
 		m.screen = screenLibrary
+		if m.source == library.SourcePlaylists && m.playlistIndex < 0 {
+			m.screen = screenPlaylists
+		}
 		m.status = "READY"
 	case "up", "k", "shift+tab":
 		m.setupField = (m.setupField - 1 + setupFieldCount) % setupFieldCount
+		if m.setupField == setupFieldBackground && !m.hasBackgroundSetting() {
+			m.setupField--
+		}
 	case "down", "j", "tab":
 		m.setupField = (m.setupField + 1) % setupFieldCount
+		if m.setupField == setupFieldBackground && !m.hasBackgroundSetting() {
+			m.setupField++
+		}
 	case "enter":
 		switch m.setupField {
 		case setupFieldMAME, setupFieldROM:
@@ -866,6 +954,12 @@ func (m Model) updateSetup(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				m.setupBuffer = m.setupMAME
 			} else {
 				m.setupBuffer = m.setupROM
+			}
+		case setupFieldHide:
+			m.toggleHideNonArcade()
+		case setupFieldBackground:
+			if m.hasBackgroundSetting() {
+				m.cycleBackground()
 			}
 		case setupFieldAddGame:
 			m.openGameImport()
@@ -880,8 +974,6 @@ func (m Model) updateSetup(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m.saveSetup()
-	case "t", "ctrl+t":
-		m.cycleTheme()
 	case "r", "R":
 		// Refresh uses the saved Arcade configuration; it never saves
 		// pending edits or reloads the manually configured Games list.
@@ -1001,6 +1093,7 @@ func (m Model) updateSearch(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
 	switch key {
 	case "esc", "enter":
+		m.virtualSearch = false
 		m.searchMode = false
 		m.status = "READY"
 		return m, nil
@@ -1010,6 +1103,12 @@ func (m Model) updateSearch(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.search = m.search[:len(m.search)-size]
 			m.cursor = 0
 		}
+		return m, nil
+	case "up":
+		m.moveCursor(-1)
+		return m, nil
+	case "down":
+		m.moveCursor(1)
 		return m, nil
 	case "ctrl+u":
 		m.search = ""

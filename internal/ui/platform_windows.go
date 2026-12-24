@@ -22,6 +22,10 @@ func platformTopGutter() int {
 func privateAppearance() bool { return winhost.Private() }
 func configurePlatformView(v tea.View, t Theme, background string) tea.View {
 	v = coordinatedView(v, t)
+	if background != "" && background != "match" {
+		v.BackgroundColor = lipgloss.Color(canvasFor(t.Name, background))
+		v.ForegroundColor = t.Text
+	}
 	v.WindowTitle = "Marchine — Game Machinery."
 	if winhost.Private() {
 		v.WindowTitle = ""

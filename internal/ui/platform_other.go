@@ -4,14 +4,19 @@ package ui
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"os"
 	"os/exec"
 )
 
 func platformTopGutter() int  { return 1 }
 func privateAppearance() bool { return false }
-func configurePlatformView(v tea.View, t Theme, _ string) tea.View {
+func configurePlatformView(v tea.View, t Theme, background string) tea.View {
 	v = coordinatedView(v, t)
+	if background != "" && background != "match" {
+		v.BackgroundColor = lipgloss.Color(canvasFor(t.Name, background))
+		v.ForegroundColor = t.Text
+	}
 	v.WindowTitle = "Marchine — Game Machinery."
 	return v
 }

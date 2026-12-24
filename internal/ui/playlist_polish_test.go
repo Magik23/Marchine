@@ -94,7 +94,7 @@ func TestSourceFooterOrderIsConsistent(t *testing.T) {
 		} else {
 			footer = ansi.Strip(m.renderFooter(122))
 		}
-		local, tab, global := strings.Index(footer, "ENTER"), strings.Index(footer, "TAB SOURCE"), strings.Index(footer, "I INFO")
+		local, tab, global := strings.Index(footer, "ENTER"), strings.Index(footer, "TAB SOURCE"), strings.Index(footer, "I HELP")
 		if local < 0 || tab <= local || global <= tab || !strings.Contains(footer, "Q QUIT") {
 			t.Fatalf("unexpected footer order for source %v: %q", source, footer)
 		}

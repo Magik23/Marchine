@@ -35,13 +35,12 @@ func (m Model) updateExit(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) renderExit(background string, w, h int) string {
-	selected := lipgloss.NewStyle().Foreground(m.theme.SelectText).Background(m.theme.Selection).Bold(true)
 	normal := lipgloss.NewStyle().Foreground(m.theme.Text)
 	no, yes := normal.Render(" NO "), normal.Render(" YES ")
 	if m.exitYes {
-		yes = selected.Render(" YES ")
+		yes = " " + compactSelection(m.theme, "YES") + " "
 	} else {
-		no = selected.Render(" NO ")
+		no = " " + compactSelection(m.theme, "NO") + " "
 	}
 	title := lipgloss.NewStyle().Foreground(m.theme.Accent).Bold(true).Render("EXIT MARCHINE?")
 	choices := no + "    " + yes

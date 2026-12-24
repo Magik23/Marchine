@@ -121,7 +121,7 @@ func TestImportLargeScrollAndSelectionPersist(t *testing.T) {
 		t.Fatal("selection not retained outside viewport")
 	}
 	plain := ansiEscape.ReplaceAllString(m.View().Content, "")
-	for _, text := range []string{"3 SELECTED", "198/200", "Game 197", "ESC PATH"} {
+	for _, text := range []string{"3 SELECTED", "198/200", "Game 197", "ESC BACK"} {
 		if !strings.Contains(plain, text) {
 			t.Fatalf("large-list preview missing %q", text)
 		}

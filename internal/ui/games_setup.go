@@ -424,7 +424,6 @@ func (m Model) renderGamePicker(width, height int) string {
 	accent := lipgloss.NewStyle().Foreground(t.Accent).Bold(true)
 	muted := lipgloss.NewStyle().Foreground(t.Muted)
 	text := lipgloss.NewStyle().Foreground(t.Text)
-	selected := lipgloss.NewStyle().Foreground(t.SelectText).Background(t.Selection).Bold(true)
 	warn := lipgloss.NewStyle().Foreground(t.Warning)
 	innerW := max(46, width-8)
 	rows := m.configuredGames()
@@ -463,7 +462,7 @@ func (m Model) renderGamePicker(width, height int) string {
 	for i := start; i < end; i++ {
 		line := trim(rows[i].name, innerW-2)
 		if i == cursor {
-			b.WriteString(selected.Render("> " + pad(line, innerW-2)))
+			b.WriteString(compactSelection(t, "> "+line))
 		} else {
 			b.WriteString(text.Render("  " + pad(line, innerW-2)))
 		}
@@ -506,12 +505,16 @@ func (m Model) renderGameEditor(width, height int) string {
 			value = field.hint
 		}
 		if m.gameEditing && m.gameField == i {
-			value = tailFit(m.gameBuffer + "▌", innerW-2)
+			value = tailFit(m.gameBuffer+"▌", innerW-2)
 			isHint = false
 		}
 		line := trim(value, innerW-2)
 		if i == m.gameField {
-			b.WriteString(selected.Render("> " + pad(line, innerW-2)))
+			if m.gameEditing {
+				b.WriteString(selected.Render("> " + pad(line, innerW-2)))
+			} else {
+				b.WriteString(compactSelection(t, "> "+line))
+			}
 		} else if isHint {
 			b.WriteString(muted.Render("  " + pad(line, innerW-2)))
 		} else {
@@ -534,11 +537,10 @@ func (m Model) renderGamePickerFooter(width int) string {
 	}
 	if m.gamePickerAction == setupFieldRemoveGame {
 		return m.renderShortcutHintsFit(width,
-			[]shortcutHint{{"↑↓/TAB", "SELECT"}, {"ENTER", "REMOVE"}, {"A/MENU", "REMOVE ALL"}, {"ESC", "SETUP"}},
-			[]shortcutHint{{"ENTER", "REMOVE"}, {"A/MENU", "REMOVE ALL"}, {"ESC", "SETUP"}},
+			[]shortcutHint{{"ENTER", "REMOVE"}, {"A/MENU", "REMOVE ALL"}, {"ESC", "BACK"}},
 		)
 	}
-	return m.renderShortcutHints(shortcutHint{"↑↓/TAB", "SELECT"}, shortcutHint{"ENTER", "EDIT"}, shortcutHint{"ESC", "SETUP"})
+	return m.renderShortcutHints(shortcutHint{"ENTER", "EDIT"}, shortcutHint{"ESC", "BACK"})
 }
 
 func (m Model) renderGameEditorFooter(width int) string {
@@ -549,7 +551,6 @@ func (m Model) renderGameEditorFooter(width int) string {
 		)
 	}
 	return m.renderShortcutHintsFit(width,
-		[]shortcutHint{{"↑↓/TAB", "FIELD"}, {"ENTER", "EDIT"}, {"CTRL+S", "SAVE GAME"}, {"ESC", "CANCEL"}},
 		[]shortcutHint{{"ENTER", "EDIT"}, {"CTRL+S", "SAVE GAME"}, {"ESC", "CANCEL"}},
 	)
 }

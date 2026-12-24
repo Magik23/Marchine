@@ -237,7 +237,7 @@ func (m Model) renderGameImport(width, height int) string {
 		b.WriteString(muted.Render("PATH OR PATTERN"))
 		b.WriteByte('\n')
 		// Use terminal cells, not rune count; keep the editable tail visible.
-		line := tailFit(m.importPattern + "▌", innerW-2)
+		line := tailFit(m.importPattern+"▌", innerW-2)
 		b.WriteString(selected.Render("> " + pad(trim(line, innerW-2), innerW-2)))
 		b.WriteString("\n\n\n")
 		b.WriteString(text.Render(importExample()))
@@ -283,7 +283,8 @@ func (m Model) renderGameImport(width, height int) string {
 			line := mark + " " + pad(trim(c.game.Name, nameW-4), nameW-4) + " " + kind
 			line = pad(trim(line, innerW-2), innerW-2)
 			if i == m.importCursor {
-				b.WriteString(selected.Render("> " + line))
+				label := "> " + mark + " " + trim(c.game.Name, nameW-4)
+				b.WriteString(pad(compactSelection(t, label), nameW+2) + text.Render(" "+trim(kind, max(0, innerW-nameW-3))))
 			} else {
 				b.WriteString(text.Render("  " + line))
 			}
@@ -313,17 +314,16 @@ func (m Model) renderGameImport(width, height int) string {
 func (m Model) renderGameImportFooter(width int) string {
 	if m.screen == screenGameImportPath {
 		return m.renderShortcutHintsFit(width,
-			[]shortcutHint{{"TYPE/PASTE", "PATH"}, {"ENTER", "PREVIEW"}, {"CTRL+U", "CLEAR"}, {"ESC", "SETUP"}},
-			[]shortcutHint{{"ENTER", "PREVIEW"}, {"ESC", "SETUP"}},
+			[]shortcutHint{{"TYPE/PASTE", "PATH"}, {"ENTER", "PREVIEW"}, {"CTRL+U", "CLEAR"}, {"ESC", "BACK"}},
+			[]shortcutHint{{"ENTER", "PREVIEW"}, {"ESC", "BACK"}},
 		)
 	}
 	if m.importConfirm {
 		return m.renderShortcutHints(shortcutHint{"Y", "YES"}, shortcutHint{"N", "NO"}, shortcutHint{"ESC", "CANCEL"})
 	}
 	return m.renderShortcutHintsFit(width,
-		[]shortcutHint{{"↑↓", "SCROLL"}, {"SPACE/ENTER", "TOGGLE"}, {"A", "ALL"}, {"N", "NONE"}, {"I / CTRL+S", "IMPORT"}, {"ESC", "PATH"}},
-		[]shortcutHint{{"SPACE/ENTER", "TOGGLE"}, {"A", "ALL"}, {"N", "NONE"}, {"I / CTRL+S", "IMPORT"}, {"ESC", "PATH"}},
-		[]shortcutHint{{"SPACE/ENTER", "TOGGLE"}, {"I / CTRL+S", "IMPORT"}, {"ESC", "PATH"}},
+		[]shortcutHint{{"SPACE/ENTER", "TOGGLE"}, {"A", "ALL"}, {"N", "NONE"}, {"I / CTRL+S", "IMPORT"}, {"ESC", "BACK"}},
+		[]shortcutHint{{"SPACE/ENTER", "TOGGLE"}, {"I / CTRL+S", "IMPORT"}, {"ESC", "BACK"}},
 	)
 }
 

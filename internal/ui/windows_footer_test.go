@@ -21,7 +21,7 @@ func TestDedicatedWindowsFooterGeometry(t *testing.T) {
 			if strings.TrimSpace(lines[height-1]) != "" || strings.TrimSpace(lines[height-2]) == "" {
 				t.Fatalf("height %d screen %v lost anchored footer", height, screen)
 			}
-			if !strings.Contains(lines[height-2], "F11 FULL/WINDOW") {
+			if !strings.Contains(lines[height-2], "F11 FULLSCREEN") {
 				t.Fatalf("height %d screen %v lost F11 hint: %q", height, screen, lines[height-2])
 			}
 			// For library, both columns' bottom borders must be visible, with
@@ -47,11 +47,11 @@ func TestDedicatedWindowsFullscreenHint(t *testing.T) {
 	private := ansi.Strip(m.viewWithTopGutter(0).Content)
 	ordinary := ansi.Strip(m.viewWithTopGutter(1).Content)
 	lines := strings.Split(private, "\n")
-	if len(lines) != 48 || !strings.Contains(lines[46], "F11 FULL/WINDOW") || !strings.Contains(lines[46], "Q QUIT") || strings.Contains(ordinary, "F11 FULL/WINDOW") {
+	if len(lines) != 48 || !strings.Contains(lines[46], "F11 FULLSCREEN") || !strings.Contains(lines[46], "Q QUIT") || strings.Contains(ordinary, "F11 FULLSCREEN") {
 		t.Fatal("private-host F11 guidance leaked or missing")
 	}
 	m.width,m.height = minTerminalWidth-1, minTerminalHeight
-	if !strings.Contains(ansi.Strip(m.viewWithTopGutter(0).Content), "F11 FULL/WINDOW") {
+	if !strings.Contains(ansi.Strip(m.viewWithTopGutter(0).Content), "F11 FULLSCREEN") {
 		t.Fatal("too-small recovery screen lost fullscreen guidance")
 	}
 }

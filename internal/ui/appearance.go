@@ -30,10 +30,16 @@ func themeCanvas(name string) string {
 	}
 }
 
-var backgroundNames = []string{"match", "black", "navy", "charcoal", "amber night"}
+var backgroundNames = []string{"match", "black", "navy", "charcoal", "amber night", "oldstroner", "deep night", "solarized dark"}
 
 func backgroundLabel(name string) string {
 	switch name {
+	case "oldstroner":
+		return "OLDSTRONER"
+	case "deep night":
+		return "DEEP NIGHT"
+	case "solarized dark":
+		return "SOLARIZED DARK"
 	case "black":
 		return "ORIGINAL DARK"
 	case "navy":
@@ -48,10 +54,13 @@ func backgroundLabel(name string) string {
 }
 
 func canvasFor(theme, background string) string {
-	if palette, ok := coordinatedTheme(theme); ok {
-		return palette.Background
-	}
 	switch background {
+	case "oldstroner":
+		return "#182633"
+	case "deep night":
+		return "#0D0F1C"
+	case "solarized dark":
+		return "#002B36"
 	case "black":
 		return "#0C0C0C"
 	case "navy":
@@ -61,25 +70,18 @@ func canvasFor(theme, background string) string {
 	case "amber night":
 		return "#1B1208"
 	default:
+		if palette, ok := coordinatedTheme(theme); ok {
+			return palette.Background
+		}
 		return themeCanvas(theme)
 	}
 }
 
-// Fixed canvas preferences continue to apply only to the four legacy themes.
-// The saved preference is retained when visiting a coordinated theme.
+// Background selection lives in Appearance, not Setup.
 func (m Model) hasBackgroundSetting() bool {
-	return privateAppearance() && m.theme.Background == ""
-}
-func (m Model) infoSettingsCount() int {
-	if m.hasBackgroundSetting() {
-		return infoSettingCount + 1
-	}
-	return infoSettingCount
+	return false
 }
 func (m *Model) cycleBackground() {
-	if m.theme.Background != "" {
-		return
-	}
 	index := 0
 	for i, name := range backgroundNames {
 		if name == m.cfg.WindowsBackground {
@@ -87,7 +89,10 @@ func (m *Model) cycleBackground() {
 			break
 		}
 	}
-	next := backgroundNames[(index+1)%len(backgroundNames)]
+	m.applyBackground(backgroundNames[(index+1)%len(backgroundNames)])
+}
+
+func (m *Model) applyBackground(next string) {
 	before := m.cfg.WindowsBackground
 	m.cfg.WindowsBackground = next
 	m.status = "BACKGROUND · " + backgroundLabel(next)

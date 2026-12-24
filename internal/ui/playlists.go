@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/magik23/marchine/internal/config"
 	"github.com/magik23/marchine/internal/library"
@@ -125,7 +126,7 @@ func (m Model) updatePlaylists(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "tab":
 		m.toggleSource()
 	case "esc":
-		// Already at the PLAYLISTS root: back must not switch sources.
+		return m.requestExit()
 	case "up", "k", "shift+tab":
 		if len(m.cfg.Playlists) > 0 {
 			m.playlistCursor = (m.playlistCursor - 1 + len(m.cfg.Playlists)) % len(m.cfg.Playlists)
@@ -322,7 +323,16 @@ func (m Model) renderPlaylistPanel(width, height int, title string, rows []strin
 	for i := start; i < len(rows) && i < start+visible; i++ {
 		row := pad(trim(rows[i], listW-2), listW-2)
 		if i == cursor {
-			b.WriteString(selected.Render("> " + row))
+			if m.screen == screenPlaylistName {
+				b.WriteString(selected.Render("> " + row))
+			} else if m.screen == screenPlaylists {
+				nameWidth := min(44, max(12, width-26))
+				nameWidth = min(nameWidth, listW-2)
+				label := "> " + ansi.Cut(row, 0, nameWidth)
+				b.WriteString(pad(compactSelection(t, label), nameWidth+2) + normal.Render(ansi.Cut(row, nameWidth, listW-2)))
+			} else {
+				b.WriteString(compactSelection(t, "> "+row))
+			}
 		} else {
 			b.WriteString(normal.Render("  " + row))
 		}
@@ -358,7 +368,7 @@ func (m Model) renderPlaylistName(width, height int) string {
 	if m.playlistEditIndex >= 0 {
 		heading = "RENAME PLAYLIST"
 	}
-	content := tailFit(m.playlistName + "▌", min(width-6, 60)-2)
+	content := tailFit(m.playlistName+"▌", min(width-6, 60)-2)
 	notice := ""
 	if strings.Contains(m.status, "REQUIRED") || strings.Contains(m.status, "EXISTS") || strings.Contains(m.status, "LONG") || strings.Contains(m.status, "FAILED") {
 		notice = m.status
@@ -392,13 +402,12 @@ func (m Model) renderPlaylistFooter(width int) string {
 			return m.renderShortcutHints(shortcutHint{"Y", "DELETE"}, shortcutHint{"N/ESC", "CANCEL"})
 		}
 		return m.renderShortcutHintsFit(width,
-			[]shortcutHint{{"↑↓", "SELECT"}, {"ENTER", "OPEN"}, {"N", "NEW"}, {"R", "RENAME"}, {"D", "DELETE"}, {"TAB", "SOURCE"}, {"I", "INFO"}, {"Q", "QUIT"}},
-			[]shortcutHint{{"ENTER", "OPEN"}, {"N", "NEW"}, {"R", "RENAME"}, {"D", "DELETE"}, {"TAB", "SOURCE"}, {"I", "INFO"}, {"Q", "QUIT"}},
+			[]shortcutHint{{"ENTER", "OPEN"}, {"N", "NEW"}, {"R", "RENAME"}, {"D", "DELETE"}, {"TAB", "SOURCE"}, {"I", "HELP"}, {"Q", "QUIT"}},
 		)
 	case screenPlaylistName:
 		return m.renderShortcutHints(shortcutHint{"ENTER", "SAVE"}, shortcutHint{"ESC", "CANCEL"})
 	case screenPlaylistSave:
-		return m.renderShortcutHints(shortcutHint{"↑↓", "SELECT"}, shortcutHint{"ENTER/A", "ADD"}, shortcutHint{"ESC/B", "CANCEL"})
+		return m.renderShortcutHints(shortcutHint{"ENTER/A", "ADD"}, shortcutHint{"ESC/B", "CANCEL"})
 	}
 	return ""
 }

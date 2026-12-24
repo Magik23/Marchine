@@ -111,6 +111,10 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 		footer := finishFooter(m.renderGameImportFooter(footerWidth))
 		bodyH := availableBodyHeight(contentHeight, top, 12, header, tabs, footer)
 		parts = []string{header, tabs, m.renderGameImport(contentWidth, bodyH), footer}
+	case screenAppearance:
+		footer := finishFooter(m.renderShortcutHintsFit(footerWidth, []shortcutHint{{"←/→", "LISTS"}, {"ENTER", "APPLY"}, {"ESC", "BACK"}}))
+		bodyH := availableBodyHeight(contentHeight, top, 12, header, tabs, footer)
+		parts = []string{header, tabs, m.renderAppearance(contentWidth, bodyH), footer}
 	case screenInfo:
 		footer := finishFooter(m.renderInfoFooter(footerWidth))
 		bodyH := availableBodyHeight(contentHeight, top, 12, header, tabs, footer)
@@ -128,15 +132,12 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 
 		// Five vertical blocks produce four separator rows. Count those rows
 		// explicitly; older builds accidentally let the main area run long.
-		mainH := availableBodyHeight(contentHeight, top, 9, header, tabs, search, footer)
-
-		parts = []string{
-			header,
-			tabs,
-			search,
-			m.renderMainItems(contentWidth, mainH, items),
-			footer,
+		blocks := []string{header, tabs, search}
+		if m.virtualSearch && m.searchMode {
+			blocks = append(blocks, m.renderVirtualKeyboard(contentWidth))
 		}
+		mainH := availableBodyHeight(contentHeight, top, 9, append(blocks, footer)...)
+		parts = append(blocks, m.renderMainItemsWithArtwork(contentWidth, mainH, items, lipgloss.Height(header) > 1), footer)
 	}
 
 	// Every screen owns the same fixed-height inner viewport. The final footer
@@ -145,12 +146,14 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 	content := composePage(parts, contentHeight, top == 0)
 	content = frameViewportWithTop(content, w, h, top)
 	if categories {
-		box := m.renderCategoryBox(max(8, contentHeight - lipgloss.Height(header) - lipgloss.Height(tabs) - lipgloss.Height(parts[len(parts)-1]) - 3))
+		box := m.renderCategoryBox(max(8, contentHeight-lipgloss.Height(header)-lipgloss.Height(tabs)-lipgloss.Height(parts[len(parts)-1])-3))
 		content = centerOverlay(content, box, w, h)
 	}
 
 	if m.exitPending {
 		content = m.renderExit(content, w, h)
+	} else {
+		content = m.renderThemeNotice(content, w, lipgloss.Height(parts[len(parts)-1]))
 	}
 	v := tea.NewView(content)
 	v.AltScreen = true
@@ -162,7 +165,7 @@ func (m Model) footerGeometry(width, top int) (int, string) {
 		return width, ""
 	}
 	hint := lipgloss.NewStyle().Foreground(m.theme.Muted).Render("  ·  ") +
-		m.renderShortcutHint(shortcutHint{"F11", "FULL/WINDOW"})
+		m.renderShortcutHint(shortcutHint{"F11", "FULLSCREEN"})
 	return max(1, width-lipgloss.Width(hint)), hint
 }
 
@@ -497,7 +500,7 @@ func (m Model) renderSourceTabsCount(width, gameCount int) string {
 
 	// Keep the Info version inside the frame with a two-cell right inset.
 	// Never overlap source tabs or other status information.
-	if m.screen == screenInfo && strings.TrimSpace(m.Version) != "" {
+	if m.screen == screenCredits && strings.TrimSpace(m.Version) != "" {
 		label := compactVersion(m.Version)
 		const rightInset = 2
 		if gap := width - lipgloss.Width(line) - lipgloss.Width(label) - rightInset; gap >= 2 {
@@ -552,11 +555,6 @@ func (m Model) renderCategoryBox(height int) string {
 
 	muted := lipgloss.NewStyle().
 		Foreground(t.Muted)
-
-	selected := lipgloss.NewStyle().
-		Foreground(t.SelectText).
-		Background(t.Selection).
-		Bold(true)
 
 	filters := m.filters()
 
@@ -656,7 +654,7 @@ func (m Model) renderCategoryBox(height int) string {
 
 		if i == m.categoryCursor {
 			b.WriteString(
-				selected.Render(row),
+				pad(compactSelection(t, marker+trim(category, nameW-2)), nameW) + text.Render(" "+count),
 			)
 		} else if category == m.activeFilter() {
 			b.WriteString(
@@ -683,8 +681,8 @@ func (m Model) renderCategoryBox(height int) string {
 
 func (m Model) renderCategoriesFooter(width int) string {
 	return m.renderShortcutHintsFit(width,
-		[]shortcutHint{{"↑↓", "SELECT"}, {"ENTER", "APPLY"}, {"ESC", "RETURN"}, {"S", "SETUP"}},
-		[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "RETURN"}},
+		[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "BACK"}, {"S", "SETUP"}},
+		[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "BACK"}},
 	)
 }
 
@@ -720,7 +718,7 @@ func (m Model) renderSearch(width int) string {
 		q := m.search
 
 		if q == "" {
-			q = "search…"
+			q = "search… (View+B)"
 			textStyle = muted
 		}
 
@@ -756,22 +754,32 @@ func (m Model) renderSearch(width int) string {
 		)
 }
 
-// Keep the existing two-column composition, with a name-first list. The
-// detail width scales with available cells and is capped on ultrawide screens.
-func mainPanelWidths(width int) (left, right int) {
-	right = min(96, max(32, width*45/100), width-44-2)
-	return width-right-2, right
+// Metadata-only panels return space to the name-first list.
+func mainPanelWidths(width int, artwork bool) (left, right int) {
+	right = min(48, max(32, width*30/100), width-46)
+	if artwork && width >= sculpturePanelWidth()+46 {
+		right = sculpturePanelWidth()
+	}
+	return width - right - 2, right
 }
 
 func (m Model) renderMainItems(width, height int, items []library.Game) string {
-	leftW, rightW := mainPanelWidths(width)
-	left := m.renderListItems(leftW, height, items)
+	return m.renderMainItemsWithArtwork(width, height, items, true)
+}
+
+func (m Model) renderMainItemsWithArtwork(width, height int, items []library.Game, allowArtwork bool) string {
 	var g library.Game
 	ok := m.cursor >= 0 && m.cursor < len(items)
 	if ok {
 		g = items[m.cursor]
 	}
-	right := m.renderDetailGame(rightW, height, g, ok)
+	// Decide using the same detail rows that will actually be rendered.
+	_, artH := sculptureDimensions()
+	artW := sculpturePanelWidth()
+	artwork := allowArtwork && width >= artW+46 && height >= artH+3+len(m.detailGameLines(artW, g, ok))
+	leftW, rightW := mainPanelWidths(width, artwork)
+	left := m.renderListItems(leftW, height, items)
+	right := m.renderDetailGameWithArtwork(rightW, height, g, ok, artwork)
 	return lipgloss.JoinHorizontal(lipgloss.Top, left, "  ", right)
 }
 
@@ -924,14 +932,43 @@ func (m Model) renderListItems(width, height int, items []library.Game) string {
 }
 
 func (m Model) renderDetailGame(width, height int, g library.Game, ok bool) string {
+	return m.renderDetailGameWithArtwork(width, height, g, ok, true)
+}
+
+func (m Model) renderDetailGameWithArtwork(width, height int, g library.Game, ok, artwork bool) string {
 	t := m.theme
-	panel := lipgloss.NewStyle().Border(lipgloss.NormalBorder()).BorderForeground(t.Border).
-		Width(width).Height(height)
+	panel := lipgloss.NewStyle().Border(lipgloss.NormalBorder()).BorderForeground(t.Border).Width(width).Height(height)
+	innerW := width - 2
+	detail := m.detailGameLines(width, g, ok)
+	if artwork {
+		art := FightstickSculpture(innerW-2, height-2-len(detail)-1, t)
+		if art != "" {
+			var artLines []string
+			for _, line := range strings.Split(art, "\n") {
+				artLines = append(artLines, " "+line+" ")
+			}
+			// Retain the original breathing room when possible, but never crop art.
+			spare := height - 2 - len(detail) - len(artLines) - 1
+			if spare >= 2 {
+				artLines = append(artLines, "")
+			}
+			artLines = append(artLines, lipgloss.NewStyle().Foreground(t.Muted).Render(strings.Repeat("─", innerW)))
+			if spare >= 1 {
+				artLines = append(artLines, "")
+			}
+			detail = append(artLines, detail...)
+		}
+	}
+	return panel.Render(strings.Join(detail, "\n"))
+}
+
+func (m Model) detailGameLines(width int, g library.Game, ok bool) []string {
+	t := m.theme
 	accent := lipgloss.NewStyle().Foreground(t.Accent).Bold(true)
 	text := lipgloss.NewStyle().Foreground(t.Text)
 	muted := lipgloss.NewStyle().Foreground(t.Muted)
 	warn := lipgloss.NewStyle().Foreground(t.Warning)
-	innerW := width-2
+	innerW := width - 2
 	var detail []string
 	if ok {
 		detail = append(detail, accent.Render(trim(g.Name, innerW)),
@@ -970,43 +1007,29 @@ func (m Model) renderDetailGame(width, height int, g library.Game, ok bool) stri
 		}
 	}
 
-	// Reserve the entire useful detail block first. Artwork may shrink or
-	// disappear; it can never crop the selected title, metadata or status.
-	available := height-2-len(detail)-3
-	art := FightstickSculpture(innerW-2, available, t)
-	if art != "" {
-		var artLines []string
-		for _, line := range strings.Split(art, "\n") {
-			artLines = append(artLines, " "+line+" ")
-		}
-		detail = append(append(artLines, muted.Render(strings.Repeat("─", innerW)), ""), detail...)
-	}
-	return panel.Render(strings.Join(detail, "\n"))
+	return detail
 }
 
 func (m Model) renderFooter(width int) string {
+	if m.searchMode {
+		return m.renderShortcutHints(shortcutHint{"ENTER", "DONE"}, shortcutHint{"ESC", "BACK"}, shortcutHint{"CTRL+U", "CLEAR"})
+	}
 	if m.source == library.SourcePlaylists && m.playlistRemovePending {
 		return m.renderShortcutHints(shortcutHint{"Y", "REMOVE"}, shortcutHint{"N/ESC", "CANCEL"})
 	}
 
 	// Screen-specific actions first, then source navigation, then global
 	// INFO/QUIT. Keep this order across all three library sources.
-	full := []shortcutHint{{"ENTER", "PLAY"}, {"/", "SEARCH"}}
-	if m.source == library.SourcePlaylists {
-		full = append(full, shortcutHint{"D", "REMOVE"}, shortcutHint{"ESC", "BACK"})
-	} else {
-		full = append(full, shortcutHint{"P", "SAVE TO PLAYLIST"})
-	}
+	full := []shortcutHint{{"ENTER", "PLAY"}}
 	if m.source == library.SourceArcade {
 		full = append(full, shortcutHint{"C", "CATEGORIES"})
 	}
-	full = append(full, shortcutHint{"TAB", "SOURCE"}, shortcutHint{"I", "INFO"}, shortcutHint{"Q", "QUIT"})
-	return m.renderShortcutHintsFit(width,
-		full,
-		[]shortcutHint{{"ENTER", "PLAY"}, {"/", "SEARCH"}, {"TAB", "SOURCE"}, {"I", "INFO"}, {"Q", "QUIT"}},
-		[]shortcutHint{{"ENTER", "PLAY"}, {"I", "INFO"}, {"Q", "QUIT"}},
-		[]shortcutHint{{"I", "INFO"}, {"Q", "QUIT"}},
-	)
+	full = append(full, shortcutHint{"/", "SEARCH"})
+	if m.source == library.SourcePlaylists {
+		full = append(full, shortcutHint{"D", "REMOVE"}, shortcutHint{"ESC", "BACK"})
+	}
+	full = append(full, shortcutHint{"TAB", "SOURCE"}, shortcutHint{"I", "HELP"}, shortcutHint{"Q", "QUIT"})
+	return m.renderShortcutHints(full...)
 }
 
 func (m Model) renderSetup(width, height int) string {
@@ -1189,6 +1212,25 @@ func (m Model) renderSetup(width, height int) string {
 		),
 	)
 
+	b.WriteByte('\n')
+	hide := "OFF"
+	if m.cfg.Arcade.HideJunk {
+		hide = "ON"
+	}
+	for _, item := range []struct {
+		field int
+		label string
+	}{{setupFieldHide, "HIDE NON-ARCADE  [ " + hide + " ]"}, {setupFieldBackground, "BACKGROUND  [ " + backgroundLabel(m.cfg.WindowsBackground) + " ]"}} {
+		if item.field == setupFieldBackground && !m.hasBackgroundSetting() {
+			continue
+		}
+		if m.setupField == item.field {
+			b.WriteString(compactSelection(t, "> "+item.label))
+		} else {
+			b.WriteString(text.Render("  " + item.label))
+		}
+		b.WriteByte('\n')
+	}
 	b.WriteString("\n\n")
 	b.WriteString(m.renderShortcutHints(shortcutHint{"Ctrl+S", "saves Arcade settings"}, shortcutHint{"R", "refreshes Arcade."}))
 	b.WriteByte('\n')
@@ -1214,7 +1256,7 @@ func (m Model) renderSetup(width, height int) string {
 		row := "  " + pad(action.label, innerW-2)
 		if m.setupField == action.field {
 			row = "> " + pad(action.label, innerW-2)
-			b.WriteString(selected.Render(row))
+			b.WriteString(compactSelection(t, row))
 		} else {
 			b.WriteString(text.Render(row))
 		}
@@ -1276,7 +1318,7 @@ func (m Model) renderSetupField(
 
 	if m.setupEditing &&
 		m.setupField == field {
-		value = tailFit(m.setupBuffer + "▌", width-2)
+		value = tailFit(m.setupBuffer+"▌", width-2)
 		isHint = false
 	}
 
@@ -1290,7 +1332,10 @@ func (m Model) renderSetupField(
 		)
 
 	if m.setupField == field {
-		return selected.Render(row)
+		if m.setupEditing {
+			return selected.Render(row)
+		}
+		return compactSelection(m.theme, row)
 	}
 
 	if isHint {
@@ -1325,195 +1370,24 @@ func (m Model) renderSetupFooter(width int) string {
 			[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "CANCEL"}},
 		)
 	}
+	if m.setupField == setupFieldHide || m.setupField == setupFieldBackground {
+		return m.renderShortcutHints(shortcutHint{"ENTER", "CHANGE"}, shortcutHint{"I", "HELP"}, shortcutHint{"ESC", "BACK"})
+	}
 	if m.setupField >= setupFieldAddGame {
 		return m.renderShortcutHints(
-			shortcutHint{"↑↓/TAB", "SELECT"}, shortcutHint{"ENTER", "OPEN"}, shortcutHint{"ESC", "RETURN"},
+			shortcutHint{"ENTER", "OPEN"}, shortcutHint{"ESC", "BACK"},
 		)
 	}
-	return m.renderShortcutHintsFit(width,
-		[]shortcutHint{{"↑↓/TAB", "FIELD"}, {"ENTER", "EDIT"}, {"CTRL+S", "SAVE"}, {"R", "REFRESH"}, {"T", "THEME"}, {"I", "INFO"}, {"ESC", "RETURN"}},
-		[]shortcutHint{{"ENTER", "EDIT"}, {"CTRL+S", "SAVE"}, {"R", "REFRESH"}, {"T", "THEME"}, {"I", "INFO"}, {"ESC", "RETURN"}},
-		[]shortcutHint{{"CTRL+S", "SAVE"}, {"I", "INFO"}, {"ESC", "RETURN"}},
-	)
-}
-
-func (m Model) renderInfo(width, height int) string {
-	t := m.theme
-
-	panel := lipgloss.NewStyle().
-		Border(lipgloss.NormalBorder()).
-		BorderForeground(t.Border).
-		Width(max(50, width)).
-		Height(max(18, height)).
-		Padding(1, 2)
-
-	accent := lipgloss.NewStyle().
-		Foreground(t.Accent).
-		Bold(true)
-
-	text := lipgloss.NewStyle().
-		Foreground(t.Text)
-
-	section := func(title, body string) string {
-		return accent.Render(title) +
-			"\n\n" +
-			text.Render(body)
-	}
-
-	about := "Marchine is a terminal-native game launcher."
-
-	sources := sourcesHelp()
-
-	rotation := rotationHelp()
-
-	keyboardLine := m.renderShortcutReference
-	shortcuts := strings.Join([]string{
-		keyboardLine("↑ / ↓, J / K", "Navigate"),
-		keyboardLine("Enter", "Launch / Apply"),
-		keyboardLine("Esc", "Back / Cancel"),
-		keyboardLine("/", "Search"),
-		keyboardLine("[ / ]", "Prev / Next Letter"),
-		keyboardLine("Tab", "Arcade / Games / Playlists"),
-		keyboardLine("P", "Save to Playlist"),
-		keyboardLine("C", "Categories"),
-		keyboardLine("R", "Refresh Arcade Library"),
-		keyboardLine("S", "Setup"),
-		keyboardLine("H", "Hide Non-Arcade"),
-		keyboardLine("T", "Theme"),
-		keyboardLine("I / O", "Info / Credits"),
-		keyboardLine("Ctrl+ + / - / 0", "Font + / - / Reset"),
-		keyboardLine("Q", "Quit"),
-	}, "\n")
-
-	controllerLine := m.renderShortcutReference
-	controller := strings.Join([]string{
-		controllerLine("D-Pad / LS ↑↓", "Navigate"),
-		controllerLine("D-Pad / LS ←→", "Prev / Next Letter"),
-		controllerLine("A", "Launch / Apply"),
-		controllerLine("B", "Back / Cancel"),
-		controllerLine("X", "Info"),
-		controllerLine("Y", "Categories"),
-		controllerLine("View", "Arcade / Games / Playlists"),
-		controllerLine("View + Y", "Save to Playlist"),
-		controllerLine("Menu", "Credits"),
-		controllerLine("LB / RB", "Hide Non-Arcade / Theme"),
-		controllerFontHint(controllerLine),
-		controllerLine("LT / RT", "Prev / Next Letter"),
-		controllerLine("View + Menu", "Quit"),
-	}, "\n")
-
-	stateLabel := func(on bool) string {
-		if on {
-			return "ON"
-		}
-		return "OFF"
-	}
-
-	quickSettingLine := func(setting int, label, value string) string {
-		marker := "  "
-		style := text
-		if m.infoSetting == setting {
-			marker = "> "
-			style = accent
-		}
-		return style.Render(fmt.Sprintf("%s%-20s [ %s ]", marker, label, value))
-	}
-
-	themeLabel := ThemeDisplayName(m.theme.Name)
-	if m.theme.Background != "" {
-		themeLabel = "SIGNAL · " + themeLabel
-	}
-	quickSettingsBlock := accent.Render("QUICK SETTINGS") + "\n\n" +
-		quickSettingLine(infoSettingHideNonArcade, "HIDE NON-ARCADE", stateLabel(m.cfg.Arcade.HideJunk)) + "\n" +
-		quickSettingLine(infoSettingTheme, "THEME", themeLabel)
-	if m.hasBackgroundSetting() {
-		quickSettingsBlock += "\n" + quickSettingLine(infoSettingBackground, "BACKGROUND", backgroundLabel(m.cfg.WindowsBackground))
-	}
-
-	if width >= 96 {
-		innerW := max(50, width-6)
-		gapW := 6
-
-		if width >= 128 {
-			gapW = 10
-		}
-
-		leftW := max(
-			40,
-			(innerW-gapW)*47/100,
-		)
-
-		rightW := max(
-			36,
-			innerW-leftW-gapW,
-		)
-
-		leftBody := section("ABOUT MARCHINE", about) + "\n\n" +
-			section("SOURCES", sources) + "\n\n" +
-			section("OPTIONAL DISPLAY ROTATION", rotation) + "\n\n\n" + quickSettingsBlock
-		roomierLeft := section("ABOUT MARCHINE", about) + "\n\n\n" +
-			section("SOURCES", sources) + "\n\n\n" +
-			section("OPTIONAL DISPLAY ROTATION", rotation) + "\n\n\n" + quickSettingsBlock
-		if lipgloss.Height(lipgloss.NewStyle().Width(leftW).Render(roomierLeft)) <= height-4 {
-			leftBody = roomierLeft
-		}
-		left := lipgloss.NewStyle().
-			Width(leftW).
-			Render(
-				leftBody,
-			)
-
-		// Keep both complete reference lists visible when enough space exists.
-		// Using a single line after each heading avoids clipping Quit.
-		right := lipgloss.NewStyle().
-			Width(rightW).
-			Render(
-				accent.Render("KEYBOARD SHORTCUTS") + "\n" +
-					shortcuts + "\n\n" +
-					accent.Render("CONTROLLER") + "\n" +
-					controller,
-			)
-
-		body := lipgloss.JoinHorizontal(
-			lipgloss.Top,
-			left,
-			strings.Repeat(" ", gapW),
-			right,
-		)
-
-		if lipgloss.Height(body) <= height-4 {
-			return panel.Render(body)
-		}
-	}
-
-	body := section("ABOUT MARCHINE", about) + "\n\n" +
-		section("SOURCES", sources) + "\n\n" +
-		section("OPTIONAL DISPLAY ROTATION", rotation) + "\n\n" +
-		accent.Render("KEYBOARD SHORTCUTS") + "\n\n" + shortcuts + "\n\n" +
-		accent.Render("CONTROLLER") + "\n\n" + controller
-
-	// Quick settings stay reachable; paginate read-only reference text in the
-	// remaining room. Left/right (also controller) do not change settings.
-	innerW := width-6
-	settings := ansi.Wrap(quickSettingsBlock, innerW, "")
-	reference := strings.Split(ansi.Wrap(body, innerW, ""), "\n")
-	rows := max(1, height-4-lipgloss.Height(settings)-3)
-	pages := max(1, (len(reference)+rows-1)/rows)
-	page := (m.infoHelpPage%pages+pages)%pages
-	first := page*rows
-	last := min(len(reference), first+rows)
-	label := mutedInfoLabel(t, page+1, pages)
-	return panel.Render(settings+"\n\n"+label+"\n"+strings.Join(reference[first:last], "\n"))
-}
-
-func mutedInfoLabel(t Theme, page, pages int) string {
-	return lipgloss.NewStyle().Foreground(t.Muted).Render(fmt.Sprintf("←/→ HELP  %d/%d", page, pages))
+	return m.renderShortcutHints(shortcutHint{"ENTER", "EDIT"}, shortcutHint{"CTRL+S", "SAVE"}, shortcutHint{"R", "REFRESH"}, shortcutHint{"I", "HELP"}, shortcutHint{"ESC", "BACK"})
 }
 
 func (m Model) renderInfoFooter(width int) string {
+	if m.infoSearching {
+		return m.renderShortcutHints(shortcutHint{"ENTER", "DONE"}, shortcutHint{"ESC", "CANCEL"}, shortcutHint{"CTRL+U", "CLEAR"})
+	}
 	return m.renderShortcutHints(
-		shortcutHint{"↑ / ↓", "SELECT"}, shortcutHint{"ENTER", "APPLY"}, shortcutHint{"ESC", "RETURN"},
-		shortcutHint{"S", "SETUP"}, shortcutHint{"O", "CREDITS"},
+		shortcutHint{"/", "SEARCH"}, shortcutHint{"ESC", "BACK"},
+		shortcutHint{"S", "SETUP"}, shortcutHint{"O", "ABOUT"},
 	)
 }
 
@@ -1537,7 +1411,7 @@ func (m Model) renderCredits(width, height int) string {
 	muted := lipgloss.NewStyle().
 		Foreground(t.Muted)
 
-	creditsText := "MARCHINE — Game Machinery.\n\nCreated and developed by Pierre Dionne.\nAn Albenoir Studio project.\n\nCopyright © 2026 Pierre Dionne (Albenoir Studio).\n\nReleased under GNU GPLv3.\n\nArcade metadata: CatVer 0.289\nAntoPISA / progetto-SNAPS\nwww.progettosnaps.net"
+	creditsText := "MARCHINE — Game Machinery.\nTerminal-native game launcher.\n\nCreated and developed by Pierre Dionne.\nAn Albenoir Studio project.\n\nCopyright © 2026 Pierre Dionne (Albenoir Studio).\n\nReleased under GNU GPLv3.\n\ngithub.com/Magik23/Marchine\n\nCREDITS\nArcade metadata: CatVer 0.289\nAntoPISA / progetto-SNAPS\nwww.progettosnaps.net"
 
 	studioLink := lipgloss.NewStyle().
 		Foreground(t.Accent2).
@@ -1556,7 +1430,7 @@ func (m Model) renderCredits(width, height int) string {
 	artW := lipgloss.Width(artRaw)
 	innerW := max(44, width-6)
 
-	body := accent.Render("CREDITS") +
+	body := accent.Render("ABOUT") +
 		"\n\n"
 
 	// Credits is its own screen now. On wide terminals, copy and BBS artwork
@@ -1619,7 +1493,7 @@ func (m Model) renderCredits(width, height int) string {
 
 func (m Model) renderCreditsFooter(width int) string {
 	return m.renderShortcutHints(
-		shortcutHint{"ESC", "RETURN"}, shortcutHint{"S", "SETUP"}, shortcutHint{"I", "INFO"},
+		shortcutHint{"ESC", "BACK"}, shortcutHint{"S", "SETUP"}, shortcutHint{"I", "HELP"},
 	)
 }
 
@@ -1650,7 +1524,7 @@ func (m Model) renderTerminalTooSmall(
 	if width < 28 || height < 7 || (privateHost && height < 11) {
 		message := trim("Terminal too small.", width)
 		if privateHost && height >= 2 {
-			message += "\n" + trim("F11 FULL/WINDOW", width)
+			message += "\n" + trim("F11 FULLSCREEN", width)
 		}
 		return lipgloss.Place(
 			width,
@@ -1670,7 +1544,7 @@ func (m Model) renderTerminalTooSmall(
 		))
 
 	if privateHost {
-		message += "\n" + m.renderShortcutHint(shortcutHint{"F11", "FULL/WINDOW"})
+		message += "\n" + m.renderShortcutHint(shortcutHint{"F11", "FULLSCREEN"})
 	}
 
 	boxW := min(
