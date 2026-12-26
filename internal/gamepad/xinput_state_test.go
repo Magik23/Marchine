@@ -30,11 +30,11 @@ func TestXInputChordAndRelease(t *testing.T) {
 	var got []Action
 	emit := func(a Action) { got = append(got, a) }
 	now := time.Unix(0, 0)
-	for _, buttons := range []uint16{0, 0x0020, 0x8020, 0x0020, 0, 0x0200, 0, 0x0020, 0x0030, 0, 0x1000, 0} {
+	for _, buttons := range []uint16{0, 0x0020, 0x8020, 0x0020, 0, 0x8000, 0, 0x0200, 0, 0x0020, 0x0030, 0, 0x1000, 0} {
 		pad.sample(xinputState{Buttons: buttons}, now, true, emit)
 		now = now.Add(20 * time.Millisecond)
 	}
-	want := []Action{ActionSaveToPlaylist, ActionTheme, ActionQuit, ActionConfirm}
+	want := []Action{ActionFaceY, ActionTheme, ActionQuit, ActionConfirm}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v want %v", got, want)
 	}
@@ -44,7 +44,7 @@ func TestXInputDeadZoneAndTriggers(t *testing.T) {
 		t.Fatal(a)
 	}
 	a := xinputActions(xinputState{LX: -25000, RT: 200})
-	if !a[ActionLeft] || !a[ActionNextLetter] || len(a) != 2 {
+	if !a[ActionLeft] || !a[ActionRightTrigger] || len(a) != 2 {
 		t.Fatal(a)
 	}
 }
@@ -54,7 +54,7 @@ func TestXInputDefaultButtonsAndFontChords(t *testing.T) {
 		mask   uint16
 		action Action
 	}{
-		{1, ActionUp}, {2, ActionDown}, {4, ActionLeft}, {8, ActionRight}, {0x10, ActionMenu}, {0x20, ActionView}, {0x100, ActionHideNonArcade}, {0x200, ActionTheme}, {0x1000, ActionConfirm}, {0x2000, ActionBack}, {0x4000, ActionInfo}, {0x8000, ActionCategories},
+		{1, ActionUp}, {2, ActionDown}, {4, ActionLeft}, {8, ActionRight}, {0x10, ActionMenu}, {0x20, ActionView}, {0x100, ActionHideNonArcade}, {0x200, ActionTheme}, {0x1000, ActionConfirm}, {0x2000, ActionBack}, {0x4000, ActionInfo}, {0x8000, ActionFaceY},
 	} {
 		if got := xinputActions(xinputState{Buttons: tc.mask}); len(got) != 1 || !got[tc.action] {
 			t.Fatalf("mask %x: %v", tc.mask, got)
@@ -65,7 +65,7 @@ func TestXInputDefaultButtonsAndFontChords(t *testing.T) {
 	for _, buttons := range []uint16{0, 0x20, 0x4020, 0x20, 0x1020, 0x20, 0x220, 0x20, 0} {
 		pad.sample(xinputState{Buttons: buttons}, time.Unix(0, 0), true, func(a Action) { got = append(got, a) })
 	}
-	if want := []Action{ActionFontIncrease, ActionFontDecrease, ActionRotateDisplay}; !reflect.DeepEqual(got, want) {
+	if want := []Action{ActionFontIncrease, ActionFontDecrease, ActionThemeSelector}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v want %v", got, want)
 	}
 }
@@ -75,7 +75,7 @@ func TestXInputFullscreenChord(t *testing.T) {
 	var got []Action
 	now := time.Unix(0, 0)
 	sample := func(buttons uint16, rt uint8, accept bool) {
-		pad.sample(xinputState{Buttons: buttons, RT: rt}, now, accept, func(a Action) { got = append(got, a) })
+		pad.sample(xinputState{Buttons: buttons, LT: rt}, now, accept, func(a Action) { got = append(got, a) })
 		now = now.Add(time.Second)
 	}
 	sample(0, 0, true)
@@ -87,8 +87,8 @@ func TestXInputFullscreenChord(t *testing.T) {
 	sample(0, 255, true)    // View released first
 	sample(0, 255, true)
 	sample(0, 0, true)
-	sample(0, 255, true) // standalone RT
-	sample(0, 255, true) // repeat retained
+	sample(0, 255, true) // standalone LT
+	sample(0, 255, true) // standalone hints does not repeat
 	sample(0, 0, true)
 	sample(0x20, 0, true)
 	sample(0x20, 255, false)
@@ -96,8 +96,76 @@ func TestXInputFullscreenChord(t *testing.T) {
 	sample(0, 0, true)
 	sample(0x20, 255, true) // same sample
 	sample(0, 0, true)
-	want := []Action{ActionToggleFullscreen, ActionToggleFullscreen, ActionNextLetter, ActionNextLetter, ActionToggleFullscreen}
+	want := []Action{ActionToggleFullscreen, ActionToggleFullscreen, ActionToggleHints, ActionToggleFullscreen}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v want %v", got, want)
+	}
+}
+
+func TestXInputTriggerEdgesAndDirectionRepeat(t *testing.T) {
+	var pad xinputPad
+	var got []Action
+	now := time.Unix(0, 0)
+	sample := func(s xinputState, accept bool) {
+		pad.sample(s, now, accept, func(a Action) { got = append(got, a) })
+		now = now.Add(time.Second)
+	}
+	sample(xinputState{}, true)
+	sample(xinputState{LT: 255}, true)
+	sample(xinputState{LT: 255}, true)
+	sample(xinputState{}, true)
+	sample(xinputState{RT: 255}, true)
+	sample(xinputState{RT: 255}, true)
+	sample(xinputState{}, true)
+	sample(xinputState{Buttons: 0x20}, true)
+	sample(xinputState{Buttons: 0x20, LT: 255}, true)
+	sample(xinputState{LT: 255}, true)
+	sample(xinputState{}, true)
+	sample(xinputState{LX: 20000}, true)
+	sample(xinputState{LX: 20000}, true)
+	sample(xinputState{}, true)
+	sample(xinputState{LT: 255}, false)
+	sample(xinputState{LT: 255}, true)
+	sample(xinputState{}, true)
+	sample(xinputState{LT: 255}, true)
+	want := []Action{ActionToggleHints, ActionRightTrigger, ActionToggleFullscreen, ActionRight, ActionRepeatRight, ActionToggleHints}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+}
+
+func TestXInputRemappedChords(t *testing.T) {
+	for _, tc := range []struct {
+		state xinputState
+		want  Action
+	}{
+		{xinputState{Buttons: 0x100}, ActionOpenSetup},
+		{xinputState{Buttons: 0x200}, ActionThemeSelector},
+		{xinputState{LT: 255}, ActionToggleFullscreen},
+		{xinputState{RT: 255}, ActionRotateDisplay},
+		{xinputState{Buttons: 0x8000}, ActionNone},
+	} {
+		var pad xinputPad
+		var got []Action
+		now := time.Unix(0, 0)
+		sample := func(s xinputState) {
+			pad.sample(s, now, true, func(a Action) { got = append(got, a) })
+			now = now.Add(time.Second)
+		}
+		sample(xinputState{})
+		sample(xinputState{Buttons: 0x20})
+		held := tc.state
+		held.Buttons |= 0x20
+		sample(held)
+		sample(held)
+		sample(tc.state)
+		sample(xinputState{})
+		if tc.want == ActionNone {
+			if len(got) != 0 {
+				t.Fatalf("unused chord: %v", got)
+			}
+		} else if !reflect.DeepEqual(got, []Action{tc.want}) {
+			t.Fatalf("%v: got %v want %v", tc.state, got, tc.want)
+		}
 	}
 }

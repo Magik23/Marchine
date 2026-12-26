@@ -112,7 +112,7 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 		bodyH := availableBodyHeight(contentHeight, top, 12, header, tabs, footer)
 		parts = []string{header, tabs, m.renderGameImport(contentWidth, bodyH), footer}
 	case screenAppearance:
-		footer := finishFooter(m.renderShortcutHintsFit(footerWidth, []shortcutHint{{"ENTER", "APPLY"}, {"ESC", "BACK"}, {"I", "HELP"}}))
+		footer := finishFooter(m.pickHints([]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "BACK"}, {"I", "HELP"}}, []shortcutHint{{"A", "APPLY"}, {"B", "BACK"}, {"X", "HELP"}}))
 		bodyH := availableBodyHeight(contentHeight, top, 12, header, tabs, footer)
 		parts = []string{header, tabs, m.renderAppearance(contentWidth, bodyH), footer}
 	case screenInfo:
@@ -138,10 +138,8 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 			footer = finishFooter(m.renderCategoriesFooter(footerWidth))
 		}
 
-		// Search is an overlay; the library owns the recovered rows.
-		blocks := []string{header, tabs}
-		// Preserve the established footer breathing room after removing the search block.
-		mainH := availableBodyHeight(contentHeight-1, top, 9, append(blocks, footer)...)
+		blocks := []string{header, tabs, m.renderSearch(contentWidth)}
+		mainH := availableBodyHeight(contentHeight, top, 9, append(blocks, footer)...)
 		parts = append(blocks, m.renderMainItemsWithArtwork(contentWidth, mainH, items, lipgloss.Height(header) > 1), footer)
 	}
 
@@ -152,7 +150,7 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 		if m.virtualSearch {
 			parts[len(parts)-1] = finishFooter(m.renderVirtualSearchFooter())
 		} else {
-			parts[len(parts)-1] = finishFooter(m.renderShortcutHints(shortcutHint{"ENTER", "APPLY"}, shortcutHint{"ESC", "CANCEL"}, shortcutHint{"CTRL+U", "CLEAR"}))
+			parts[len(parts)-1] = finishFooter(m.renderPhysicalSearchFooter())
 		}
 	}
 	content := composePage(parts, contentHeight, top == 0)
@@ -162,12 +160,17 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 		content = centerOverlay(content, box, w, h)
 	}
 
-	if m.searchMode || m.infoSearching {
-		content = centerOverlay(content, m.renderSearchBox(contentWidth), w, h)
+	if m.virtualSearch && m.activeText() != nil {
+		// Search retains its existing field position. Form editors use the
+		// actual rendered field row; the overlay never covers that row or the footer.
+		firstBody := top + lipgloss.Height(header) + lipgloss.Height(tabs)
+		content = m.overlayTextKeyboard(content, w, h, top, firstBody, lipgloss.Height(parts[len(parts)-1]))
 	}
 	if m.exitPending {
 		content = m.renderExit(content, w, h)
-	} else if !m.searchMode && !m.infoSearching {
+	} else if m.screen == screenLibrary && m.playlistRemovePending {
+		content = m.renderPlaylistRemoval(content, w, h)
+	} else if !m.searchMode && !m.infoSearching && !m.virtualSearch {
 		content = m.renderThemeNotice(content, w, lipgloss.Height(parts[len(parts)-1]))
 	}
 	v := tea.NewView(content)
@@ -179,8 +182,11 @@ func (m Model) footerGeometry(width, top int) (int, string) {
 	if top != 0 {
 		return width, ""
 	}
-	hint := lipgloss.NewStyle().Foreground(m.theme.Muted).Render("  ·  ") +
-		m.renderShortcutHint(shortcutHint{"F11", "FULLSCREEN"})
+	key := "F11"
+	if m.controllerHints {
+		key = "VIEW+LT"
+	}
+	hint := shortcutSeparator + m.renderShortcutHint(shortcutHint{key, "FULLSCREEN"})
 	return max(1, width-lipgloss.Width(hint)), hint
 }
 
@@ -198,7 +204,7 @@ func (m Model) pageFooter(footer, displayHint string, width int) string {
 	if lipgloss.Width(footer) <= width {
 		return footer + displayHint
 	}
-	sep := lipgloss.NewStyle().Foreground(m.theme.Muted).Render("  ·  ")
+	sep := shortcutSeparator
 	var lines []string
 	line := ""
 	for _, item := range strings.Split(footer, sep) {
@@ -507,18 +513,6 @@ func (m Model) renderSourceTabsCount(width, gameCount int) string {
 		counter = groupedCount(count) + " " + label
 	}
 	if counter != "" {
-		room := width - lipgloss.Width(line) - lipgloss.Width(counter) - counterRightInset - 2
-		if m.screen == screenLibrary && room > 0 {
-			indicator := ""
-			if m.letterJump != "" {
-				indicator = "INDEX · " + m.letterJump
-			} else if strings.TrimSpace(m.search) != "" {
-				indicator = "SEARCH · " + m.search
-			}
-			if indicator != "" && room >= 13 {
-				counter = trim(indicator, room-3) + " · " + counter
-			}
-		}
 		if gap := width - lipgloss.Width(line) - lipgloss.Width(counter) - counterRightInset; gap >= 2 {
 			line += strings.Repeat(" ", gap) + muted.Render(counter) + strings.Repeat(" ", counterRightInset)
 		}
@@ -706,6 +700,9 @@ func (m Model) renderCategoryBox(height int) string {
 }
 
 func (m Model) renderCategoriesFooter(width int) string {
+	if m.controllerHints {
+		return m.renderShortcutHints(shortcutHint{"A", "APPLY"}, shortcutHint{"B", "BACK"}, shortcutHint{controllerSetupKey(), "SETUP"}, shortcutHint{"X", "HELP"})
+	}
 	return m.renderShortcutHintsFit(width,
 		[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "BACK"}, {"S", "SETUP"}, {"I", "HELP"}},
 		[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "BACK"}, {"I", "HELP"}},
@@ -723,6 +720,35 @@ func mainPanelWidths(width int, artwork bool) (left, right int) {
 
 func (m Model) renderMainItems(width, height int, items []library.Game) string {
 	return m.renderMainItemsWithArtwork(width, height, items, true)
+}
+
+// Both input devices display the same draft in the same fixed field.
+func (m Model) renderSearchField(width int, query, placeholder string, active bool) string {
+	style := lipgloss.NewStyle().Foreground(m.theme.Text)
+	border := lipgloss.NewStyle().Foreground(m.theme.Border)
+	if active {
+		query = m.renderEditValue(query, max(1, width-4))
+	} else if query == "" {
+		query = placeholder
+		style = style.Foreground(m.theme.Muted)
+	} else {
+		query = tailFit(query, max(1, width-4))
+	}
+	inside := style.Render(query)
+	if active {
+		// The caret is a terminal cell; style it without adding another field.
+		inside = strings.Replace(inside, "▌", lipgloss.NewStyle().Foreground(m.theme.Accent).Bold(true).Render("▌"), 1)
+	}
+	return border.Render("┌"+strings.Repeat("─", width-2)+"┐") + "\n" +
+		border.Render("│") + pad(" "+inside, width-2) + border.Render("│") + "\n" +
+		border.Render("└"+strings.Repeat("─", width-2)+"┘")
+}
+
+func (m Model) renderSearch(width int) string {
+	if m.letterJump != "" {
+		return m.renderSearchField(width, "INDEX · "+m.letterJump, "", false)
+	}
+	return m.renderSearchField(width, m.search, "Search games", m.searchMode)
 }
 
 func (m Model) renderMainItemsWithArtwork(width, height int, items []library.Game, allowArtwork bool) string {
@@ -880,6 +906,9 @@ func (m Model) renderListItems(width, height int, items []library.Game) string {
 			empty := "NO GAMES IN THIS VIEW"
 			if m.source == library.SourcePlaylists {
 				empty = "PLAYLIST EMPTY · USE P IN ARCADE OR GAMES"
+				if m.controllerHints {
+					empty = "PLAYLIST EMPTY · USE " + controllerPlaylistSaveKey() + " IN ARCADE OR GAMES"
+				}
 			}
 			b.WriteString(
 				"\n" +
@@ -974,10 +1003,30 @@ func (m Model) detailGameLines(width int, g library.Game, ok bool) []string {
 
 func (m Model) renderFooter(width int) string {
 	if m.searchMode {
-		return m.renderShortcutHints(shortcutHint{"ENTER", "APPLY"}, shortcutHint{"ESC", "CANCEL"}, shortcutHint{"CTRL+U", "CLEAR"})
+		return m.renderPhysicalSearchFooter()
 	}
 	if m.source == library.SourcePlaylists && m.playlistRemovePending {
-		return m.renderShortcutHints(shortcutHint{"Y", "REMOVE"}, shortcutHint{"N/ESC", "CANCEL"})
+		return m.confirmationHints()
+	}
+
+	if m.controllerHints {
+		full := []shortcutHint{{"A", "PLAY"}}
+		if m.source == library.SourceArcade {
+			full = append(full, shortcutHint{controllerCategoryKey(), "CATEGORIES"})
+		}
+		if m.source != library.SourcePlaylists {
+			full = append(full, shortcutHint{controllerPlaylistSaveKey(), "SAVE TO PLAYLIST"})
+		}
+		full = append(full, shortcutHint{"VIEW+B", "SEARCH"})
+		if m.source == library.SourcePlaylists {
+			full = append(full, shortcutHint{"LB", "REMOVE"}, shortcutHint{"B", "BACK"})
+		}
+		full = append(full, shortcutHint{"VIEW", "SOURCE"})
+		if m.source != library.SourcePlaylists {
+			full = append(full, shortcutHint{controllerSetupKey(), "SETUP"})
+		}
+		full = append(full, shortcutHint{"X", "HELP"}, shortcutHint{"VIEW+MENU", "QUIT"})
+		return m.renderShortcutHints(full...)
 	}
 
 	// Screen-specific actions first, then source navigation, then global
@@ -1213,7 +1262,7 @@ func (m Model) renderSetupField(
 
 	if m.setupEditing &&
 		m.setupField == field {
-		value = tailFit(m.setupBuffer+"▌", width-2)
+		value = m.renderEditValue(m.setupBuffer, width-2)
 		isHint = false
 	}
 
@@ -1259,6 +1308,18 @@ func (m Model) renderSetupField(
 }
 
 func (m Model) renderSetupFooter(width int) string {
+	if m.setupEditing && m.virtualSearch {
+		return m.renderVirtualSearchFooter()
+	}
+	if m.controllerHints {
+		if m.setupEditing {
+			return m.renderShortcutHints(shortcutHint{"A", "KEYBOARD"}, shortcutHint{"MENU", "APPLY"}, shortcutHint{"B", "CANCEL"}, shortcutHint{"X", "HELP"})
+		}
+		if m.setupField >= setupFieldAddGame {
+			return m.renderShortcutHints(shortcutHint{"A", "SELECT"}, shortcutHint{"B", "BACK"}, shortcutHint{"X", "HELP"})
+		}
+		return m.renderShortcutHints(shortcutHint{"A", "EDIT"}, shortcutHint{"MENU", "SAVE"}, shortcutHint{"Y", "REFRESH"}, shortcutHint{"B", "BACK"}, shortcutHint{"X", "HELP"})
+	}
 	if m.setupEditing {
 		return m.renderShortcutHintsFit(width,
 			[]shortcutHint{{"ENTER", "APPLY"}, {"CTRL+S", "SAVE"}, {"CTRL+SHIFT+V", "PASTE"}, {"ESC", "CANCEL"}, {"F1", "HELP"}},
@@ -1274,14 +1335,24 @@ func (m Model) renderSetupFooter(width int) string {
 }
 
 func (m Model) renderInfoFooter(width int) string {
+	if m.controllerHints {
+		if m.infoSearching {
+			return m.renderPhysicalSearchFooter()
+		}
+		hints := []shortcutHint{{"↑↓", "SCROLL"}, {"VIEW+B", "SEARCH"}, {"B", "BACK"}}
+		if !m.contextualHelpActive() {
+			hints = append(hints, shortcutHint{controllerSetupKey(), "SETUP"}, shortcutHint{"MENU", "ABOUT"})
+		}
+		return m.renderShortcutHints(hints...)
+	}
 	if m.infoSearching {
 		return m.renderShortcutHints(shortcutHint{"ENTER", "DONE"}, shortcutHint{"ESC", "CANCEL"}, shortcutHint{"CTRL+U", "CLEAR"})
 	}
 	if m.contextualHelpActive() {
-		return m.renderShortcutHints(shortcutHint{"/", "SEARCH"}, shortcutHint{"ESC", "BACK"})
+		return m.renderShortcutHints(shortcutHint{"↑↓", "SCROLL"}, shortcutHint{"/", "SEARCH"}, shortcutHint{"ESC", "BACK"})
 	}
 	return m.renderShortcutHints(
-		shortcutHint{"/", "SEARCH"}, shortcutHint{"ESC", "BACK"},
+		shortcutHint{"↑↓", "SCROLL"}, shortcutHint{"/", "SEARCH"}, shortcutHint{"ESC", "BACK"},
 		shortcutHint{"S", "SETUP"}, shortcutHint{"O", "ABOUT"},
 	)
 }
@@ -1387,6 +1458,9 @@ func (m Model) renderCredits(width, height int) string {
 }
 
 func (m Model) renderCreditsFooter(width int) string {
+	if m.controllerHints {
+		return m.renderShortcutHints(shortcutHint{"B", "BACK"}, shortcutHint{"X", "HELP"})
+	}
 	return m.renderShortcutHints(
 		shortcutHint{"ESC", "BACK"}, shortcutHint{"I", "HELP"},
 	)
@@ -1419,7 +1493,11 @@ func (m Model) renderTerminalTooSmall(
 	if width < 28 || height < 7 || (privateHost && height < 11) {
 		message := trim("Terminal too small.", width)
 		if privateHost && height >= 2 {
-			message += "\n" + trim("F11 FULLSCREEN", width)
+			key := "F11"
+			if m.controllerHints {
+				key = "VIEW+LT"
+			}
+			message += "\n" + trim(key+" FULLSCREEN", width)
 		}
 		return lipgloss.Place(
 			width,
@@ -1439,7 +1517,11 @@ func (m Model) renderTerminalTooSmall(
 		))
 
 	if privateHost {
-		message += "\n" + m.renderShortcutHint(shortcutHint{"F11", "FULLSCREEN"})
+		key := "F11"
+		if m.controllerHints {
+			key = "VIEW+LT"
+		}
+		message += "\n" + m.renderShortcutHint(shortcutHint{key, "FULLSCREEN"})
 	}
 
 	boxW := min(

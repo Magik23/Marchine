@@ -112,12 +112,12 @@ PLAYLISTS is Marchine's third source: your own collections of **ARCADE and GAMES
 2. Press **`N`** to create a playlist, enter a name (for example, `Favorites`), and press `Enter` to save.
 3. Repeat for other collections such as `SHMUP Essentials` or `Couch Gaming`. Empty playlists are allowed. Names cannot be blank, exceed 48 characters, or duplicate another playlist name (case-insensitive).
 
-Playlist names are typed with a **keyboard**; `Esc` cancels without saving. You must create the playlist here **before** it appears as a save destination in ARCADE or GAMES.
+Playlist names can be typed directly or with the same controller virtual keyboard; `Esc` / B cancels without saving. You must create the playlist here **before** it appears as a save destination in ARCADE or GAMES.
 
 #### 2. Add games from ARCADE or GAMES
 
 1. Browse **ARCADE** or **GAMES** and highlight a title.
-2. Press **`P`** or controller **View + Y** to open **SAVE TO PLAYLIST**.
+2. Press **`P`** or controller **Y (Windows) / View + Y (Linux)** to open **SAVE TO PLAYLIST**.
 3. Select an existing destination with Up/Down; press **Enter / A** to save, or **Esc / B** to cancel.
 4. Repeat to add titles from either source to the **same** playlist. A game can be in multiple playlists; saving the same game to one playlist twice does not add a duplicate.
 
@@ -140,17 +140,17 @@ In an opened playlist, the game list displays **clean titles without repeated `[
 
 | Where | Keyboard | Controller | Action |
 | --- | --- | --- | --- |
-| PLAYLISTS manager | `N` | — | Create a playlist |
-| PLAYLISTS manager | `R` | — | Rename the selected playlist |
+| PLAYLISTS manager | `N` | Y | Create a playlist |
+| PLAYLISTS manager | `R` | RB | Rename the selected playlist |
 | PLAYLISTS manager | `Enter` | A | Open the selected playlist |
-| PLAYLISTS manager | `D` | — | Request deletion of the selected playlist |
-| Inside a playlist | `D` | — | Request removal of the selected game *from this playlist* |
-| In a deletion/removal prompt | **`Y`** | — | Confirm (keyboard only) |
+| PLAYLISTS manager | `D` | LB | Request deletion of the selected playlist |
+| Inside a playlist | `D` | LB | Request removal of the selected game *from this playlist* |
+| In a deletion/removal prompt | **`Y`** | Right, then A | Explicitly select and confirm YES |
 | In a deletion/removal prompt | `N` / `Esc` | B (cancel) | Cancel |
 | Inside a playlist | `Esc` | B | Back to the PLAYLISTS manager |
 | At the PLAYLISTS manager | `Tab` | View | Switch to the next source |
 
-Deleting a playlist or removing an entry changes **only the saved collection**. It never deletes a ROM, an executable, a desktop shortcut, or a configured GAMES entry. Keyboard confirmation is intentional for destructive collection actions; naming, renaming, and deletion aren't fully controller-only in this release.
+Deleting a playlist or removing an entry changes **only the saved collection**. It never deletes a ROM, an executable, a desktop shortcut, or a configured GAMES entry. Confirmation starts on NO. A alone cannot delete; select YES with Right, then press A. B cancels. Physical Y/N confirmation is unchanged.
 
 #### Storage and upgrades
 
@@ -218,36 +218,37 @@ PUZZLE
 
 ![Marchine built-in help, shortcuts and Linux-first workflow](docs/images/marchine-help.png)
 
-Marchine keeps setup, shortcuts, project information, and credits inside the TUI. Shortcut hints use accent-colored keys, regular action text, and muted separators drawn from the **active theme** (Marchine, Plasma, Phosphor, Ember, or one of 18 coordinated Signal themes), without decorative keycap boxes.
+Marchine keeps setup, shortcuts, project information, and credits inside the TUI. Shortcut hints use accent-colored keys, regular action text drawn from the **active theme**, and comfortable whitespace between hints (Marchine, Plasma, Phosphor, Ember, or one of 18 coordinated Signal themes), without decorative keycap boxes.
 
 ### Main controls
 
 | Keyboard | Controller | Action |
 | --- | --- | --- |
 | `↑` / `↓`, `j` / `k` | D-Pad / LS ↑ / ↓ | Navigate |
-| `[` / `]` | D-Pad / LS ← / →; LT / RT | Prev / Next Letter |
+| `[` / `]` | D-Pad / LS ← / → | Prev / Next Letter |
 | `Enter` | A | Launch / Apply |
 | `Esc` | B | Back / Cancel / exit confirmation at root |
 | `Tab` | View | Cycle Arcade / Games / Playlists |
-| `P` | View + Y | Save selected ARCADE/GAMES game to playlist |
-| `C` | Y | Categories (ARCADE only) |
+| `P` | Y (Windows) / View + Y (Linux) | Save selected ARCADE/GAMES game to playlist |
+| `C` | RT (Windows) / Y (Linux) | Categories (ARCADE only) |
 | `I` / `F1` | X | Help |
 | `O` / `F9` | Menu | About |
 | `H` | LB | Hide Non-Arcade |
 | `T` / `Shift+T` | RB / — | Next / previous theme |
-| — | View + RB | Rotate Display |
-| `F11` | View + RT (R2) | Toggle fullscreen (Windows private host) |
+| — | View + RT (Windows) / View + RB (Linux) | Rotate Display |
+| `F11` | View + LT (L2) | Toggle fullscreen (Windows private host) |
 | `Ctrl++` / `Ctrl+-` | View + X / View + A | Increase / decrease Foot font size |
 | `Ctrl+0` | — | Reset Foot font size (keyboard only) |
 | `Q` | View + Menu | Quit |
 | `/` | View + B | Search library or HELP |
-| `S` / `F2` | — | Setup |
-| `F3` | View + LB | Appearance |
-| `R` | — | Refresh Arcade Library |
+| `S` / `F2` | View + LB (Windows) | Setup |
+| `F` | LT (Windows) | Switch keyboard / controller footer hints for this session |
+| `F3` | View + RB (Windows) / View + LB (Linux) | Appearance |
+| `R` | Y (Arcade Setup) | Refresh Arcade Library using saved paths |
 
 For playlist-specific creation, rename, removal, and confirmation controls, see [PLAYLISTS](#playlists). Collections open and play only in PLAYLISTS, never as filters on ARCADE or GAMES.
 
-Standalone View switches sources; standalone Menu opens About; standalone RB changes Theme. All three fire on release so `View + Menu` quits and `View + RB` rotates without triggering any of their individual actions. Press either button first, then the other; release both before repeating a chord. **For font zoom, hold View first, then tap X (larger) or A (smaller)**; normal X/A actions are suppressed during the chord. L3/R3 have no launcher action. Setup and Refresh remain keyboard-only. Hold View first for View+RT (Windows fullscreen); each fresh R2 press toggles once and suppresses letter navigation until released. Hold View first for View+B (search); the standalone B and LB actions remain unchanged.
+Standalone View switches sources; Menu opens About and RB cycles themes in ordinary contexts. View/Menu/RB standalone actions fire on release. Hold View first for chords. On Windows, View+LB opens Setup, View+RB opens Appearance, View+LT toggles fullscreen, View+RT rotates the display, and View+Y is reserved (no action). Y saves to a playlist and RT opens Categories in the library; contextual Y and trigger actions in editors are unchanged. LT switches footer hints for the session. Each fresh trigger press fires once; chords suppress standalone actions. View+X increases font size and View+A decreases it. View+B searches the library or Help; A opens editable form fields. View+Menu requests quit. Linux retains its existing controller mappings. L3/R3 have no launcher action.
 
 **Desktop icons:** The source installer puts Marchine icons in `~/.local/share/icons/hicolor/` and creates a desktop entry when Foot is available. Release archives include the same 128/256/512 px icons; see the prebuilt install commands above.
 
@@ -257,23 +258,25 @@ Standalone View switches sources; standalone Menu opens About; standalone RB cha
 
 **Optional display rotation (Linux):** `View + RB` invokes the [Hypr Rotate](https://github.com/Magik23/hypr-rotate) executable (`hypr-rotate`) from `PATH` if installed. Marchine does not install, configure, or depend on that utility, Hyprland, or Omarchy. Without the utility, Marchine remains fully functional and displays a nonfatal status message. Keyboard display rotation is configured separately in the desktop environment (for example `Super + Alt + R` in Hyprland), not by Marchine.
 
-**Windows:** `Ctrl+R` or `View + RB` cycles through all four orientations (0°, 90°, 180°, 270°) on the focused private host display, without saving the mode to the registry. Windows may adjust desktop layout; use Display settings for recovery. Native acceptance pending.
+**Windows:** `Ctrl+R` or `View + RT` cycles through all four orientations (0°, 90°, 180°, 270°) on the focused private host display, without saving the mode to the registry. Windows may adjust desktop layout; use Display settings for recovery. Native acceptance pending.
 
-**For developers modifying bindings:** `View + RB` is a platform-specific chord. Shared handling lives in `internal/gamepad/chords.go`; `internal/ui/gamepad.go` dispatches `ActionRotateDisplay`, and platform adapters invoke Hypr Rotate or the Windows native display API. To remap or remove this integration, update those paths together with the Help directory and associated tests. Simply uninstalling `hypr-rotate` prevents rotation but does **not** disable chord interception: `View + RB` will still suppress the usual View and RB actions.
+**For developers modifying bindings:** Windows XInput mapping lives in `internal/gamepad/xinput_state.go`, legacy Linux chords in `internal/gamepad/chords.go`, and contextual dispatch in `internal/ui/gamepad.go`. Keep platform-specific Help, footer hints and tests synchronized.
 
 Marchine also supports `PgUp`, `PgDown`, `Home`, and `End` for longer lists (where applicable). These navigation keys are keyboard-only.
 
-On Linux, compatible evdev controllers are discovered by capabilities rather than fixed `/dev/input/event*` paths. Hotplug and multiple connected controllers are supported, and held D-Pad / left-stick navigation accelerates automatically. Search supports physical typing and the controller virtual keyboard.
+On Linux, compatible evdev controllers are discovered by capabilities rather than fixed `/dev/input/event*` paths. Hotplug and multiple connected controllers are supported, and held D-Pad / left-stick navigation accelerates automatically. Search supports physical typing and the controller virtual keyboard. The Windows donor uses revised XInput mapping; the Linux evdev trigger reassignment and runtime qualification are deferred to the separate Linux integration.
 
-**Prev / Next Letter** uses only first-character buckets present in the current list. Keyboard `[` / `]`, joystick Left/Right, or LT/RT cycle with wraparound; `Enter` / A confirms the jump, while `Esc` / B cancels and restores the original position.
+**Prev / Next Letter** uses only first-character buckets present in the current list. Keyboard `[` / `]` and D-pad/left stick Left/Right cycle with wraparound (the legacy Linux backend also maps LT/RT to letters); `Enter` / A confirms the jump, while `Esc` / B cancels and restores the original position.
 
 ## Setup
 
+**Controller workflow (Windows):** RT opens Setup; A edits an Arcade or game field using the same existing draft, Menu applies the field, and B cancels it. On Arcade path rows, Menu saves both draft paths and Y refreshes using only saved settings. In the GAMES editor, Menu saves the whole game after individual fields are applied. ADD GAMES opens the import path screen; A opens the keyboard for that path, Menu (with the keyboard closed) selects manual game entry instead. Applying the import path previews matches, never launches a candidate. The virtual keyboard supports lowercase, uppercase, numbers, all printable ASCII punctuation, spaces and cursor-based edits, including Windows paths and quoted arguments. Physical typing, arrow/Home/End editing, Ctrl+U, paste and Ctrl+S remain available without the virtual keyboard.
+
 Open Setup with `S` from the library, Help, About, or Categories. Source switching with `Tab` remains restricted to the library.
 
-Setup lists **ARCADE** first, then **GAMES**. In GAMES, select **ADD GAMES**, **EDIT GAME**, or **REMOVE GAME**. Add/Edit uses four fields (Name, Executable, Arguments, Working Directory); `Enter` edits/applies a field and `Ctrl+S` saves. In REMOVE GAME, `Enter` requests removal of the highlighted entry, while `A` (controller Menu) requests **Remove All**. Both removal actions require a separate **keyboard `Y`** confirmation. Removing entries never deletes executables, shortcuts, ROMs, or Arcade settings.
+Setup lists **ARCADE** first, then **GAMES**. In GAMES, select **ADD GAMES**, **EDIT GAME**, or **REMOVE GAME**. Add/Edit uses four fields (Name, Executable, Arguments, Working Directory); `Enter` edits/applies a field and `Ctrl+S` saves. In REMOVE GAME, `Enter` requests removal of the highlighted entry, while `A` (controller Menu) requests **Remove All**. Both removal actions require a separate explicit confirmation: keyboard Y, or select YES with Right and then press A. NO is the default and B cancels. Removing entries never deletes executables, shortcuts, ROMs, or Arcade settings.
 
-**Bulk import:** On Windows, type `steam` or paste a Steam library root or steamapps/common path to preview installed Steam apps. Windows .lnk and Steam .url shortcuts are also supported. For other games, append `/**` to a directory for a recursive scan (results start unselected). Enter an exact path, immediate directory, or glob such as `~/.local/share/applications/*.desktop` or `~/Games/*.AppImage`. Marchine previews candidates in a scrolling, multi-select list (including large collections). Use `Space`/`Enter` to toggle, `A` to select all, `N` for none, and `I`/`Ctrl+S` to request import. **Only keyboard `Y` confirms** the final save; `N` or `Esc` cancels. Standard Linux `.desktop` launchers use the system `gio launch` mechanism; they remain in their original locations. See the [Setup guide](docs/SETUP.md#batch-import--import-games).
+**Bulk import:** On Windows, type `steam` or paste a Steam library root or steamapps/common path to preview installed Steam apps. Windows .lnk and Steam .url shortcuts are also supported. For other games, append `/**` to a directory for a recursive scan (results start unselected). Enter an exact path, immediate directory, or glob such as `~/.local/share/applications/*.desktop` or `~/Games/*.AppImage`. Marchine previews candidates in a scrolling, multi-select list (including large collections). Use `Space`/`Enter` to toggle, `A` to select all, `N` for none, and `I`/`Ctrl+S` to request import. The final save requires keyboard Y or a deliberate Right then A selection of YES; N/Esc/B cancels. In the controller preview, A toggles a row, LB selects all, RB selects none, Menu requests import. Standard Linux `.desktop` launchers use the system `gio launch` mechanism; they remain in their original locations. See the [Setup guide](docs/SETUP.md#batch-import--import-games).
 
 Executables can be native Linux binaries, scripts, or commands on `PATH`. For Windows `.exe` games, provide a compatibility runner as the executable (for example, `wine`) and the Windows game path as an argument. Arguments support quoted paths containing spaces. While editing a field, use **Ctrl+Shift+V** to paste clipboard text in Foot. **Ctrl+S** applies the current text and saves immediately (no separate Enter required); Enter applies and moves to the next field, and Esc cancels the field edit. Foot uses Ctrl+Shift+C to copy selected terminal text. Marchine ignores Ctrl+C on all screens; use Q to quit. In Arcade Setup, Ctrl+S saves the Arcade settings; R refreshes the Arcade index using the saved settings **without saving pending edits**. GAMES entries update as soon as they are saved in Add/Edit; R does not refresh GAMES.
 
@@ -292,7 +295,7 @@ Configuration is stored at:
 ~/.config/marchine/config.toml
 ```
 
-Help is a searchable, continuously scrolling reference. Up/Down scrolls one row, Left/Right or LT/RT scrolls a page. / searches shortcuts and descriptions; Enter retains matching entries and Esc restores the previous filter and position. View+B opens a floating virtual keyboard in every library and Help. The alphabetical grid starts on A and includes digits and common title punctuation; SPACE and DEL are grouped on the left, CLEAR and APPLY on the right; A confirms a character or action, X deletes, Y inserts space, APPLY or Menu applies, B cancels and restores the previous filter and selection or Help reading position. Physical search opens a compact floating input without the virtual keyboard; Enter applies, Ctrl+U clears the draft, and Esc cancels. Library searches display the applied term alongside the source count; reopen search, clear and apply to restore the unsearched library. Help retains matching entries and section headings until cleared or Help is reopened. Both input methods preview matches without allowing underlying result navigation until acceptance. The floating keyboard preserves the underlying layout and original artwork where it fits. H / LB toggles Hide Non-Arcade in the library or categories. ALL and ARCADE ONLY are always available in Categories and set the same persistent scope; other categories respect that scope. F3 or View+LB opens Appearance; Left/Right or Tab/Shift+Tab switches lists (controller D-pad/left stick Left/Right or View), Enter/A applies, Esc/B returns. I/F1 Help, S/F2 Setup, F3 Appearance and O/F9 About switch directly between main sections; pressing the current section key returns to the library. Active text entry and confirmation dialogs retain priority. F1 (controller X) opens Help from nested editors, pickers and import workflows without discarding drafts; Esc/B resumes the operation. I remains text or Import where applicable. Confirmation dialogs do not offer Help. Backgrounds are independent of themes; Match Theme restores the recommended canvas. Existing background identifiers are retained. T/RB cycles themes; Shift+T reverses. Theme identifiers and persistence are unchanged. Q or View+Menu requests exit directly; Esc/B at a library root also requests exit with NO selected by default.
+Help is a searchable, continuously scrolling reference. Up/Down scrolls one row, Left/Right scrolls a page. Legacy Linux triggers also scroll the reference. / searches shortcuts and descriptions; Enter retains matching entries and Esc restores the previous filter and position. View+B opens a floating virtual keyboard in every library and Help. The alphabetical grid starts on A and includes digits and common title punctuation; SPACE and DEL are grouped on the left, CLEAR and APPLY on the right; A confirms a character or action, X deletes before the cursor, Y inserts space, LB switches case, RB switches symbol page, LT/RT moves the insertion point, APPLY or Menu applies, B cancels and restores the previous filter and selection or Help reading position. Physical search edits the permanent search field directly; the floating virtual keyboard types into that same field without a duplicate input. Enter applies, Ctrl+U clears the draft, and Esc cancels. Esc/B after acceptance clears the filter before normal Back navigation, including in open playlists and Help. Help retains matching entries and section headings until cleared or Help is reopened. Both input methods preview matches without allowing underlying result navigation until acceptance. The floating keyboard preserves the underlying layout and original artwork where it fits. H / LB toggles Hide Non-Arcade in the library or categories. ALL and ARCADE ONLY are always available in Categories and set the same persistent scope; other categories respect that scope. F3 or View+RB (Windows) / View+LB (Linux) opens Appearance; Left/Right or Tab/Shift+Tab switches lists (controller D-pad/left stick Left/Right or View), Enter/A applies, Esc/B returns. I/F1 Help, S/F2 Setup, F3 Appearance and O/F9 About switch directly between main sections; pressing the current section key returns to the library. Active text entry and confirmation dialogs retain priority. F1 (controller X outside the virtual keyboard, View inside a form keyboard) opens Help from nested editors, pickers and import workflows without discarding drafts; Esc/B resumes the operation. I remains text or Import where applicable. Confirmation dialogs do not offer Help. Backgrounds are independent of themes; Match Theme restores the recommended canvas. Existing background identifiers are retained. T/RB cycles themes outside contextual overrides; Shift+T reverses. Theme identifiers and persistence are unchanged. Q or View+Menu requests exit directly; Esc/B at a library root also requests exit with NO selected by default.
 
 You can create a starter configuration explicitly with:
 

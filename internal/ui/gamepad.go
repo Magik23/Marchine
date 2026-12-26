@@ -30,6 +30,36 @@ type GamepadMsg struct {
 }
 
 func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
+	// A direction held while a confirmation opens must not select YES.
+	// Translate native directional repeats only outside confirmations.
+	// Physical XInput controls retain their contextual meaning in editors.
+	switch action {
+	case gamepad.ActionFaceY:
+		if m.screen == screenLibrary && m.activeText() == nil && !m.virtualSearch {
+			action = gamepad.ActionSaveToPlaylist
+		} else {
+			action = gamepad.ActionCategories
+		}
+	case gamepad.ActionRightTrigger:
+		if m.activeText() != nil || m.virtualSearch {
+			action = gamepad.ActionNextLetter
+		} else if m.screen == screenLibrary || m.screen == screenCategories {
+			action = gamepad.ActionCategories
+		} else {
+			return m, nil
+		}
+	}
+	switch action {
+	case gamepad.ActionRepeatLeft, gamepad.ActionRepeatRight:
+		if m.confirmationPending() {
+			return m, nil
+		}
+		if action == gamepad.ActionRepeatLeft {
+			action = gamepad.ActionLeft
+		} else {
+			action = gamepad.ActionRight
+		}
+	}
 	if action == gamepad.ActionToggleFullscreen {
 		if !privateAppearance() || m.launching || GamepadSuspended() {
 			return m, nil
@@ -57,16 +87,26 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	}
-	if action == gamepad.ActionQuit {
+	if action == gamepad.ActionQuit && !m.confirmationPending() {
 		return m.requestExit()
 	}
 
-	// Do not allow controller navigation to change the item behind a
-	// pending keyboard-confirmed removal. B may cancel; only keyboard Y
-	// may commit it, as in the other destructive confirmation screens.
-	if m.screen == screenLibrary && m.source == library.SourcePlaylists && m.playlistRemovePending &&
-		action != gamepad.ActionFontIncrease && action != gamepad.ActionFontDecrease {
-		if action == gamepad.ActionBack {
+	// All destructive prompts share a deliberate selection gate. A held or
+	// repeated Confirm never commits a freshly opened NO-default prompt.
+	if m.confirmationPending() && action != gamepad.ActionFontIncrease && action != gamepad.ActionFontDecrease {
+		if m.width > 0 && m.height > 0 && terminalTooSmall(m.width, m.height) {
+			return m, nil
+		}
+		switch action {
+		case gamepad.ActionLeft:
+			m.confirmYes = false
+		case gamepad.ActionRight:
+			m.confirmYes = true
+		case gamepad.ActionConfirm:
+			if m.confirmYes {
+				return m.Update(textKey("y"))
+			}
+		case gamepad.ActionBack:
 			return m.Update(specialKey(tea.KeyEscape))
 		}
 		return m, nil
@@ -82,6 +122,9 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 		return m, footFontZoomCmd(action == gamepad.ActionFontIncrease)
 	}
 
+	if action == gamepad.ActionToggleHints && m.activeText() == nil && !m.launching && !m.rotating {
+		return m.toggleFooterHints()
+	}
 	if m.width > 0 && m.height > 0 && terminalTooSmall(m.width, m.height) {
 		return m, nil
 	}
@@ -101,6 +144,72 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 	if action == gamepad.ActionInfo && (m.canOpenContextualHelp() || m.contextualHelpActive()) {
 		return m.Update(specialKey(tea.KeyF1))
 	}
+	if m.activeText() != nil {
+		switch action {
+		case gamepad.ActionConfirm:
+			m.openVirtualText()
+			return m, nil
+		case gamepad.ActionMenu:
+			if m.screen == screenGameImportPath {
+				return m.Update(ctrlKey('n'))
+			}
+			return m.Update(specialKey(tea.KeyEnter))
+		case gamepad.ActionBack:
+			return m.Update(specialKey(tea.KeyEscape))
+		case gamepad.ActionToggleHints, gamepad.ActionPreviousLetter:
+			return m.Update(specialKey(tea.KeyLeft))
+		case gamepad.ActionNextLetter:
+			return m.Update(specialKey(tea.KeyRight))
+		}
+		return m, nil
+	}
+
+	// Contextual actions precede section routing. In particular, Menu saves
+	// Arcade paths only here, and RB renames only in the playlist manager.
+	switch m.screen {
+	case screenSetup:
+		if m.setupField < setupFieldAddGame {
+			switch action {
+			case gamepad.ActionMenu:
+				return m.Update(ctrlKey('s'))
+			case gamepad.ActionCategories:
+				return m.Update(textKey("r"))
+			}
+		}
+		if action == gamepad.ActionConfirm {
+			return m.controllerOpenField(specialKey(tea.KeyEnter))
+		}
+	case screenGameEditor:
+		if action == gamepad.ActionMenu {
+			return m.Update(ctrlKey('s'))
+		}
+		if action == gamepad.ActionConfirm {
+			return m.controllerOpenField(specialKey(tea.KeyEnter))
+		}
+	case screenPlaylists:
+		switch action {
+		case gamepad.ActionCategories:
+			return m.controllerOpenField(textKey("n"))
+		case gamepad.ActionTheme:
+			return m.controllerOpenField(textKey("r"))
+		case gamepad.ActionHideNonArcade:
+			return m.Update(textKey("d"))
+		case gamepad.ActionConfirm:
+			return m.controllerOpenField(specialKey(tea.KeyEnter))
+		}
+	case screenLibrary:
+		if m.source == library.SourcePlaylists && action == gamepad.ActionHideNonArcade {
+			return m.Update(textKey("d"))
+		}
+	case screenGameImportPreview:
+		switch action {
+		case gamepad.ActionHideNonArcade:
+			return m.Update(textKey("a"))
+		case gamepad.ActionTheme:
+			return m.Update(textKey("n"))
+		}
+	}
+
 	// Use the same section routing as keyboard shortcuts, before local
 	// Appearance navigation. Contextual form actions remain below.
 	if m.canThemeShortcut() {
@@ -111,6 +220,8 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 			return m.Update(specialKey(tea.KeyF9))
 		case gamepad.ActionThemeSelector:
 			return m.Update(specialKey(tea.KeyF3))
+		case gamepad.ActionOpenSetup:
+			return m.Update(specialKey(tea.KeyF2))
 		}
 	}
 	if m.screen == screenAppearance {
@@ -149,7 +260,8 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 			return m.updateInfo(specialKey(tea.KeyRight))
 		}
 	}
-	// The joystick's horizontal axis and LT/RT share the letter index.
+	// Horizontal D-pad/left stick keeps letter navigation. Legacy Linux
+	// letter actions remain supported until the separate Linux integration.
 	if action == gamepad.ActionLeft {
 		action = gamepad.ActionPreviousLetter
 	} else if action == gamepad.ActionRight {
@@ -213,6 +325,16 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 	return m.Update(key)
 }
 
+func (m Model) controllerOpenField(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	next, cmd := m.Update(key)
+	m = next.(Model)
+	if (m.screen == screenSetup && m.setupEditing) ||
+		(m.screen == screenGameEditor && m.gameEditing) || m.screen == screenPlaylistName {
+		m.openVirtualText()
+	}
+	return m, cmd
+}
+
 func (m *Model) moveGamepadCursor(delta int) {
 	n := len(m.filtered())
 
@@ -229,30 +351,12 @@ func (m *Model) moveGamepadCursor(delta int) {
 }
 
 func (m Model) gamepadKey(action gamepad.Action) (tea.KeyPressMsg, bool) {
-	if m.screen == screenGameImportPath && action == gamepad.ActionMenu {
-		return tea.KeyPressMsg(tea.Key{Code: 'n', Mod: tea.ModCtrl}), true
-	}
-	if (m.screen == screenSetup && m.setupEditing) ||
-		(m.screen == screenGameEditor && m.gameEditing) ||
-		(m.screen == screenGameImportPath) ||
-		(m.screen == screenPlaylistName) {
-		switch action {
-		case gamepad.ActionConfirm:
-			return specialKey(tea.KeyEnter), true
-		case gamepad.ActionBack:
-			return specialKey(tea.KeyEscape), true
-		default:
-			return tea.KeyPressMsg{}, false
-		}
-	}
-
 	// In import preview, A toggles a row; Menu opens the final import
 	// confirmation. View/other library controls remain unchanged.
 	if m.screen == screenGameImportPreview && action == gamepad.ActionMenu {
 		return textKey("i"), true
 	}
-	// Menu requests Remove All. Only keyboard Y accepts the final
-	// confirmation; controller Confirm maps to Enter, which is ignored.
+	// Menu requests Remove All; the confirmation gate owns subsequent input.
 	if m.screen == screenGamePicker && m.gamePickerAction == setupFieldRemoveGame && action == gamepad.ActionMenu {
 		return textKey("a"), true
 	}

@@ -11,7 +11,7 @@ import (
 )
 
 func TestShortcutHintsAcrossThemes(t *testing.T) {
-	want := "Y YES  ·  N NO  ·  ESC CANCEL"
+	want := "Y YES     N NO     ESC CANCEL"
 	for _, name := range themeOrder {
 		t.Run(name, func(t *testing.T) {
 			m := Model{theme: ThemeByName(name), gameDeletePending: true}
@@ -67,9 +67,9 @@ func TestSetupFooterFollowsSelectedSection(t *testing.T) {
 	m := Model{theme: ThemeByName("violet")}
 	for field := setupFieldMAME; field < setupFieldCount; field++ {
 		m.setupField = field
-		want := "ENTER EDIT  ·  CTRL+S SAVE  ·  R REFRESH  ·  ESC BACK  ·  I HELP"
+		want := "ENTER EDIT     CTRL+S SAVE     R REFRESH     ESC BACK     I HELP"
 		if field >= setupFieldAddGame {
-			want = "ENTER SELECT  ·  ESC BACK  ·  I HELP"
+			want = "ENTER SELECT     ESC BACK     I HELP"
 		}
 		if got := ansi.Strip(m.renderSetupFooter(122)); got != want {
 			t.Fatalf("field %d: got %q, want %q", field, got, want)

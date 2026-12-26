@@ -56,7 +56,7 @@ func importExampleSecondary() string {
 }
 func mamePathHint() string { return `mame.exe or C:\MAME\mame.exe` }
 func rotationHelp() string {
-	return "Ctrl+R / View+RB: Rotate focused display.\nRuntime only; Windows Display settings for recovery."
+	return "Ctrl+R / View+RT: Rotate focused display.\nRuntime only; Windows Display settings for recovery."
 }
 func controllerFontHint(line func(string, string) string) string {
 	return line("View + X / A", "Font Larger / Smaller")

@@ -6,7 +6,6 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -138,20 +137,29 @@ type Model struct {
 	playlistSaveGame      library.Game
 	playlistDeletePending bool
 	playlistRemovePending bool
+	playlistRemoveID      string
 
-	categoryCursor    int
-	infoHelpPage      int
-	infoSearching     bool
-	infoQuery         string
-	infoPreviousQuery string
-	infoOrigin        infoAnchor
-	virtualSearch     bool
-	virtualKey        int
-	themeNotice       string
-	themeNoticeID     uint64
-	themeSaveFailed   bool
-	appearanceGroup   int
-	appearanceCursor  [2]int
+	categoryCursor      int
+	infoHelpPage        int
+	infoSearching       bool
+	infoQuery           string
+	infoPreviousQuery   string
+	infoOrigin          infoAnchor
+	virtualSearch       bool
+	virtualKey          int
+	virtualUpper        bool
+	virtualSymbols      bool
+	virtualOrigin       string
+	virtualOriginCursor int
+	editCursor          int // rune offset from the end of the active draft
+	suspendedEdit       suspendedTextEdit
+	controllerHints     bool
+	confirmYes          bool
+	themeNotice         string
+	themeNoticeID       uint64
+	themeSaveFailed     bool
+	appearanceGroup     int
+	appearanceCursor    [2]int
 }
 
 func NewModel(cfg config.Config, configPath string, forceRescan, demo bool) Model {
@@ -333,31 +341,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.exitPending {
 			return m, nil
 		}
-		if m.screen == screenInfo && m.infoSearching {
-			m.appendInfoQuery(msg.Content)
-			return m, nil
-		}
-		// Bubble Tea v2 emits bracketed terminal paste as its own message.
-		// Path fields are exactly where users are most likely to paste long text.
-		if m.screen == screenSetup && m.setupEditing {
-			m.setupBuffer += msg.Content
-			return m, nil
-		}
-		if m.screen == screenGameEditor && m.gameEditing {
-			m.gameBuffer += msg.Content
-			return m, nil
-		}
-		if m.screen == screenGameImportPath {
-			m.importPattern += msg.Content
-			return m, nil
-		}
-		if m.screen == screenPlaylistName {
-			m.playlistName += msg.Content
-			return m, nil
-		}
-		if m.screen == screenLibrary && m.searchMode {
-			m.search += printableSearchText(msg.Content)
-			m.cursor = 0
+		if field := m.activeText(); field != nil {
+			m.insertText(field, msg.Content, m.textLimit())
+			if m.screen == screenLibrary {
+				m.cursor = 0
+			}
 			return m, nil
 		}
 
@@ -387,8 +375,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
-		if runtime.GOOS == "windows" && msg.String() == "ctrl+r" && !m.playlistRemovePending {
+		if runtime.GOOS == "windows" && msg.String() == "ctrl+r" && !m.confirmationPending() {
 			return m.requestRotation()
+		}
+
+		if (msg.String() == "f" || msg.String() == "F") && m.activeText() == nil && !m.confirmationPending() && !m.launching && !m.rotating {
+			if msg.Key().IsRepeat {
+				return m, nil
+			}
+			return m.toggleFooterHints()
+		}
+		if m.confirmationPending() && (msg.Key().IsRepeat || (m.width > 0 && m.height > 0 && terminalTooSmall(m.width, m.height))) {
+			return m, nil
 		}
 
 		// Removal from a playlist is a deliberate two-step action. Never remove
@@ -398,8 +396,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "y", "Y":
 				m.removePlaylistSelected()
 				m.playlistRemovePending = false
+				m.playlistRemoveID = ""
 			case "n", "N", "esc":
 				m.playlistRemovePending = false
+				m.playlistRemoveID = ""
 				m.status = "READY"
 			}
 			return m, nil
@@ -537,8 +537,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.openPlaylistSave()
 		case "d", "D":
 			if m.source == library.SourcePlaylists && m.playlistIndex >= 0 && !m.playlistRemovePending {
-				if _, ok := m.selected(); ok {
+				if game, ok := m.selected(); ok {
+					m.playlistRemoveID = game.ID
 					m.playlistRemovePending = true
+					m.confirmYes = false
 					m.status = "CONFIRM PLAYLIST ITEM REMOVAL"
 				}
 			}
@@ -568,16 +570,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "/":
 			m.beginLibrarySearch()
 		case "esc":
-			if m.source == library.SourcePlaylists && m.playlistIndex >= 0 {
+			if m.search != "" {
+				m.search = ""
+				m.cursor = 0
+			} else if m.source == library.SourcePlaylists && m.playlistIndex >= 0 {
 				m.screen = screenPlaylists
 				m.clearPlaylistResume()
 				m.search = ""
 				m.cursor = 0
 				m.letterJump = ""
 				m.status = "PLAYLISTS"
-			} else if m.search != "" {
-				m.search = ""
-				m.cursor = 0
 			} else {
 				return m.requestExit()
 			}
@@ -842,8 +844,12 @@ func (m *Model) closeOverlay() {
 		m.screen = screenLibrary
 		return
 	}
+	previous := m.screen
 	m.screen = m.overlayHistory[n-1]
 	m.overlayHistory = m.overlayHistory[:n-1]
+	if previous == screenInfo {
+		m.restoreTextEdit()
+	}
 }
 
 // Section destinations share one library return point, not a stack.
@@ -903,6 +909,9 @@ func (m Model) contextualHelpUsesI() bool {
 }
 
 func (m *Model) openInfo() {
+	if m.screen != screenInfo && m.canOpenContextualHelp() {
+		m.suspendTextEdit()
+	}
 	returning := m.openOverlay(screenInfo)
 	m.searchMode = false
 	if !returning {
@@ -938,6 +947,11 @@ func (m Model) updateInfo(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "/":
 		m.beginInfoSearch()
 	case "esc":
+		if m.infoQuery != "" {
+			m.infoQuery = ""
+			m.infoHelpPage = 0
+			return m, nil
+		}
 		m.closeOverlay()
 		if m.status == "" {
 			m.status = "READY"
@@ -969,6 +983,7 @@ func (m *Model) openSetup() {
 	m.overlayHistory = nil
 	m.screen = screenSetup
 	m.setupEditing = false
+	m.virtualSearch = false
 	m.setupBuffer = ""
 	if strings.TrimSpace(m.setupMAME) == "" {
 		m.setupMAME = m.cfg.Arcade.MAMECommand
@@ -998,6 +1013,7 @@ func (m Model) updateSetup(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		switch m.setupField {
 		case setupFieldMAME, setupFieldROM:
 			m.setupEditing = true
+			m.editCursor = 0
 			if m.setupField == setupFieldMAME {
 				m.setupBuffer = m.setupMAME
 			} else {
@@ -1046,6 +1062,7 @@ func (m Model) updateSetupEdit(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch key {
 	case "esc":
 		m.setupEditing = false
+		m.virtualSearch = false
 		m.setupBuffer = ""
 		return m, nil
 	case "enter", "ctrl+s":
@@ -1055,24 +1072,18 @@ func (m Model) updateSetupEdit(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.setupROM = strings.TrimSpace(m.setupBuffer)
 		}
 		m.setupEditing = false
+		m.virtualSearch = false
 		m.setupBuffer = ""
 		if key == "ctrl+s" {
 			return m.saveSetup()
 		}
 		m.status = "FIELD UPDATED · CTRL+S TO SAVE"
-		return m, nil
-	case "backspace":
-		if m.setupBuffer != "" {
-			_, size := utf8.DecodeLastRuneInString(m.setupBuffer)
-			m.setupBuffer = m.setupBuffer[:len(m.setupBuffer)-size]
+		if m.controllerHints {
+			m.status = "FIELD UPDATED · MENU TO SAVE"
 		}
 		return m, nil
-	case "ctrl+u":
-		m.setupBuffer = ""
-		return m, nil
-	}
-	if msg.Text != "" {
-		m.setupBuffer += msg.Text
+	default:
+		m.editText(&m.setupBuffer, msg, 0)
 	}
 	return m, nil
 }
@@ -1143,6 +1154,7 @@ func (m *Model) beginLibrarySearch() {
 	}
 	m.letterJump = ""
 	m.searchMode = true
+	m.editCursor = 0
 	m.status = "SEARCH"
 }
 
@@ -1175,23 +1187,10 @@ func (m Model) updateSearch(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.searchMode = false
 		m.status = "READY"
 		return m, nil
-	case "backspace":
-		if m.search != "" {
-			_, size := utf8.DecodeLastRuneInString(m.search)
-			m.search = m.search[:len(m.search)-size]
+	default:
+		if m.editText(&m.search, msg, 0) {
 			m.cursor = 0
 		}
-		return m, nil
-	case "up", "down", "left", "right", "pgup", "pgdown", "home", "end":
-		return m, nil
-	case "ctrl+u":
-		m.search = ""
-		m.cursor = 0
-		return m, nil
-	}
-	if msg.Text != "" {
-		m.search += msg.Text
-		m.cursor = 0
 	}
 	return m, nil
 }
@@ -1261,8 +1260,8 @@ func (m Model) pageSize() int {
 	base := m
 	base.searchMode = false
 	footer := m.pageFooter(base.renderFooter(fw), hint, fw)
-	mainH := availableBodyHeight(ch-1, top, 9, m.renderHeader(cw, ch),
-		m.renderSourceTabsCount(cw, 0), footer)
+	mainH := availableBodyHeight(ch, top, 9, m.renderHeader(cw, ch),
+		m.renderSourceTabsCount(cw, 0), m.renderSearch(cw), footer)
 	return max(4, mainH-4)
 }
 

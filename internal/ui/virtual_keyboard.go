@@ -8,14 +8,19 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/magik23/marchine/internal/gamepad"
 )
 
-const virtualColumns = 10
+const (
+	virtualColumns   = 10
+	virtualCellWidth = 4
+	virtualGridWidth = virtualColumns * virtualCellWidth
+)
 
-// A search-only, terminal-native input surface. Both consumers use the
-// existing physical-key handler for editing, deleting and finishing.
+// Reusable terminal-native input surface. All targets use their existing
+// physical-key handlers for editing, validation, acceptance and cancellation.
 var virtualKeys = []string{
 	"A", "B", "C", "D", "E", "F", "G", "H", "I", "J",
 	"K", "L", "M", "N", "O", "P", "Q", "R", "S", "T",
@@ -25,44 +30,96 @@ var virtualKeys = []string{
 	"SPACE", "DEL", "CLEAR", "APPLY",
 }
 
+// All printable ASCII punctuation and digits are available without changing
+// the familiar alphabetical layout. The last symbol row is intentionally short.
+var virtualSymbolKeys = []string{
+	"1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
+	"!", "@", "#", "$", "%", "^", "&", "*", "(", ")",
+	"-", "_", "=", "+", "[", "]", "{", "}", "\\", "|",
+	";", ":", "'", "\"", ",", ".", "<", ">", "/", "?",
+	"`", "~",
+	"SPACE", "DEL", "CLEAR", "APPLY",
+}
+
 // Rows have independent lengths; the action row uses wider cells.
 var virtualRowStarts = [...]int{0, 10, 20, 30, 40, 50, 54}
 
-func (m *Model) openVirtualSearch() bool {
-	if m.exitPending || m.launching || m.rotating || m.playlistRemovePending {
+var virtualSymbolRowStarts = [...]int{0, 10, 20, 30, 40, 42, 46}
+
+func (m Model) virtualLayout() ([]string, []int) {
+	if m.virtualSymbols {
+		return virtualSymbolKeys, virtualSymbolRowStarts[:]
+	}
+	return virtualKeys, virtualRowStarts[:]
+}
+
+func (m Model) virtualLabel(key string) string {
+	if len(key) == 1 && !m.virtualUpper && m.virtualSearch {
+		return strings.ToLower(key)
+	}
+	return key
+}
+
+func (m *Model) openVirtualText() bool {
+	if m.confirmationPending() || m.launching || m.rotating || m.virtualSearch {
 		return false
 	}
-	switch m.screen {
-	case screenLibrary:
-		m.beginLibrarySearch()
-	case screenInfo:
-		if !m.infoSearching {
-			m.beginInfoSearch()
-		}
-	default:
+	field := m.activeText()
+	if field == nil {
 		return false
 	}
+	m.virtualOrigin, m.virtualOriginCursor = *field, m.editCursor
 	m.virtualSearch = true
+	m.virtualUpper, m.virtualSymbols = false, false
 	m.virtualKey = 0
 	return true
 }
 
-func (m Model) renderVirtualKeyboard(width int) string {
+func (m *Model) openVirtualSearch() bool {
+	if m.screen != screenLibrary && m.screen != screenInfo {
+		return false
+	}
+	if m.confirmationPending() || m.launching || m.rotating {
+		return false
+	}
+	if m.activeText() == nil {
+		switch m.screen {
+		case screenLibrary:
+			m.beginLibrarySearch()
+		case screenInfo:
+			m.beginInfoSearch()
+		default:
+			return false
+		}
+	}
+	return m.openVirtualText()
+}
+
+// Import paths and playlist names already have an active text screen before
+// the keyboard opens. Cancel the keyboard transaction first, then allow Back
+// to leave the screen; Setup/game field cancellation is handled by its editor.
+func (m *Model) cancelVirtualDraft(field *string) {
+	*field = m.virtualOrigin
+	m.editCursor = m.virtualOriginCursor
+	m.virtualSearch = false
+}
+
+func (m Model) renderVirtualKeyboard() string {
 	normal := lipgloss.NewStyle().Foreground(m.theme.Text)
 	selected := lipgloss.NewStyle().Foreground(m.theme.SelectText).Background(m.theme.Selection).Bold(true)
-	cell := max(5, min(7, width/virtualColumns))
-	gridWidth := cell * virtualColumns
+	gridWidth := virtualGridWidth
+	keys, starts := m.virtualLayout()
 	keyLabel := func(j int) string {
 		style := normal
 		if j == m.virtualKey {
 			style = selected
 		}
-		return style.Render(" " + virtualKeys[j] + " ")
+		return style.Render(" " + m.virtualLabel(keys[j]) + " ")
 	}
 	lines := make([]string, 0, 10)
-	for r := 0; r < len(virtualRowStarts)-1; r++ {
-		start, end := virtualRowStarts[r], virtualRowStarts[r+1]
-		if r == len(virtualRowStarts)-2 {
+	for r := 0; r < len(starts)-1; r++ {
+		start, end := starts[r], starts[r+1]
+		if r == len(starts)-2 {
 			lines = append(lines, "", lipgloss.NewStyle().Foreground(m.theme.Border).Render(strings.Repeat("─", gridWidth)))
 			left := keyLabel(start) + "  " + keyLabel(start+1)
 			right := keyLabel(start+2) + "  " + keyLabel(start+3)
@@ -71,7 +128,7 @@ func (m Model) renderVirtualKeyboard(width int) string {
 		}
 		var row strings.Builder
 		for j := start; j < end; j++ {
-			row.WriteString(pad(keyLabel(j), cell))
+			row.WriteString(pad(keyLabel(j), virtualCellWidth))
 		}
 		lines = append(lines, row.String())
 	}
@@ -79,47 +136,40 @@ func (m Model) renderVirtualKeyboard(width int) string {
 	return strings.Join(lines, "\n")
 }
 
-func (m Model) renderSearchBox(width int) string {
-	inner := max(5, min(7, (width-8)/virtualColumns)) * virtualColumns
-	query, title := m.search, "SEARCH GAMES"
-	if m.screen == screenInfo {
-		query, title = m.infoQuery, "SEARCH HELP"
-	}
-	accent := lipgloss.NewStyle().Foreground(m.theme.Accent).Bold(true)
-	if !m.virtualSearch {
-		inner = min(50, width-8)
-	}
-	field := tailFit(query, inner-1) + accent.Render("▌")
-	body := accent.Render(title) + "\n\n" + pad(field, inner)
-	if m.virtualSearch {
-		body += "\n" + lipgloss.NewStyle().Foreground(m.theme.Border).Render(strings.Repeat("─", inner)) + "\n\n" + m.renderVirtualKeyboard(inner)
-	}
+func (m Model) renderVirtualKeyboardBox() string {
 	return lipgloss.NewStyle().Border(lipgloss.NormalBorder()).BorderForeground(m.theme.Border).
-		Width(inner+6).Padding(1, 2).Render(body)
+		Width(virtualGridWidth+6).Padding(1, 2).Render(m.renderVirtualKeyboard())
 }
 
 func (m Model) renderVirtualSearchFooter() string {
-	return strings.Join([]string{m.renderShortcutHint(shortcutHint{"X", "DEL"}), m.renderShortcutHint(shortcutHint{"Y", "SPACE"}), m.renderShortcutHint(shortcutHint{"MENU", "APPLY"}), m.renderShortcutHint(shortcutHint{"B", "BACK"})}, lipgloss.NewStyle().Foreground(m.theme.Muted).Render(" · "))
+	hints := []shortcutHint{
+		shortcutHint{"A", "TYPE"}, shortcutHint{"X", "DEL"}, shortcutHint{"Y", "SPACE"},
+		shortcutHint{"LB", "CASE"}, shortcutHint{"RB", "SYMBOLS"}, shortcutHint{"LT/RT", "CURSOR"},
+		shortcutHint{"MENU", "APPLY"}, shortcutHint{"B", "BACK"},
+	}
+	if m.canOpenContextualHelp() {
+		hints = append(hints, shortcutHint{"VIEW", "HELP"})
+	}
+	return m.renderShortcutHints(hints...)
 }
 
-func (m Model) searchKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	if m.screen == screenInfo && m.infoSearching {
-		return m.updateInfoSearch(key)
-	}
-	if m.screen == screenLibrary && m.searchMode {
-		return m.updateSearch(key)
+func (m Model) virtualTextKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.activeText() != nil {
+		return m.Update(key)
 	}
 	return m, nil
 }
 
 func (m Model) updateVirtualSearch(action gamepad.Action) (tea.Model, tea.Cmd) {
-	rows := len(virtualRowStarts) - 1
+	keys, starts := m.virtualLayout()
+	m.virtualKey = min(max(0, m.virtualKey), len(keys)-1)
+	rows := len(starts) - 1
 	row := 0
-	for row+1 < rows && m.virtualKey >= virtualRowStarts[row+1] {
+	for row+1 < rows && m.virtualKey >= starts[row+1] {
 		row++
 	}
-	col := m.virtualKey - virtualRowStarts[row]
-	count := virtualRowStarts[row+1] - virtualRowStarts[row]
+	col := m.virtualKey - starts[row]
+	count := starts[row+1] - starts[row]
 	switch action {
 	case gamepad.ActionUp, gamepad.ActionDown:
 		oldRow := row
@@ -143,45 +193,110 @@ func (m Model) updateVirtualSearch(action gamepad.Action) (tea.Model, tea.Cmd) {
 		} else if oldRow == rows-1 {
 			col = [...]int{0, 2, 7, 9}[col]
 		}
-		col = min(col, virtualRowStarts[row+1]-virtualRowStarts[row]-1)
+		col = min(col, starts[row+1]-starts[row]-1)
 	case gamepad.ActionLeft:
 		col = (col - 1 + count) % count
 	case gamepad.ActionRight:
 		col = (col + 1) % count
 	case gamepad.ActionConfirm:
-		switch key := virtualKeys[m.virtualKey]; key {
+		switch key := keys[m.virtualKey]; key {
 		case "APPLY":
-			return m.searchKey(specialKey(tea.KeyEnter))
+			return m.virtualTextKey(specialKey(tea.KeyEnter))
 		case "SPACE":
-			return m.searchKey(textKey(" "))
+			return m.virtualTextKey(textKey(" "))
 		case "DEL":
-			return m.searchKey(specialKey(tea.KeyBackspace))
+			return m.virtualTextKey(specialKey(tea.KeyBackspace))
 		case "CLEAR":
-			return m.searchKey(tea.KeyPressMsg(tea.Key{Code: 'u', Mod: tea.ModCtrl}))
+			return m.virtualTextKey(ctrlKey('u'))
 		default:
-			return m.searchKey(textKey(strings.ToLower(key)))
+			return m.virtualTextKey(textKey(m.virtualLabel(key)))
 		}
+	case gamepad.ActionHideNonArcade: // LB: case
+		m.virtualUpper = !m.virtualUpper
+		return m, nil
+	case gamepad.ActionTheme: // RB: symbols
+		m.virtualSymbols = !m.virtualSymbols
+		m.virtualKey = 0
+		return m, nil
+	case gamepad.ActionToggleHints, gamepad.ActionPreviousLetter: // LT: caret
+		return m.virtualTextKey(specialKey(tea.KeyLeft))
+	case gamepad.ActionNextLetter: // RT: caret
+		return m.virtualTextKey(specialKey(tea.KeyRight))
 	case gamepad.ActionInfo: // X
-		return m.searchKey(specialKey(tea.KeyBackspace))
+		return m.virtualTextKey(specialKey(tea.KeyBackspace))
 	case gamepad.ActionCategories: // Y
-		return m.searchKey(textKey(" "))
+		return m.virtualTextKey(textKey(" "))
 	case gamepad.ActionMenu:
-		return m.searchKey(specialKey(tea.KeyEnter))
+		return m.virtualTextKey(specialKey(tea.KeyEnter))
+	case gamepad.ActionView:
+		if m.canOpenContextualHelp() {
+			return m.Update(specialKey(tea.KeyF1))
+		}
+		return m, nil
 	case gamepad.ActionBack, gamepad.ActionSearch:
-		return m.searchKey(specialKey(tea.KeyEscape))
+		return m.virtualTextKey(specialKey(tea.KeyEscape))
 	default:
 		return m, nil
 	}
-	m.virtualKey = virtualRowStarts[row] + col
+	m.virtualKey = starts[row] + col
 	return m, nil
 }
 
 func (m Model) updateControllerPhysicalSearch(action gamepad.Action) (tea.Model, tea.Cmd) {
 	switch action {
-	case gamepad.ActionConfirm:
-		return m.searchKey(specialKey(tea.KeyEnter))
+	case gamepad.ActionConfirm, gamepad.ActionMenu:
+		return m.virtualTextKey(specialKey(tea.KeyEnter))
+	case gamepad.ActionToggleHints, gamepad.ActionPreviousLetter:
+		return m.virtualTextKey(specialKey(tea.KeyLeft))
+	case gamepad.ActionNextLetter:
+		return m.virtualTextKey(specialKey(tea.KeyRight))
 	case gamepad.ActionBack:
-		return m.searchKey(specialKey(tea.KeyEscape))
+		return m.virtualTextKey(specialKey(tea.KeyEscape))
 	}
 	return m, nil
+}
+
+func (m Model) renderPhysicalSearchFooter() string {
+	return m.pickHints(
+		[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "CANCEL"}, {"CTRL+U", "CLEAR"}},
+		[]shortcutHint{{"VIEW+B", "KEYBOARD"}, {"A", "APPLY"}, {"B", "CANCEL"}},
+	)
+}
+
+func (m Model) overlayTextKeyboard(content string, w, h, top, firstBody, footerHeight int) string {
+	box := m.renderVirtualKeyboardBox()
+	boxHeight := lipgloss.Height(box)
+	// The framed viewport has one bottom gutter. Linux also reserves a top gutter.
+	footerStart := h - 1 - footerHeight
+	if top != 0 {
+		footerStart--
+	}
+	fieldRow := -1
+	rows := strings.Split(content, "\n")
+	for i := firstBody; i < min(len(rows), footerStart); i++ {
+		if strings.Contains(ansi.Strip(rows[i]), "▌") {
+			fieldRow = i
+			break
+		}
+	}
+	if fieldRow < 0 {
+		// Never cover an unidentified field or a footer.
+		return content
+	}
+	gap := 1
+	if m.searchMode || m.infoSearching {
+		gap = 2 // preserve the bottom border of the fixed search field
+	}
+	minY := fieldRow + gap
+	maxY := footerStart - boxHeight
+	if minY <= maxY {
+		y := min(max(minY, (h-boxHeight)/2), maxY)
+		return overlayAt(content, box, w, h, y)
+	}
+	// For a lower form field, use the space above it rather than hiding it.
+	// Leave its label visible directly above the editable value.
+	if fieldRow-1-boxHeight >= firstBody {
+		return overlayAt(content, box, w, h, fieldRow-1-boxHeight)
+	}
+	return content
 }

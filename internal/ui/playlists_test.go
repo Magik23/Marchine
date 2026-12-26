@@ -258,11 +258,16 @@ func TestPlaylistSourceResume(t *testing.T) {
 		if !ok || g.ID != "mame:rtype" || m.cursor != 0 {
 			t.Fatal("selection was not restored by identity")
 		}
-		if controller {
-			next, _ := m.Update(GamepadMsg{Action: gamepad.ActionBack})
-			m = next.(Model)
-		} else {
-			m = playlistKey(m, "esc")
+		for i := 0; i < 2; i++ {
+			if controller {
+				next, _ := m.Update(GamepadMsg{Action: gamepad.ActionBack})
+				m = next.(Model)
+			} else {
+				m = playlistKey(m, "esc")
+			}
+			if i == 0 && (m.screen != screenLibrary || m.search != "") {
+				t.Fatal("first Back must clear playlist search")
+			}
 		}
 		m = cycle(cycle(cycle(m)))
 		if m.screen != screenPlaylists || m.playlistIndex != -1 || m.search != "" {

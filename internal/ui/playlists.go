@@ -207,6 +207,7 @@ func (m Model) updatePlaylists(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "d", "D":
 		if len(m.cfg.Playlists) > 0 {
 			m.playlistDeletePending = true
+			m.confirmYes = false
 			m.status = "CONFIRM PLAYLIST DELETION"
 		}
 	}
@@ -219,6 +220,8 @@ func (m *Model) beginPlaylistName(idx int) {
 		return
 	}
 	m.playlistEditIndex = idx
+	m.editCursor = 0
+	m.virtualSearch = false
 	m.playlistName = ""
 	if idx >= 0 {
 		m.playlistName = m.cfg.Playlists[idx].Name
@@ -230,6 +233,10 @@ func (m *Model) beginPlaylistName(idx int) {
 func (m Model) updatePlaylistName(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
+		if m.virtualSearch {
+			m.cancelVirtualDraft(&m.playlistName)
+			return m, nil
+		}
 		m.screen = screenPlaylists
 		m.status = "READY"
 	case "enter":
@@ -263,18 +270,10 @@ func (m Model) updatePlaylistName(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				m.playlistCursor = len(m.cfg.Playlists) - 1
 			}
 			m.screen = screenPlaylists
+			m.virtualSearch = false
 		}
-	case "backspace":
-		if m.playlistName != "" {
-			_, size := utf8.DecodeLastRuneInString(m.playlistName)
-			m.playlistName = m.playlistName[:len(m.playlistName)-size]
-		}
-	case "ctrl+u":
-		m.playlistName = ""
 	default:
-		if msg.Text != "" {
-			m.playlistName += msg.Text
-		}
+		m.editText(&m.playlistName, msg, 0)
 	}
 	return m, nil
 }
@@ -314,24 +313,45 @@ func (m Model) updatePlaylistSave(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m Model) playlistRemovalName() string {
+	if m.playlistIndex >= 0 && m.playlistIndex < len(m.cfg.Playlists) {
+		for _, item := range m.cfg.Playlists[m.playlistIndex].Items {
+			if item.ID == m.playlistRemoveID && item.Name != "" {
+				return item.Name
+			}
+		}
+	}
+	return m.playlistRemoveID
+}
+
+func (m Model) renderPlaylistRemoval(background string, w, h int) string {
+	title := lipgloss.NewStyle().Foreground(m.theme.Accent).Bold(true).Render("REMOVE FROM PLAYLIST?")
+	name := lipgloss.NewStyle().Foreground(m.theme.Text).Render(trim(m.playlistRemovalName(), min(42, w-10)))
+	box := lipgloss.NewStyle().Border(lipgloss.NormalBorder()).BorderForeground(m.theme.Border).
+		Width(min(46, w-4)).Padding(1, 2).Align(lipgloss.Center).
+		Render(title + "\n" + name + "\n\n" + m.confirmationChoices())
+	return centerOverlay(background, box, w, h)
+}
+
 func (m *Model) removePlaylistSelected() {
 	if m.playlistIndex < 0 || m.playlistIndex >= len(m.cfg.Playlists) {
 		return
 	}
-	game, ok := m.selected()
-	if !ok {
+	id := m.playlistRemoveID
+	if id == "" {
 		return
 	}
+	name := m.playlistRemovalName()
 	next := m.cfg
 	next.Playlists = append([]config.PlaylistConfig(nil), m.cfg.Playlists...)
 	old := next.Playlists[m.playlistIndex].Items
 	next.Playlists[m.playlistIndex].Items = make([]config.PlaylistItem, 0, len(old))
 	for _, item := range old {
-		if item.ID != game.ID {
+		if item.ID != id {
 			next.Playlists[m.playlistIndex].Items = append(next.Playlists[m.playlistIndex].Items, item)
 		}
 	}
-	if m.savePlaylists(next, "REMOVED FROM PLAYLIST · "+game.Name) {
+	if m.savePlaylists(next, "REMOVED FROM PLAYLIST · "+name) {
 		m.normalizeCursor()
 	}
 }
@@ -359,7 +379,11 @@ func (m Model) renderPlaylistPanel(width, height int, title string, rows []strin
 		b.WriteString("\n\n")
 	}
 	if len(rows) == 0 && m.screen == screenPlaylists {
-		b.WriteString(muted.Render(trim("NO PLAYLISTS YET · PRESS N TO CREATE ONE", innerW)))
+		label := "NO PLAYLISTS YET · PRESS N TO CREATE ONE"
+		if m.controllerHints {
+			label = "NO PLAYLISTS YET · PRESS Y TO CREATE ONE"
+		}
+		b.WriteString(muted.Render(trim(label, innerW)))
 	}
 	visible := max(1, height-7)
 	if notice != "" {
@@ -401,7 +425,7 @@ func (m Model) renderPlaylists(width, height int) string {
 	}
 	notice := ""
 	if m.playlistDeletePending && m.playlistCursor >= 0 && m.playlistCursor < len(m.cfg.Playlists) {
-		notice = "DELETE '" + m.cfg.Playlists[m.playlistCursor].Name + "'?  Y YES · N NO"
+		notice = "DELETE '" + m.cfg.Playlists[m.playlistCursor].Name + "'?    " + m.confirmationChoices()
 	}
 	if strings.Contains(m.status, "FAILED") && notice == "" {
 		notice = m.status
@@ -414,7 +438,7 @@ func (m Model) renderPlaylistName(width, height int) string {
 	if m.playlistEditIndex >= 0 {
 		heading = "RENAME PLAYLIST"
 	}
-	content := tailFit(m.playlistName+"▌", min(width-6, 60)-2)
+	content := m.renderEditValue(m.playlistName, min(width-6, 60)-2)
 	notice := ""
 	if strings.Contains(m.status, "REQUIRED") || strings.Contains(m.status, "EXISTS") || strings.Contains(m.status, "LONG") || strings.Contains(m.status, "FAILED") {
 		notice = m.status
@@ -445,15 +469,24 @@ func (m Model) renderPlaylistFooter(width int) string {
 	switch m.screen {
 	case screenPlaylists:
 		if m.playlistDeletePending {
-			return m.renderShortcutHints(shortcutHint{"Y", "DELETE"}, shortcutHint{"N/ESC", "CANCEL"})
+			return m.confirmationHints()
+		}
+		if m.controllerHints {
+			return m.renderShortcutHints(shortcutHint{"A", "OPEN"}, shortcutHint{"Y", "NEW"}, shortcutHint{"RB", "RENAME"}, shortcutHint{"LB", "DELETE"}, shortcutHint{"VIEW", "SOURCE"}, shortcutHint{"X", "HELP"}, shortcutHint{"VIEW+MENU", "QUIT"})
 		}
 		return m.renderShortcutHintsFit(width,
 			[]shortcutHint{{"ENTER", "OPEN"}, {"N", "NEW"}, {"R", "RENAME"}, {"D", "DELETE"}, {"TAB", "SOURCE"}, {"I", "HELP"}, {"Q", "QUIT"}},
 		)
 	case screenPlaylistName:
+		if m.virtualSearch {
+			return m.renderVirtualSearchFooter()
+		}
+		if m.controllerHints {
+			return m.renderShortcutHints(shortcutHint{"A", "KEYBOARD"}, shortcutHint{"MENU", "SAVE"}, shortcutHint{"B", "CANCEL"}, shortcutHint{"X", "HELP"})
+		}
 		return m.renderShortcutHints(shortcutHint{"ENTER", "SAVE"}, shortcutHint{"ESC", "CANCEL"}, shortcutHint{"F1", "HELP"})
 	case screenPlaylistSave:
-		return m.renderShortcutHints(shortcutHint{"ENTER/A", "ADD"}, shortcutHint{"ESC/B", "CANCEL"}, shortcutHint{"I", "HELP"})
+		return m.pickHints([]shortcutHint{{"ENTER", "ADD"}, {"ESC", "CANCEL"}, {"I", "HELP"}}, []shortcutHint{{"A", "ADD"}, {"B", "CANCEL"}, {"X", "HELP"}})
 	}
 	return ""
 }

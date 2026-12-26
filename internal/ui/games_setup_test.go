@@ -362,7 +362,7 @@ func TestRemoveAllConfiguredGamesRequiresConfirmationAndPreservesFiles(t *testin
 	}
 	m := NewModel(cfg, cfgPath, false, false)
 	m.openGamePicker(setupFieldRemoveGame)
-	if !strings.Contains(ansiEscape.ReplaceAllString(m.renderGamePickerFooter(122), ""), "A/MENU REMOVE ALL") {
+	if !strings.Contains(ansiEscape.ReplaceAllString(m.renderGamePickerFooter(122), ""), "A REMOVE ALL") {
 		t.Fatal("Remove All shortcut is not visible in footer")
 	}
 
@@ -467,9 +467,9 @@ func TestControllerRemoveAllNeedsTwoActions(t *testing.T) {
 	next, _ = m.updateGamepad(gamepad.ActionConfirm)
 	m = next.(Model)
 	if !m.gameDeletePending || !m.gameDeleteAllPending || len(m.cfg.Games) != 1 {
-		t.Fatal("controller Confirm must not bypass Y-only deletion confirmation")
+		t.Fatal("controller Confirm must not bypass explicit deletion confirmation")
 	}
-	// The deliberate keyboard Y is the only action that authorizes removal.
+	// The deliberate keyboard Y remains a valid explicit confirmation.
 	next, _ = m.updateGamePicker(textKey("y"))
 	m = next.(Model)
 	if m.gameDeletePending || len(m.cfg.Games) != 0 {

@@ -58,7 +58,7 @@ func TestInfoDoesNotDuplicateVersionOrDescribeUnsupportedEmulators(t *testing.T)
 	m := Model{Version: "1.27.0-2-gabcdef-dirty", theme: ThemeByName("")}
 	info := m.renderInfo(124, 48)
 	if runtime.GOOS == "windows" {
-		if !strings.Contains(info, "Ctrl+R / View+RB") {
+		if !strings.Contains(info, "Ctrl+R / View+RT") {
 			t.Fatal("missing native rotation guidance")
 		}
 	} else {

@@ -59,9 +59,17 @@ func (m Model) renderExit(background string, w, h int) string {
 
 // centerOverlay composes an opaque modal over a framed terminal viewport.
 func centerOverlay(background, box string, w, h int) string {
+	return overlayBelow(background, box, w, h, 0)
+}
+
+func overlayBelow(background, box string, w, h, minY int) string {
 	// Compose in terminal cells, preserving ANSI styling and wide characters.
+	return overlayAt(background, box, w, h, max(minY, (h-lipgloss.Height(box))/2))
+}
+
+func overlayAt(background, box string, w, h, y int) string {
 	base := lipgloss.NewLayer(background)
-	dialog := lipgloss.NewLayer(box).X((w - lipgloss.Width(box)) / 2).Y((h - lipgloss.Height(box)) / 2).Z(1)
+	dialog := lipgloss.NewLayer(box).X((w - lipgloss.Width(box)) / 2).Y(y).Z(1)
 	canvas := lipgloss.NewCanvas(w, h)
 	content := canvas.Compose(lipgloss.NewCompositor(base, dialog)).Render()
 	// Canvas.Render trims trailing whitespace; restore the viewport dimensions.

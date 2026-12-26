@@ -7,6 +7,8 @@ import (
 )
 
 // shortcutHint controls presentation only. The input handlers remain untouched.
+const shortcutSeparator = "     "
+
 type shortcutHint struct {
 	key    string
 	action string
@@ -23,8 +25,7 @@ func (m Model) renderShortcutHints(hints ...shortcutHint) string {
 	for _, hint := range hints {
 		items = append(items, m.renderShortcutHint(hint))
 	}
-	sep := lipgloss.NewStyle().Foreground(m.theme.Muted).Render("  ·  ")
-	return strings.Join(items, sep)
+	return strings.Join(items, shortcutSeparator)
 }
 
 // Use the same existing width-aware fallback patterns as Marchine's footers.
@@ -52,4 +53,12 @@ func (m Model) renderShortcutReference(control, action string) string {
 	label := lipgloss.NewStyle().Foreground(m.theme.Text)
 	gap := max(1, 18-lipgloss.Width(control))
 	return key.Render(control) + strings.Repeat(" ", gap) + label.Render(action)
+}
+
+// pickHints chooses a complete contextual set, never rewrites input mappings.
+func (m Model) pickHints(keyboard, controller []shortcutHint) string {
+	if m.controllerHints {
+		return m.renderShortcutHints(controller...)
+	}
+	return m.renderShortcutHints(keyboard...)
 }

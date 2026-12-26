@@ -14,8 +14,8 @@ import (
 )
 
 // A second Enter (or controller A, which translates into Enter) must never
-// commit a delete. Only an explicit keyboard Y may accept the warning.
-func TestRemoveConfirmationNeedsKeyboardY(t *testing.T) {
+// commit a delete. A fresh prompt requires explicit keyboard Y or choosing YES before A.
+func TestRemoveConfirmationRejectsUnselectedConfirm(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		removeAll     bool
@@ -73,7 +73,7 @@ func TestRemoveConfirmationNeedsKeyboardY(t *testing.T) {
 
 // The importer must not commit when Enter or controller Confirm is pressed on
 // its final prompt; the regular Enter preview/toggle behavior is unaffected.
-func TestImportConfirmationNeedsKeyboardY(t *testing.T) {
+func TestImportConfirmationRejectsUnselectedConfirm(t *testing.T) {
 	dir := t.TempDir()
 	name := "test-game.sh"
 	if runtime.GOOS == "windows" {

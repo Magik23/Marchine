@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -29,6 +28,8 @@ type importCandidate struct {
 func (m *Model) openGameImport() {
 	m.screen = screenGameImportPath
 	m.importPattern = ""
+	m.editCursor = 0
+	m.virtualSearch = false
 	m.importCandidates = nil
 	m.importCursor = 0
 	m.importConfirm = false
@@ -41,11 +42,12 @@ func (m Model) updateGameImportPath(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+n":
 		m.openGameEditor(-1)
 	case "esc":
+		if m.virtualSearch {
+			m.cancelVirtualDraft(&m.importPattern)
+			return m, nil
+		}
 		m.screen = screenSetup
 		m.setupField = setupFieldAddGame
-	case "q":
-		// q is valid in a path; only Esc exits this input.
-		m.importPattern += msg.Text
 	case "enter":
 		candidates, skipped, err := discoverImportCandidates(m.importPattern, m.cfg.Games)
 		if err != nil {
@@ -61,18 +63,10 @@ func (m Model) updateGameImportPath(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.importCursor = 0
 		m.importConfirm = false
 		m.screen = screenGameImportPreview
+		m.virtualSearch = false
 		m.status = fmt.Sprintf("IMPORT PREVIEW · %d MATCHES", len(candidates))
-	case "backspace":
-		if m.importPattern != "" {
-			_, size := utf8.DecodeLastRuneInString(m.importPattern)
-			m.importPattern = m.importPattern[:len(m.importPattern)-size]
-		}
-	case "ctrl+u":
-		m.importPattern = ""
 	default:
-		if msg.Text != "" {
-			m.importPattern += msg.Text
-		}
+		m.editText(&m.importPattern, msg, 0)
 	}
 	return m, nil
 }
@@ -133,6 +127,7 @@ func (m Model) updateGameImportPreview(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 			m.status = "IMPORT DISABLED IN DEMO MODE"
 		} else {
 			m.importConfirm = true
+			m.confirmYes = false
 		}
 	}
 	return m, nil
@@ -239,10 +234,13 @@ func (m Model) renderGameImport(width, height int) string {
 	b.WriteString(muted.Render("  // PATH / PATTERN · NO FILE BROWSER"))
 	b.WriteString("\n\n")
 	if m.screen == screenGameImportPath {
+		if m.virtualSearch && (strings.HasPrefix(m.status, "IMPORT ERROR") || strings.HasPrefix(m.status, "IMPORT: ")) {
+			b.WriteString(warn.Render(trim(m.status, innerW)) + "\n")
+		}
 		b.WriteString(muted.Render("PATH OR PATTERN"))
 		b.WriteByte('\n')
 		// Use terminal cells, not rune count; keep the editable tail visible.
-		line := tailFit(m.importPattern+"▌", innerW-2)
+		line := m.renderEditValue(m.importPattern, innerW-2)
 		b.WriteString(selected.Render("> " + pad(trim(line, innerW-2), innerW-2)))
 		b.WriteString("\n\n\n")
 		b.WriteString(text.Render(importExample()))
@@ -253,10 +251,18 @@ func (m Model) renderGameImport(width, height int) string {
 		b.WriteByte('\n')
 		b.WriteString(muted.Render("Recursive results start unselected; choose only trusted game launchers."))
 		b.WriteString("\n\n")
-		b.WriteString(m.renderShortcutHints(shortcutHint{"Enter", "previews matches"}, shortcutHint{"Esc", "returns to Setup"}))
+		if !m.virtualSearch && !m.controllerHints {
+			b.WriteString(m.renderShortcutHints(shortcutHint{"Enter", "previews matches"}, shortcutHint{"Esc", "returns to Setup"}))
+		}
 		b.WriteString("\n\n\n")
-		b.WriteString(muted.Render("Ctrl+N / Menu: manually configure a game"))
-		if strings.HasPrefix(m.status, "IMPORT ERROR") || strings.HasPrefix(m.status, "IMPORT: ") {
+		if !m.virtualSearch {
+			if m.controllerHints {
+				b.WriteString(muted.Render("Menu: manually configure a game"))
+			} else {
+				b.WriteString(muted.Render("Ctrl+N: manually configure a game"))
+			}
+		}
+		if !m.virtualSearch && (strings.HasPrefix(m.status, "IMPORT ERROR") || strings.HasPrefix(m.status, "IMPORT: ")) {
 			b.WriteString("\n\n\n")
 			b.WriteString(warn.Render(trim(m.status, innerW)))
 		}
@@ -303,7 +309,9 @@ func (m Model) renderGameImport(width, height int) string {
 		if m.importConfirm {
 			b.WriteString(warn.Render(fmt.Sprintf("IMPORT %d SELECTED GAMES INTO MARCHINE?", m.importSelectedCount())))
 			b.WriteString("\n")
-			b.WriteString(m.renderShortcutHints(shortcutHint{"Y", "YES"}, shortcutHint{"N", "NO"}, shortcutHint{"ESC", "CANCEL"}))
+			b.WriteString(m.confirmationChoices() + "    " + m.confirmationHints())
+		} else if m.controllerHints {
+			b.WriteString(m.renderShortcutHints(shortcutHint{"A", "TOGGLE"}, shortcutHint{"LB", "ALL"}, shortcutHint{"RB", "NONE"}, shortcutHint{"MENU", "IMPORT"}))
 		} else {
 			b.WriteString(m.renderShortcutHints(shortcutHint{"SPACE/ENTER", "TOGGLE"}, shortcutHint{"A", "ALL"}, shortcutHint{"N", "NONE"}, shortcutHint{"I", "IMPORT"}))
 		}
@@ -318,13 +326,22 @@ func (m Model) renderGameImport(width, height int) string {
 
 func (m Model) renderGameImportFooter(width int) string {
 	if m.screen == screenGameImportPath {
+		if m.virtualSearch {
+			return m.renderVirtualSearchFooter()
+		}
+		if m.controllerHints {
+			return m.renderShortcutHints(shortcutHint{"A", "KEYBOARD"}, shortcutHint{"MENU", "MANUAL GAME"}, shortcutHint{"B", "BACK"}, shortcutHint{"X", "HELP"})
+		}
 		return m.renderShortcutHintsFit(width,
 			[]shortcutHint{{"TYPE/PASTE", "PATH"}, {"ENTER", "PREVIEW"}, {"CTRL+U", "CLEAR"}, {"ESC", "BACK"}, {"F1", "HELP"}},
 			[]shortcutHint{{"ENTER", "PREVIEW"}, {"ESC", "BACK"}, {"F1", "HELP"}},
 		)
 	}
 	if m.importConfirm {
-		return m.renderShortcutHints(shortcutHint{"Y", "YES"}, shortcutHint{"N", "NO"}, shortcutHint{"ESC", "CANCEL"})
+		return m.confirmationHints()
+	}
+	if m.controllerHints {
+		return m.renderShortcutHints(shortcutHint{"A", "TOGGLE"}, shortcutHint{"LB", "ALL"}, shortcutHint{"RB", "NONE"}, shortcutHint{"MENU", "IMPORT"}, shortcutHint{"B", "BACK"}, shortcutHint{"X", "HELP"})
 	}
 	return m.renderShortcutHintsFit(width,
 		[]shortcutHint{{"SPACE/ENTER", "TOGGLE"}, {"A", "ALL"}, {"N", "NONE"}, {"I / CTRL+S", "IMPORT"}, {"ESC", "BACK"}, {"F1", "HELP"}},

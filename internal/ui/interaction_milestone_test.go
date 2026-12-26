@@ -311,8 +311,13 @@ func TestSectionInputParity(t *testing.T) {
 			}{
 				{textKey("i"), screenInfo}, {textKey("s"), screenSetup}, {textKey("o"), screenCredits},
 				{specialKey(tea.KeyF1), screenInfo}, {specialKey(tea.KeyF2), screenSetup}, {specialKey(tea.KeyF3), screenAppearance}, {specialKey(tea.KeyF9), screenCredits},
-				{GamepadMsg{Action: gamepad.ActionInfo}, screenInfo}, {GamepadMsg{Action: gamepad.ActionMenu}, screenCredits}, {GamepadMsg{Action: gamepad.ActionThemeSelector}, screenAppearance},
+				{GamepadMsg{Action: gamepad.ActionInfo}, screenInfo}, {GamepadMsg{Action: gamepad.ActionMenu}, screenCredits}, {GamepadMsg{Action: gamepad.ActionThemeSelector}, screenAppearance}, {GamepadMsg{Action: gamepad.ActionOpenSetup}, screenSetup},
 			} {
+				// Arcade Setup intentionally reserves Menu for saving paths.
+				// That contextual override is exercised by the controller workflow test.
+				if pad, ok := step.msg.(GamepadMsg); ok && origin == screenSetup && pad.Action == gamepad.ActionMenu {
+					continue
+				}
 				m := NewModel(config.Default(), "", false, true)
 				m.width, m.height = 124, 48
 				m.source, m.screen = source, origin
@@ -515,6 +520,10 @@ func TestHelpAppliedFilterLifecycle(t *testing.T) {
 		apply()
 		if !strings.Contains(ansi.Strip(m.renderInfo(80, 20)), "No matching shortcuts") {
 			t.Fatal("missing empty result state")
+		}
+		send(specialKey(tea.KeyEscape))
+		if m.screen != screenInfo || m.infoQuery != "" {
+			t.Fatal("first Back must clear Help search")
 		}
 		send(specialKey(tea.KeyEscape))
 		m.openInfo()

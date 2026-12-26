@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -93,6 +92,7 @@ func (m *Model) openGameEditor(index int) {
 	}
 	m.gameField = gameFieldName
 	m.gameEditing = false
+	m.virtualSearch = false
 	m.gameBuffer = ""
 	m.screen = screenGameEditor
 	m.status = "READY"
@@ -145,12 +145,14 @@ func (m Model) updateGamePicker(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.openGameEditor(rows[m.gamePickerCursor].index)
 		} else {
 			m.gameDeletePending = true
+			m.confirmYes = false
 			m.gameDeleteAllPending = false
 			m.status = ""
 		}
 	case "a", "A", "shift+a":
 		if m.gamePickerAction == setupFieldRemoveGame {
 			m.gameDeletePending = true
+			m.confirmYes = false
 			m.gameDeleteAllPending = true
 			m.status = ""
 		}
@@ -178,6 +180,7 @@ func (m Model) updateGameEditor(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		switch key {
 		case "esc":
 			m.gameEditing = false
+			m.virtualSearch = false
 			m.gameBuffer = ""
 		case "enter", "ctrl+s":
 			value := strings.TrimSpace(m.gameBuffer)
@@ -197,6 +200,7 @@ func (m Model) updateGameEditor(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				m.gameDraft.WorkingDir = value
 			}
 			m.gameEditing = false
+			m.virtualSearch = false
 			m.gameBuffer = ""
 			if key == "ctrl+s" {
 				// Save the just-edited value too, without requiring Enter first.
@@ -205,18 +209,12 @@ func (m Model) updateGameEditor(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			} else {
 				m.gameField = (m.gameField + 1) % gameFieldCount
 				m.status = "FIELD UPDATED · CTRL+S TO SAVE GAME"
+				if m.controllerHints {
+					m.status = "FIELD UPDATED · MENU TO SAVE GAME"
+				}
 			}
-		case "backspace":
-			if m.gameBuffer != "" {
-				_, size := utf8.DecodeLastRuneInString(m.gameBuffer)
-				m.gameBuffer = m.gameBuffer[:len(m.gameBuffer)-size]
-			}
-		case "ctrl+u":
-			m.gameBuffer = ""
 		default:
-			if msg.Text != "" {
-				m.gameBuffer += msg.Text
-			}
+			m.editText(&m.gameBuffer, msg, 0)
 		}
 		return m, nil
 	}
@@ -237,6 +235,7 @@ func (m Model) updateGameEditor(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.gameField = (m.gameField + 1) % gameFieldCount
 	case "enter":
 		m.gameEditing = true
+		m.editCursor = 0
 		m.gameBuffer = m.gameFieldValue(m.gameField)
 	case "ctrl+s":
 		cmd := m.saveConfiguredGame()
@@ -453,7 +452,7 @@ func (m Model) renderGamePicker(width, height int) string {
 			b.WriteString(warn.Render("REMOVE '" + trim(rows[idx].name, innerW-26) + "' FROM MARCHINE?"))
 		}
 		b.WriteString("\n")
-		b.WriteString(m.renderShortcutHints(shortcutHint{"Y", "YES"}, shortcutHint{"N", "NO"}, shortcutHint{"ESC", "CANCEL"}))
+		b.WriteString(m.confirmationChoices() + "    " + m.confirmationHints())
 		b.WriteString("\n\n")
 	}
 	// Reserve room for borders, title, and possible delete confirmation.
@@ -497,7 +496,11 @@ func (m Model) renderGameEditor(width, height int) string {
 	}
 	var b strings.Builder
 	b.WriteString(accent.Render(title))
-	b.WriteString("\n\n")
+	if m.virtualSearch && strings.HasPrefix(m.status, "GAME ARGUMENTS:") {
+		b.WriteString("\n" + warn.Render(trim(m.status, innerW)) + "\n")
+	} else {
+		b.WriteString("\n\n")
+	}
 	fields := []struct{ label, hint string }{
 		{"NAME", "Game display name"},
 		{"EXECUTABLE", executableHint()},
@@ -513,7 +516,7 @@ func (m Model) renderGameEditor(width, height int) string {
 			value = field.hint
 		}
 		if m.gameEditing && m.gameField == i {
-			value = tailFit(m.gameBuffer+"▌", innerW-2)
+			value = m.renderEditValue(m.gameBuffer, innerW-2)
 			isHint = false
 		}
 		line := trim(value, innerW-2)
@@ -528,10 +531,16 @@ func (m Model) renderGameEditor(width, height int) string {
 		} else {
 			b.WriteString(text.Render("  " + pad(line, innerW-2)))
 		}
-		b.WriteString("\n\n")
+		if m.virtualSearch {
+			b.WriteByte('\n')
+		} else {
+			b.WriteString("\n\n")
+		}
 	}
-	b.WriteString(m.renderShortcutHints(shortcutHint{"Enter", "applies"}, shortcutHint{"Ctrl+S", "saves"}, shortcutHint{"Ctrl+Shift+V", "pastes"}, shortcutHint{"Esc", "cancels"}))
-	if strings.HasPrefix(m.status, "GAME ") {
+	if !m.virtualSearch && !m.controllerHints {
+		b.WriteString(m.renderShortcutHints(shortcutHint{"Enter", "applies"}, shortcutHint{"Ctrl+S", "saves"}, shortcutHint{"Ctrl+Shift+V", "pastes"}, shortcutHint{"Esc", "cancels"}))
+	}
+	if !m.virtualSearch && strings.HasPrefix(m.status, "GAME ") {
 		b.WriteByte('\n')
 		b.WriteString(warn.Render(trim(m.status, innerW)))
 	}
@@ -541,17 +550,32 @@ func (m Model) renderGameEditor(width, height int) string {
 
 func (m Model) renderGamePickerFooter(width int) string {
 	if m.gameDeletePending {
-		return m.renderShortcutHints(shortcutHint{"Y", "YES"}, shortcutHint{"N", "NO"}, shortcutHint{"ESC", "CANCEL"})
+		return m.confirmationHints()
+	}
+	if m.controllerHints {
+		if m.gamePickerAction == setupFieldRemoveGame {
+			return m.renderShortcutHints(shortcutHint{"A", "REMOVE"}, shortcutHint{"MENU", "REMOVE ALL"}, shortcutHint{"B", "BACK"}, shortcutHint{"X", "HELP"})
+		}
+		return m.renderShortcutHints(shortcutHint{"A", "EDIT"}, shortcutHint{"B", "BACK"}, shortcutHint{"X", "HELP"})
 	}
 	if m.gamePickerAction == setupFieldRemoveGame {
 		return m.renderShortcutHintsFit(width,
-			[]shortcutHint{{"ENTER", "REMOVE"}, {"A/MENU", "REMOVE ALL"}, {"ESC", "BACK"}, {"I", "HELP"}},
+			[]shortcutHint{{"ENTER", "REMOVE"}, {"A", "REMOVE ALL"}, {"ESC", "BACK"}, {"I", "HELP"}},
 		)
 	}
 	return m.renderShortcutHints(shortcutHint{"ENTER", "EDIT"}, shortcutHint{"ESC", "BACK"}, shortcutHint{"I", "HELP"})
 }
 
 func (m Model) renderGameEditorFooter(width int) string {
+	if m.gameEditing && m.virtualSearch {
+		return m.renderVirtualSearchFooter()
+	}
+	if m.controllerHints {
+		if m.gameEditing {
+			return m.renderShortcutHints(shortcutHint{"A", "KEYBOARD"}, shortcutHint{"MENU", "APPLY"}, shortcutHint{"B", "CANCEL"}, shortcutHint{"X", "HELP"})
+		}
+		return m.renderShortcutHints(shortcutHint{"A", "EDIT"}, shortcutHint{"MENU", "SAVE GAME"}, shortcutHint{"B", "CANCEL"}, shortcutHint{"X", "HELP"})
+	}
 	if m.gameEditing {
 		return m.renderShortcutHintsFit(width,
 			[]shortcutHint{{"ENTER", "APPLY"}, {"CTRL+S", "SAVE"}, {"CTRL+SHIFT+V", "PASTE"}, {"ESC", "CANCEL"}, {"F1", "HELP"}},

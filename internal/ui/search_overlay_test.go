@@ -2,6 +2,7 @@ package ui
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/magik23/marchine/internal/config"
 	"github.com/magik23/marchine/internal/gamepad"
@@ -77,7 +78,7 @@ func TestFloatingSearchKeepsArtwork(t *testing.T) {
 				t.Fatal("floating search removed artwork outside overlay")
 			}
 		}
-		if !strings.Contains(after, "SEARCH GAMES") || !strings.Contains(after, "MENU APPLY") || strings.Contains(after, "A Type") {
+		if !strings.Contains(after, "no matching game▌") || !strings.Contains(after, "MENU APPLY") || strings.Contains(after, "A Type") {
 			t.Fatal("missing floating keyboard or redundant hint")
 		}
 	}
@@ -128,60 +129,108 @@ func TestSearchExclusiveFocusAndApplyKey(t *testing.T) {
 
 func TestVirtualKeyboardPolish(t *testing.T) {
 	m := NewModel(config.Default(), "", false, true)
-	for _, width := range []int{50, 60, 70} {
-		for i := range virtualKeys {
-			m.virtualKey = i
-			lines := strings.Split(ansi.Strip(m.renderVirtualKeyboard(width)), "\n")
-			if len(lines) != 8 || len([]rune(lines[7])) != width {
-				t.Fatalf("unexpected keyboard geometry at %d: %q", width, lines)
-			}
-			if !strings.Contains(lines[4], ",") || !strings.Contains(lines[4], "\"") || !strings.Contains(lines[4], "*") {
-				t.Fatal("missing punctuation")
-			}
-			if !strings.HasPrefix(lines[7], " SPACE    DEL ") || !strings.HasSuffix(lines[7], " CLEAR    APPLY ") {
-				t.Fatal("action groups not aligned")
+	m.virtualSearch = true
+	for _, symbols := range []bool{false, true} {
+		for _, upper := range []bool{false, true} {
+			m.virtualSymbols, m.virtualUpper = symbols, upper
+			keys, starts := m.virtualLayout()
+			for i := range keys {
+				m.virtualKey = i
+				lines := strings.Split(ansi.Strip(m.renderVirtualKeyboard()), "\n")
+				if len(lines) != 8 || lipgloss.Width(lines[7]) != 40 || lipgloss.Width(lines[6]) != 40 {
+					t.Fatalf("unexpected keyboard geometry: %q", lines)
+				}
+				for r := 0; r < 5; r++ {
+					if lipgloss.Width(lines[r]) != 4*(starts[r+1]-starts[r]) {
+						t.Fatalf("unexpected character spacing: %q", lines[r])
+					}
+					for j := starts[r]; j < starts[r+1]; j++ {
+						if !strings.Contains(lines[r], " "+m.virtualLabel(keys[j])+" ") {
+							t.Fatalf("missing key %q", keys[j])
+						}
+					}
+				}
+				if !strings.HasPrefix(lines[7], " SPACE    DEL ") || !strings.HasSuffix(lines[7], " CLEAR    APPLY ") {
+					t.Fatal("action groups not aligned")
+				}
+				if box := m.renderVirtualKeyboardBox(); lipgloss.Width(box) != 46 || lipgloss.Height(box) != 12 {
+					t.Fatal("keyboard box dimensions changed")
+				}
 			}
 		}
 	}
 }
 
-func TestSearchIsOnlyFloating(t *testing.T) {
+func TestSharedFixedSearch(t *testing.T) {
 	for _, screen := range []screenMode{screenLibrary, screenInfo} {
-		for _, width := range []int{80, 124, 220} {
-			m := NewModel(config.Default(), "", false, true)
-			m.screen, m.width, m.height = screen, width, 48
-			m.loading = false
-			m.source = library.SourceGames
-			m.games = []library.Game{{ID: "game:a", Name: "Cave Alpha", Source: library.SourceGames}}
-			idle := ansi.Strip(m.View().Content)
-			if strings.Contains(idle, "Search games") || strings.Contains(idle, "Search Help") {
-				t.Fatal("permanent search field survived")
-			}
-			next, _ := m.Update(textKey("/"))
-			m = next.(Model)
-			box := ansi.Strip(m.renderSearchBox(width - 2))
-			title := "SEARCH GAMES"
-			if screen == screenInfo {
-				title = "SEARCH HELP"
-			}
-			if !strings.Contains(ansi.Strip(m.View().Content), title) || strings.Contains(box, "APPLY") {
-				t.Fatal("physical search is not a compact floating input")
-			}
-			next, _ = m.Update(specialKey(tea.KeyEscape))
-			m = next.(Model)
-			if !m.openVirtualSearch() || !strings.Contains(ansi.Strip(m.renderSearchBox(width-2)), "APPLY") {
-				t.Fatal("controller keyboard missing")
+		for _, geometry := range [][2]int{{80, 34}, {80, 48}, {124, 48}, {220, 65}, {80, 100}} {
+			for _, top := range []int{0, 1} {
+				m := NewModel(config.Default(), "", false, true)
+				m.screen, m.width, m.height = screen, geometry[0], geometry[1]
+				m.loading = false
+				m.source = library.SourceGames
+				placeholder := "Search games"
+				if screen == screenInfo {
+					placeholder = "Search Help"
+				}
+				render := func(m Model) string { return ansi.Strip(m.viewWithTopGutter(top).Content) }
+				if !strings.Contains(render(m), placeholder) {
+					t.Fatal("missing fixed field")
+				}
+				next, _ := m.Update(textKey("/"))
+				physical := next.(Model)
+				next, _ = physical.Update(textKey("a"))
+				physical = next.(Model)
+				virtual := m
+				if !virtual.openVirtualSearch() {
+					t.Fatal("keyboard unavailable")
+				}
+				next, _ = virtual.Update(GamepadMsg{Action: gamepad.ActionConfirm})
+				virtual = next.(Model)
+				fieldLine := func(view string) int {
+					for i, line := range strings.Split(view, "\n") {
+						if strings.Contains(line, "a▌") {
+							return i
+						}
+					}
+					return -1
+				}
+				pv, vv := render(physical), render(virtual)
+				if fieldLine(pv) < 0 || fieldLine(pv) != fieldLine(vv) || strings.Count(vv, "a▌") != 1 {
+					t.Fatalf("fixed field obscured or duplicated at %v screen %v top %d", geometry, screen, top)
+				}
+				if strings.Contains(pv, " CLEAR    APPLY ") || !strings.Contains(vv, " CLEAR    APPLY ") {
+					t.Fatal("wrong input surface")
+				}
+				next, _ = physical.Update(specialKey(tea.KeyEnter))
+				physical = next.(Model)
+				next, _ = virtual.Update(GamepadMsg{Action: gamepad.ActionMenu})
+				virtual = next.(Model)
+				if render(physical) != render(virtual) {
+					t.Fatal("accepted search differs by input device")
+				}
+				next, _ = virtual.Update(GamepadMsg{Action: gamepad.ActionBack})
+				virtual = next.(Model)
+				if virtual.screen != screen || virtual.search != "" || virtual.infoQuery != "" {
+					t.Fatal("Back did not clear filter first")
+				}
 			}
 		}
 	}
+}
+
+func TestFixedSearchIndicatorsAndHelpFooter(t *testing.T) {
 	m := NewModel(config.Default(), "", false, true)
 	m.loading = false
 	m.search = "Cave"
-	if got := ansi.Strip(m.renderSourceTabsCount(122, 32)); !strings.Contains(got, "SEARCH · Cave · 32 MATCHES") {
-		t.Fatalf("missing filter indicator: %q", got)
+	if got := ansi.Strip(m.renderSourceTabsCount(122, 32)); strings.Contains(got, "Cave") || !strings.Contains(got, "32 MATCHES") {
+		t.Fatalf("unexpected counter: %q", got)
 	}
 	m.letterJump = "A"
-	if got := ansi.Strip(m.renderSourceTabsCount(122, 32)); !strings.Contains(got, "INDEX · A") {
-		t.Fatalf("missing index indicator: %q", got)
+	if !strings.Contains(ansi.Strip(m.renderSearch(122)), "INDEX · A") {
+		t.Fatal("missing letter index")
+	}
+	if !strings.HasPrefix(ansi.Strip(m.renderInfoFooter(122)), "↑↓ SCROLL") {
+		t.Fatal("Help must advertise scrolling first")
 	}
 }
