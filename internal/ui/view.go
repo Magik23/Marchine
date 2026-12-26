@@ -186,7 +186,7 @@ func (m Model) footerGeometry(width, top int) (int, string) {
 	if m.controllerHints {
 		key = "VIEW+LT"
 	}
-	hint := shortcutSeparator + m.renderShortcutHint(shortcutHint{key, "FULLSCREEN"})
+	hint := shortcutSeparator + m.renderShortcutHint(shortcutHint{key, "FULL"})
 	return max(1, width-lipgloss.Width(hint)), hint
 }
 
@@ -1014,10 +1014,7 @@ func (m Model) renderFooter(width int) string {
 		if m.source == library.SourceArcade {
 			full = append(full, shortcutHint{controllerCategoryKey(), "CATEGORIES"})
 		}
-		if m.source != library.SourcePlaylists {
-			full = append(full, shortcutHint{controllerPlaylistSaveKey(), "SAVE TO PLAYLIST"})
-		}
-		full = append(full, shortcutHint{"VIEW+B", "SEARCH"})
+		full = append(full, shortcutHint{controllerSearchKey(), "SEARCH"})
 		if m.source == library.SourcePlaylists {
 			full = append(full, shortcutHint{"LB", "REMOVE"}, shortcutHint{"B", "BACK"})
 		}
@@ -1339,9 +1336,9 @@ func (m Model) renderInfoFooter(width int) string {
 		if m.infoSearching {
 			return m.renderPhysicalSearchFooter()
 		}
-		hints := []shortcutHint{{"↑↓", "SCROLL"}, {"VIEW+B", "SEARCH"}, {"B", "BACK"}}
+		hints := []shortcutHint{{"↑↓", "SCROLL"}, {controllerSearchKey(), "SEARCH"}, {"B", "BACK"}}
 		if !m.contextualHelpActive() {
-			hints = append(hints, shortcutHint{controllerSetupKey(), "SETUP"}, shortcutHint{"MENU", "ABOUT"})
+			hints = append(hints, shortcutHint{controllerSetupKey(), "SETUP"}, shortcutHint{controllerAboutKey(), "ABOUT"})
 		}
 		return m.renderShortcutHints(hints...)
 	}

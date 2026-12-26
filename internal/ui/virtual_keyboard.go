@@ -259,7 +259,7 @@ func (m Model) updateControllerPhysicalSearch(action gamepad.Action) (tea.Model,
 func (m Model) renderPhysicalSearchFooter() string {
 	return m.pickHints(
 		[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "CANCEL"}, {"CTRL+U", "CLEAR"}},
-		[]shortcutHint{{"VIEW+B", "KEYBOARD"}, {"A", "APPLY"}, {"B", "CANCEL"}},
+		[]shortcutHint{{controllerSearchKey(), "KEYBOARD"}, {"A", "APPLY"}, {"B", "CANCEL"}},
 	)
 }
 

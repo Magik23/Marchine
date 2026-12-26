@@ -81,7 +81,7 @@ This is an acceptance checklist, **not a claim that every step has been performe
 
 1. `Tab` / controller View cycles **ARCADE → GAMES → PLAYLISTS**. At the PLAYLISTS manager root, `Esc`/B does nothing; inside an opened playlist it returns to the manager.
 2. Create (`N`) and rename (`R`) a playlist, reject blank/duplicate names, and cancel naming with Esc. Empty collections are allowed.
-3. From both ARCADE and GAMES, save a highlighted game with `P` / View + Y to the **same existing playlist**. Verify the picker marks an already-added entry `[ADDED]`, does not duplicate it and leaves the user in the original source.
+3. From both ARCADE and GAMES, save a highlighted game with `P` / LB (Windows) / View + Y (Linux) to the **same existing playlist**. Verify the picker marks an already-added entry `[ADDED]`, does not duplicate it and leaves the user in the original source.
 4. Open that playlist and launch an available MAME game and a configured executable from the same mixed list. Search filters only the opened list; restarting retains the chosen order and both references.
 5. `D` removes an entry inside an opened playlist or a whole collection in the manager. Physical Y or Right then A explicitly confirms; NO is default, and N/Esc/B cancel. Underlying games, executable files, ROMs and GAMES entries are untouched.
 6. Remove a disposable configured GAMES entry referenced by a playlist; the missing item must remain `[UNAVAILABLE]` and must not launch another game. Reordering or editing other GAMES entries cannot retarget its reference.
@@ -107,7 +107,7 @@ restored sizes, 124×48 and large fullscreen/portrait grids:
 - Library remains two-column with progressive metadata columns; selected title,
   detail, status and both bottom panel borders are visible.
 - Original ASCII fightstick retains native glyph geometry and theme Accent;
-  stable vertical cropping or omission protects metadata on small grids.
+  graceful omission protects metadata on small grids.
 - All 22 themes remain legible; Signal themes coordinate the entire canvas;
   the original four retain legacy palette/canvas behavior.
 - Help, About, Categories, Setup and Library retain an anchored footer.
@@ -152,14 +152,14 @@ Before submitting/updating the AUR repository, confirm:
 
 ## HELP, appearance and controller search (development candidate)
 
-- Test HELP browsing and search at 80×34, default restored, fullscreen, portrait and after resizing. Verify Setup settings remain reachable, every directory section can be scrolled, no-match and clear behavior, Enter returns to a match and Esc restores the previous directory position.
-- Test F1 Help, F2 Setup, F3 Appearance and F9 About from each main section, including same-key return, text focus, unsaved Setup drafts and destructive confirmation. Verify View+LB opens Appearance and selection highlights only the label. Test Esc/B at each root, nested Back, NO default and direct exit cancellation. Cycle all 22 themes forward/backward, including rapid changes; check the temporary notice, restart persistence, save-failure feedback and legacy fixed/Signal matched canvas behavior.
-- On a real XInput controller, hold View first, tap B, release View and type in each open game list and HELP. Check D-pad/left stick repeat, X delete, Y space, LT/RT caret, LB case, RB symbols, Menu apply and B close/cancel; never launch or delete while editing. Verify existing View+Y, View+RB, View+Menu, View+X/A, standalone B/LB/RB/View/Menu, focus loss and neutral rearm.
+- Test HELP browsing and search at 80×34, default restored, fullscreen, portrait and after resizing. Verify Setup settings remain reachable, every directory section can be scrolled, single-character and multi-word matching, deletion back to one character, no-match and clear behavior, Enter returns to a match and Esc restores the previous directory position.
+- Test F1 Help, F2 Setup, F3 Appearance and F9 About from each main section, including same-key return, text focus, unsaved Setup drafts and destructive confirmation. Verify View+RB opens Appearance and selection highlights only the label. Test Esc/B at each root, nested Back, NO default and direct exit cancellation. Cycle all 22 themes forward/backward, including rapid changes; check the temporary notice, restart persistence, save-failure feedback and legacy fixed/Signal matched canvas behavior.
+- On a real XInput controller, tap Y and type in each open game list and HELP. Check D-pad/left stick repeat, X delete, Y space, LT/RT caret, LB case, RB symbols, Menu apply and B close/cancel; never launch or delete while editing. Verify LB saves to playlist without changing scope, View+Y emits no action, View+B opens About, standalone Menu does nothing outside contextual actions, View+RB, View+Menu, View+X/A, standalone B/LB/RB/View/Menu, focus loss and neutral rearm.
 - Recheck artwork omission/restoration, primary footer anchoring, native F11/rotation and ordinary launch/return. Qualify the shared code separately on Linux/Foot/evdev before synchronization; no Windows host or configuration changes in this iteration.
 
 ## Windows controller accessibility iteration
 
-- Verify F/LT switches only footer presentation; restart resets to keyboard hints. F stays literal in text. No automatic switching by input device. RT opens Setup; View+RT still toggles native fullscreen once per fresh press and suppresses Setup and source cycling. Test both release orders, focus loss, and holding LT/RT without repeats. D-pad/stick horizontal still previews letter jumps; all existing View chords survive.
+- Verify F/LT switches only footer presentation; restart resets to keyboard hints. F stays literal in text. No automatic switching by input device. View+LB opens Setup; RT opens Categories; View+RT rotates display; View+LT toggles native fullscreen once per fresh press and suppresses standalone hints and source cycling. Test both release orders, focus loss, and holding LT/RT without repeats. D-pad/stick horizontal still previews letter jumps; all existing View chords survive.
 - From the controller alone, configure both Arcade paths, apply each field, save the paths, then refresh (without accidentally saving any pending draft). Use mixed case, drive letters, backslashes, spaces, digits and symbols. Test moving the caret, inserting inside existing text, deleting, clearing, cancellation and physical keyboard/paste in the same field.
 - Manually add and edit a game with name, executable, arguments and working directory. Preview and select an import (including Steam on Windows). Verify validation failures retain editable text and never save until explicitly accepted. Create, rename, populate, open, resume and delete a disposable playlist.
 - For each game removal, Remove All, playlist removal/deletion and import confirmation: NO is selected initially, repeated A and held directions cannot authorize it, B cancels, fresh Right then A accepts. Verify the selected target remains fixed, including during an Arcade refresh. Physical Y/N/Esc retain their established behavior.

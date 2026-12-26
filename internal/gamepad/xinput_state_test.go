@@ -144,6 +144,7 @@ func TestXInputRemappedChords(t *testing.T) {
 		{xinputState{LT: 255}, ActionToggleFullscreen},
 		{xinputState{RT: 255}, ActionRotateDisplay},
 		{xinputState{Buttons: 0x8000}, ActionNone},
+		{xinputState{Buttons: 0x2000}, ActionAbout},
 	} {
 		var pad xinputPad
 		var got []Action

@@ -32,7 +32,7 @@ func TestSearchAndThemeSelectorChords(t *testing.T) {
 	for _, b := range []uint16{0, 0x20, 0x2020, 0x20, 0, 0x20, 0x120, 0x20, 0, 0x2000, 0, 0x100, 0} {
 		pad.sample(xinputState{Buttons: b}, time.Unix(0, 0), true, func(a Action) { got = append(got, a) })
 	}
-	want := []Action{ActionSearch, ActionOpenSetup, ActionBack, ActionHideNonArcade}
+	want := []Action{ActionAbout, ActionOpenSetup, ActionBack, ActionHideNonArcade}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v want %v", got, want)
 	}

@@ -98,7 +98,7 @@ func TestResponsiveScreens(t *testing.T) {
 						}
 					}
 					lines := strings.Split(plain, "\n")
-					if top == 0 && !strings.Contains(lines[dim.h-2], "F11 FULLSCREEN") {
+					if top == 0 && !strings.Contains(lines[dim.h-2], "F11 FULL") {
 						t.Fatalf("case %d: missing anchored native fullscreen hint", i)
 					}
 					if tc.mode == screenLibrary {
@@ -145,7 +145,7 @@ func TestNarrowFooterKeepsWholeActions(t *testing.T) {
 	if lipgloss.Width(footer) > 78 {
 		t.Fatal("footer exceeds terminal")
 	}
-	for _, want := range []string{"C CATEGORIES", "TAB SOURCE", "S SETUP", "Q QUIT", "F11 FULLSCREEN"} {
+	for _, want := range []string{"C CATEGORIES", "TAB SOURCE", "S SETUP", "Q QUIT", "F11 FULL"} {
 		if !strings.Contains(ansi.Strip(footer), want) {
 			t.Fatalf("compact footer lost action %q", want)
 		}

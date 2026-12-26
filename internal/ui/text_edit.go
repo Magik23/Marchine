@@ -217,9 +217,21 @@ func controllerCategoryKey() string {
 }
 func controllerPlaylistSaveKey() string {
 	if runtime.GOOS == "windows" {
-		return "Y"
+		return "LB"
 	}
 	return "VIEW+Y"
+}
+func controllerSearchKey() string {
+	if runtime.GOOS == "windows" {
+		return "Y"
+	}
+	return "VIEW+B"
+}
+func controllerAboutKey() string {
+	if runtime.GOOS == "windows" {
+		return "VIEW+B"
+	}
+	return "MENU"
 }
 func controllerAppearanceKey() string {
 	if runtime.GOOS == "windows" {

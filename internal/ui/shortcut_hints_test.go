@@ -95,3 +95,17 @@ func TestContextualSectionFooters(t *testing.T) {
 		t.Fatal("incorrect Appearance footer")
 	}
 }
+
+func TestLibraryFooterOmitsPlaylistSaveHint(t *testing.T) {
+	m := NewModel(config.Default(), "", false, true)
+	m.width, m.height = 160, 48
+	for _, source := range []library.Source{library.SourceArcade, library.SourceGames, library.SourcePlaylists} {
+		m.source = source
+		for _, controller := range []bool{false, true} {
+			m.controllerHints = controller
+			if strings.Contains(ansi.Strip(m.renderFooter(158)), "SAVE TO PLAYLIST") {
+				t.Fatalf("unexpected playlist save hint for %v (controller=%v)", source, controller)
+			}
+		}
+	}
+}

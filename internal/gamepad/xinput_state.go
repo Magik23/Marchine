@@ -96,13 +96,17 @@ func (p *xinputPad) sample(s xinputState, now time.Time, accept bool, emit func(
 		p.held[a] = heldAction{now.Add(330 * time.Millisecond)}
 		if p.chord.viewPressed && actions[ActionView] {
 			switch a {
-			case ActionToggleHints, ActionRightTrigger, ActionFaceY, ActionHideNonArcade:
+			case ActionToggleHints, ActionRightTrigger, ActionFaceY, ActionBack, ActionHideNonArcade:
 				p.chord.consumed = true
 				switch a {
 				case ActionToggleHints:
 					emit(ActionToggleFullscreen)
 				case ActionRightTrigger:
 					emit(ActionRotateDisplay)
+				case ActionFaceY:
+					// Reserved chord: consume View and Y without emitting an action.
+				case ActionBack:
+					emit(ActionAbout)
 				case ActionHideNonArcade:
 					emit(ActionOpenSetup)
 				}

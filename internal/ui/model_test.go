@@ -571,11 +571,15 @@ func TestHideNonArcadePreservesCategoryAndLiveCount(t *testing.T) {
 		}
 	}
 
-	// Controller LB and H use the same toggle handler.
+	// Windows LB saves to playlists; Linux retains the scope shortcut.
 	next, _ := m.Update(GamepadMsg{Action: gamepad.ActionHideNonArcade})
 	m = next.(Model)
-	if m.filter != "SHMUPS" || m.cfg.Arcade.HideJunk {
-		t.Fatal("controller LB should show non-arcade entries without leaving SHMUPS")
+	if m.filter != "SHMUPS" || m.cfg.Arcade.HideJunk != (runtime.GOOS == "windows") {
+		t.Fatal("unexpected platform LB scope behavior")
+	}
+	if runtime.GOOS == "windows" {
+		next, _ = m.Update(textKey("h"))
+		m = next.(Model)
 	}
 	next, _ = m.Update(textKey("h"))
 	m = next.(Model)
@@ -656,6 +660,13 @@ func TestHideNonArcadeKeepsSelectionAndFindsNearestSurvivor(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.name == "controller LB" && runtime.GOOS == "windows" {
+				m := tc.toggle(makeModel(4))
+				if m.cfg.Arcade.HideJunk || m.cursor != 4 {
+					t.Fatal("playlist LB changed scope or selection")
+				}
+				return
+			}
 			m := tc.toggle(makeModel(4))
 			g, ok := m.selected()
 			if !ok || g.ID != "mame:e" || m.cursor != 2 {
@@ -1083,8 +1094,15 @@ func TestViewChangesSourceAndMenuOpensCredits(t *testing.T) {
 	}
 	next, _ = m.Update(GamepadMsg{Action: gamepad.ActionMenu})
 	m = next.(Model)
+	if runtime.GOOS == "windows" {
+		if m.screen != screenLibrary && m.screen != screenPlaylists {
+			t.Fatal("standalone Menu changed section")
+		}
+		next, _ = m.Update(GamepadMsg{Action: gamepad.ActionAbout})
+		m = next.(Model)
+	}
 	if m.screen != screenCredits {
-		t.Fatal("standalone Menu should open Credits")
+		t.Fatal("About should open Credits")
 	}
 }
 

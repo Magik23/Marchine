@@ -219,7 +219,14 @@ func TestControllerImportAndPlaylistWorkflow(t *testing.T) {
 		t.Fatal("controller create/rename failed")
 	}
 	m.screen, m.source = screenLibrary, library.SourceGames
-	controllerSend(&m, gamepad.ActionFaceY)
+	if runtime.GOOS == "windows" {
+		controllerSend(&m, gamepad.ActionHideNonArcade)
+	} else {
+		controllerSend(&m, gamepad.ActionSaveToPlaylist)
+	}
+	if m.screen != screenPlaylistSave {
+		t.Fatal("playlist picker did not open")
+	}
 	controllerSend(&m, gamepad.ActionConfirm)
 	if len(m.cfg.Playlists[0].Items) != 1 {
 		t.Fatal("save destination failed")
@@ -295,7 +302,7 @@ func TestControllerFooterModesAndVirtualFieldGeometry(t *testing.T) {
 	}
 	controllerSend(&m, gamepad.ActionToggleHints)
 	m.openInfo()
-	if !strings.HasPrefix(ansi.Strip(m.renderInfoFooter(122)), "↑↓ SCROLL") || !strings.Contains(ansi.Strip(m.renderInfoFooter(122)), "VIEW+B SEARCH") {
+	if !strings.HasPrefix(ansi.Strip(m.renderInfoFooter(122)), "↑↓ SCROLL") || !strings.Contains(ansi.Strip(m.renderInfoFooter(122)), controllerSearchKey()+" SEARCH") {
 		t.Fatal("controller Help footer is incorrect")
 	}
 	if accessibilityModel(t).controllerHints {
@@ -377,5 +384,47 @@ func TestRemappedLibraryControls(t *testing.T) {
 	controllerSend(&m, gamepad.ActionOpenSetup)
 	if !m.virtualSearch || m.screen != screenGameEditor {
 		t.Fatal("Setup interrupted text input")
+	}
+}
+
+func TestSearchFaceButtonAndSingleCharacterHelp(t *testing.T) {
+	for _, screen := range []screenMode{screenLibrary, screenInfo} {
+		m := accessibilityModel(t)
+		if screen == screenInfo {
+			m.openInfo()
+		}
+		controllerSend(&m, gamepad.ActionFaceY)
+		if !m.virtualSearch {
+			t.Fatal("Y did not open search")
+		}
+		vkType(t, &m, "k")
+		if screen == screenInfo && len(m.infoRows(100, m.infoQuery)) == 0 {
+			t.Fatal("single-character Help search has no matches")
+		}
+		controllerSend(&m, gamepad.ActionFaceY)
+		if !m.virtualSearch || !strings.HasSuffix(*m.activeText(), " ") {
+			t.Fatal("contextual Y must insert space")
+		}
+		controllerSend(&m, gamepad.ActionBack)
+		if m.virtualSearch {
+			t.Fatal("B did not cancel")
+		}
+	}
+	m := accessibilityModel(t)
+	m.openInfo()
+	keyboardSend(&m, textKey("/"))
+	keyboardSend(&m, textKey("k"))
+	if len(m.infoRows(100, m.infoQuery)) == 0 {
+		t.Fatal("physical single-character search failed")
+	}
+	keyboardSend(&m, textKey("e"))
+	keyboardSend(&m, specialKey(tea.KeyBackspace))
+	if m.infoQuery != "k" || len(m.infoRows(100, m.infoQuery)) == 0 {
+		t.Fatal("deleting to one character lost results")
+	}
+	for _, q := range []string{"k", "K", "ke", "key", " key "} {
+		if !infoMatch(infoEntry{key: "R", detail: "Keyboard"}, q) {
+			t.Fatalf("query %q failed", q)
+		}
 	}
 }

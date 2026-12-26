@@ -100,8 +100,8 @@ func TestInfoDirectorySearchFocusAndReturn(t *testing.T) {
 	if m.infoSearching || m.infoHelpPage != 0 || m.infoQuery != "VIEW + B" {
 		t.Fatal("Enter did not retain directory filter")
 	}
-	if !infoMatch(infoEntry{key: "Shift+T"}, "t") || infoMatch(infoEntry{key: "R", detail: "Theme"}, "t") {
-		t.Fatal("single-key matching diverges from donor")
+	if !infoMatch(infoEntry{key: "Shift+T"}, "t") || !infoMatch(infoEntry{key: "R", detail: "Theme"}, "t") {
+		t.Fatal("single-character substring matching failed")
 	}
 }
 
@@ -311,7 +311,7 @@ func TestSectionInputParity(t *testing.T) {
 			}{
 				{textKey("i"), screenInfo}, {textKey("s"), screenSetup}, {textKey("o"), screenCredits},
 				{specialKey(tea.KeyF1), screenInfo}, {specialKey(tea.KeyF2), screenSetup}, {specialKey(tea.KeyF3), screenAppearance}, {specialKey(tea.KeyF9), screenCredits},
-				{GamepadMsg{Action: gamepad.ActionInfo}, screenInfo}, {GamepadMsg{Action: gamepad.ActionMenu}, screenCredits}, {GamepadMsg{Action: gamepad.ActionThemeSelector}, screenAppearance}, {GamepadMsg{Action: gamepad.ActionOpenSetup}, screenSetup},
+				{GamepadMsg{Action: gamepad.ActionInfo}, screenInfo}, {GamepadMsg{Action: gamepad.ActionAbout}, screenCredits}, {GamepadMsg{Action: gamepad.ActionThemeSelector}, screenAppearance}, {GamepadMsg{Action: gamepad.ActionOpenSetup}, screenSetup},
 			} {
 				// Arcade Setup intentionally reserves Menu for saving paths.
 				// That contextual override is exercised by the controller workflow test.
@@ -373,10 +373,10 @@ func TestArcadeFilterNotice(t *testing.T) {
 		t.Fatal("H did not announce all games")
 	}
 	oldID := m.themeNoticeID
-	next, cmd = m.Update(GamepadMsg{Action: gamepad.ActionHideNonArcade})
+	next, cmd = m.Update(textKey("h"))
 	m = next.(Model)
 	if cmd == nil || m.themeNotice != "ARCADE ONLY" || !m.cfg.Arcade.HideJunk {
-		t.Fatal("LB did not announce arcade only")
+		t.Fatal("H did not announce arcade only")
 	}
 	for _, top := range []int{0, 1} {
 		if !strings.Contains(ansi.Strip(m.viewWithTopGutter(top).Content), "ARCADE ONLY") {

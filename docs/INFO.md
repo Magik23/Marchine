@@ -17,20 +17,20 @@ The running release number appears at the right of the Info source bar, without 
 | `Enter` | A | Launch / Apply |
 | `Esc` | B | Back / Cancel |
 | `Tab` | View (tap) | Cycle ARCADE → GAMES → PLAYLISTS |
-| `P` | View + Y | Save highlighted ARCADE/GAMES title to an existing playlist |
-| `C` | Y | Arcade Categories |
+| `P` | LB (Windows) / View + Y (Linux) | Save highlighted ARCADE/GAMES title to an existing playlist |
+| `C` | RT (Windows) / Y (Linux) | Arcade Categories |
 | `I` | X | Info |
-| `O` | Menu | Credits |
-| `H` | LB | Hide Non-Arcade |
+| `O` | View+B (Windows) / Menu (Linux) | About |
+| `H` | LB (Linux only) | Hide Non-Arcade |
 | `T` | RB | Change theme |
 | `Q` | View + Menu | Quit |
 | Foot `Ctrl++` / `Ctrl+-` | View + X / View + A | Increase/decrease font size |
 | Foot `Ctrl+0` | — | Reset font size |
-| `/` | — | Search |
+| `/` | Y (Windows) / View+B (Linux) | Search |
 | `S` | — | Setup (ARCADE first, GAMES second) |
 | `R` | — | Refresh Arcade index only |
 
-The PLAYLISTS view exclusively creates, renames, opens, and deletes playlists; it can contain both ROMs and native games. When a playlist is open, its game list omits repeated `[ARCADE]` and `[GAMES]` suffixes; the selected game’s detail panel shows `SOURCE: ARCADE` or `SOURCE: GAMES` instead. Use `N` to create a playlist or `R` to rename one in its manager. From ARCADE or GAMES, `P` or View + Y selects an existing playlist destination. Inside a playlist, `D` requests removal of a *reference*; `D` in its manager requests deletion of the entire collection. Only **keyboard `Y`** confirms removal/deletion; `N`/`Esc` cancels. `Esc`/B returns from an opened playlist to its manager; at the top-level manager it does nothing (use Tab/View to switch sources). Removing a playlist or item never deletes ROMs, executables, or configured games. Naming requires keyboard text input. See the [PLAYLISTS user guide](../README.md#playlists).
+The PLAYLISTS view exclusively creates, renames, opens, and deletes playlists; it can contain both ROMs and native games. When a playlist is open, its game list omits repeated `[ARCADE]` and `[GAMES]` suffixes; the selected game’s detail panel shows `SOURCE: ARCADE` or `SOURCE: GAMES` instead. Use `N` to create a playlist or `R` to rename one in its manager. From ARCADE or GAMES, `P` or LB (Windows) / View + Y (Linux) selects an existing playlist destination. Inside a playlist, `D` requests removal of a *reference*; `D` in its manager requests deletion of the entire collection. Only **keyboard `Y`** confirms removal/deletion; `N`/`Esc` cancels. `Esc`/B returns from an opened playlist to its manager; at the top-level manager it does nothing (use Tab/View to switch sources). Removing a playlist or item never deletes ROMs, executables, or configured games. Naming requires keyboard text input. See the [PLAYLISTS user guide](../README.md#playlists).
 
 For controller font resizing, **hold View first** and tap **X** (larger) or **A** (smaller). The chord suppresses the standalone X/A actions and does not switch sources. View + Menu and View + RB preserve their separate chord behavior. Font zoom requires the focused Marchine Foot desktop window on Hyprland, using `hyprctl`; ordinary terminal font shortcuts work independently. Font changes are not saved between launches.
 

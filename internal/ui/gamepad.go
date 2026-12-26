@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"unicode"
@@ -35,8 +36,8 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 	// Physical XInput controls retain their contextual meaning in editors.
 	switch action {
 	case gamepad.ActionFaceY:
-		if m.screen == screenLibrary && m.activeText() == nil && !m.virtualSearch {
-			action = gamepad.ActionSaveToPlaylist
+		if (m.screen == screenLibrary || m.screen == screenInfo) && !m.virtualSearch {
+			action = gamepad.ActionSearch
 		} else {
 			action = gamepad.ActionCategories
 		}
@@ -198,8 +199,14 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 			return m.controllerOpenField(specialKey(tea.KeyEnter))
 		}
 	case screenLibrary:
-		if m.source == library.SourcePlaylists && action == gamepad.ActionHideNonArcade {
-			return m.Update(textKey("d"))
+		if action == gamepad.ActionHideNonArcade {
+			if m.source == library.SourcePlaylists {
+				return m.Update(textKey("d"))
+			}
+			if runtime.GOOS == "windows" {
+				m.openPlaylistSave()
+				return m, nil
+			}
 		}
 	case screenGameImportPreview:
 		switch action {
@@ -216,8 +223,12 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 		switch action {
 		case gamepad.ActionInfo:
 			return m.Update(specialKey(tea.KeyF1))
-		case gamepad.ActionMenu:
+		case gamepad.ActionAbout:
 			return m.Update(specialKey(tea.KeyF9))
+		case gamepad.ActionMenu:
+			if runtime.GOOS != "windows" {
+				return m.Update(specialKey(tea.KeyF9))
+			}
 		case gamepad.ActionThemeSelector:
 			return m.Update(specialKey(tea.KeyF3))
 		case gamepad.ActionOpenSetup:
@@ -391,10 +402,14 @@ func (m Model) gamepadKey(action gamepad.Action) (tea.KeyPressMsg, bool) {
 		}
 
 	case gamepad.ActionMenu:
-		return textKey("o"), true
+		if runtime.GOOS != "windows" {
+			return textKey("o"), true
+		}
 
 	case gamepad.ActionHideNonArcade:
-		return textKey("h"), true
+		if runtime.GOOS != "windows" {
+			return textKey("h"), true
+		}
 
 	case gamepad.ActionTheme:
 		return textKey("t"), true

@@ -7,7 +7,6 @@ import (
 	"runtime"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -25,6 +24,10 @@ func (m Model) infoDirectory() []infoEntry {
 	triggerHelp := "Prev / Next Letter (legacy Linux mapping; HELP: reference)"
 	if runtime.GOOS == "windows" {
 		triggerHelp = "Switch footer hints / Categories (outside text and confirmations)"
+	}
+	scopeKey, scopeHelp := "LB / RB", "Hide Non-Arcade / Next theme (except contextual actions)"
+	if runtime.GOOS == "windows" {
+		scopeKey, scopeHelp = "RB", "Next theme (except contextual actions)"
 	}
 	entries := []infoEntry{
 		{"DISPLAY", "Ctrl+ + / - / 0", "Font larger / smaller / reset (terminal)", "zoom"},
@@ -94,8 +97,8 @@ func (m Model) infoDirectory() []infoEntry {
 		{"CONTROLLER", "X", "Help", "help shortcuts directory"},
 		{"CONTROLLER", controllerCategoryKey(), "Categories (ARCADE)", ""},
 		{"CONTROLLER", "View", "Arcade / Games / Playlists; Appearance: switch columns", "source switch"},
-		{"CONTROLLER", "Menu", "About (except contextual saves and import/remove actions)", ""},
-		{"CONTROLLER", "LB / RB", "Hide Non-Arcade / Next theme (except contextual actions)", "appearance"},
+		{"CONTROLLER", controllerAboutKey(), "About", ""},
+		{"CONTROLLER", scopeKey, scopeHelp, "appearance"},
 		{"CONTROLLER", "LT / RT", triggerHelp, "footer setup index"},
 		{"CONTROLLER", "View + X / A", "Font Larger / Smaller", "zoom"},
 		{"CONTROLLER", controllerPlaylistSaveKey(), "Save to Playlist", ""},
@@ -103,7 +106,7 @@ func (m Model) infoDirectory() []infoEntry {
 		{"CONTROLLER", controllerRotationKey(), "Rotate display (platform dependent)", "portrait tate"},
 		{"CONTROLLER", controllerSetupKey(), "Setup", "configuration"},
 		{"CONTROLLER", controllerAppearanceKey(), "Appearance", "theme"},
-		{"CONTROLLER", "View + B", "Search library or HELP with virtual keyboard", "find filter text"},
+		{"CONTROLLER", controllerSearchKey(), "Search library or HELP with virtual keyboard", "find filter text"},
 		{"CONTROLLER", "", "Hold View first for face buttons. View/Menu/RB standalone fire on release.", "chord"},
 		{"CONTROLLER", "Menu", "Manual entry (import path); import confirmation (preview); remove all (Remove Game list)", ""},
 		{"CONTROLLER", "A / B", "Open keyboard for editable form field / cancel", "text path"},
@@ -130,16 +133,6 @@ func infoMatch(e infoEntry, query string) bool {
 	query = strings.TrimSpace(strings.ToLower(query))
 	if query == "" {
 		return true
-	}
-	if utf8.RuneCountInString(query) == 1 {
-		keys := strings.Split(e.key, " / ")
-		for _, key := range keys {
-			key = strings.ToLower(strings.TrimSpace(key))
-			if key == query || key == "shift+"+query {
-				return true
-			}
-		}
-		return false
 	}
 	compactKey := strings.ReplaceAll(e.key, " + ", "+")
 	return containsAll(strings.ToLower(strings.Join([]string{e.section, e.key, compactKey, e.detail, e.aliases}, " ")), query)
