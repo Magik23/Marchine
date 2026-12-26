@@ -319,16 +319,16 @@ func (m Model) renderGameImport(width, height int) string {
 func (m Model) renderGameImportFooter(width int) string {
 	if m.screen == screenGameImportPath {
 		return m.renderShortcutHintsFit(width,
-			[]shortcutHint{{"TYPE/PASTE", "PATH"}, {"ENTER", "PREVIEW"}, {"CTRL+U", "CLEAR"}, {"ESC", "BACK"}},
-			[]shortcutHint{{"ENTER", "PREVIEW"}, {"ESC", "BACK"}},
+			[]shortcutHint{{"TYPE/PASTE", "PATH"}, {"ENTER", "PREVIEW"}, {"CTRL+U", "CLEAR"}, {"ESC", "BACK"}, {"F1", "HELP"}},
+			[]shortcutHint{{"ENTER", "PREVIEW"}, {"ESC", "BACK"}, {"F1", "HELP"}},
 		)
 	}
 	if m.importConfirm {
 		return m.renderShortcutHints(shortcutHint{"Y", "YES"}, shortcutHint{"N", "NO"}, shortcutHint{"ESC", "CANCEL"})
 	}
 	return m.renderShortcutHintsFit(width,
-		[]shortcutHint{{"SPACE/ENTER", "TOGGLE"}, {"A", "ALL"}, {"N", "NONE"}, {"I / CTRL+S", "IMPORT"}, {"ESC", "BACK"}},
-		[]shortcutHint{{"SPACE/ENTER", "TOGGLE"}, {"I / CTRL+S", "IMPORT"}, {"ESC", "BACK"}},
+		[]shortcutHint{{"SPACE/ENTER", "TOGGLE"}, {"A", "ALL"}, {"N", "NONE"}, {"I / CTRL+S", "IMPORT"}, {"ESC", "BACK"}, {"F1", "HELP"}},
+		[]shortcutHint{{"SPACE/ENTER", "TOGGLE"}, {"I / CTRL+S", "IMPORT"}, {"ESC", "BACK"}, {"F1", "HELP"}},
 	)
 }
 

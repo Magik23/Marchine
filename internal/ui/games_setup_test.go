@@ -107,12 +107,12 @@ func TestSetupRefreshNeverSavesPendingArcadeEdits(t *testing.T) {
 func TestSetupAndRemovalShowConciseInstructions(t *testing.T) {
 	m := NewModel(config.Default(), "", false, false)
 	setup := ansiEscape.ReplaceAllString(m.renderSetup(122, 35), "")
-	for _, want := range []string{"ARCADE SETUP", "GAMES SETUP", "Ctrl+S saves paths", "R rescans library", "LIBRARY 0 games"} {
+	for _, want := range []string{"ARCADE SETUP", "GAMES SETUP", "LIBRARY 0 games"} {
 		if !strings.Contains(setup, want) {
 			t.Fatalf("Setup missing %q", want)
 		}
 	}
-	for _, forbidden := range []string{"Enter edits Arcade paths", "R saves and refreshes", "auto-detect", "Changes appear immediately in GAMES."} {
+	for _, forbidden := range []string{"Ctrl+S saves paths", "R rescans library", "Enter edits Arcade paths", "R saves and refreshes", "auto-detect", "Changes appear immediately in GAMES."} {
 		if strings.Contains(setup, forbidden) {
 			t.Fatalf("obsolete Setup hint %q", forbidden)
 		}

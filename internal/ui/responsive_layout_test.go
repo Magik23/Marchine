@@ -145,7 +145,7 @@ func TestNarrowFooterKeepsWholeActions(t *testing.T) {
 	if lipgloss.Width(footer) > 78 {
 		t.Fatal("footer exceeds terminal")
 	}
-	for _, want := range []string{"C CATEGORIES", "TAB SOURCE", "Q QUIT", "F11 FULLSCREEN"} {
+	for _, want := range []string{"C CATEGORIES", "TAB SOURCE", "S SETUP", "Q QUIT", "F11 FULLSCREEN"} {
 		if !strings.Contains(ansi.Strip(footer), want) {
 			t.Fatalf("compact footer lost action %q", want)
 		}

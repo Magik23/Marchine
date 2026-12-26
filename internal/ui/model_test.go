@@ -55,19 +55,19 @@ func TestGamesRemainFlat(t *testing.T) {
 	}
 }
 
-func TestCompactFooterKeepsInfoAndQuitEscapeHatches(t *testing.T) {
+func TestCompactFooterKeepsSetupHelpAndQuitEscapeHatches(t *testing.T) {
 	cfg := config.Default()
 	m := NewModel(cfg, "", false, true)
 	m.source = library.SourceArcade
 	footer := m.renderFooter(46)
 
-	for _, want := range []string{"I", "HELP", "Q", "QUIT"} {
+	for _, want := range []string{"S", "SETUP", "I", "HELP", "Q", "QUIT"} {
 		if !strings.Contains(footer, want) {
 			t.Fatalf("compact footer lost %q: %q", want, footer)
 		}
 	}
 
-	for _, forbidden := range []string{"THEME", "REINDEX", "SETUP", "CREDITS"} {
+	for _, forbidden := range []string{"THEME", "REINDEX", "CREDITS"} {
 		if strings.Contains(footer, forbidden) {
 			t.Fatalf("compact footer kept secondary control %q: %q", forbidden, footer)
 		}
@@ -157,7 +157,6 @@ func TestFrontFooterKeepsPrimaryActionsOnly(t *testing.T) {
 		"ROTATE",
 		"THEME",
 		"FILTER",
-		"SETUP",
 		"CREDITS",
 		"MARCHINE // GAME MACHINERY",
 	} {
@@ -171,6 +170,7 @@ func TestFrontFooterKeepsPrimaryActionsOnly(t *testing.T) {
 		"SOURCE",
 		"CATEGORIES",
 		"PLAY",
+		"SETUP",
 		"HELP",
 		"QUIT",
 	} {

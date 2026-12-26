@@ -387,3 +387,68 @@ func TestArcadeFilterNotice(t *testing.T) {
 		t.Fatal("filter notice did not expire")
 	}
 }
+
+func TestAppearanceColumnNavigation(t *testing.T) {
+	m := NewModel(config.Default(), "", false, true)
+	m.width, m.height = 124, 48
+	m.openAppearance()
+	cursors := m.appearanceCursor
+	for _, msg := range []tea.Msg{specialKey(tea.KeyRight), specialKey(tea.KeyLeft), specialKey(tea.KeyTab), GamepadMsg{Action: gamepad.ActionView}, GamepadMsg{Action: gamepad.ActionRight}, GamepadMsg{Action: gamepad.ActionLeft}} {
+		before := m.appearanceGroup
+		next, _ := m.Update(msg)
+		m = next.(Model)
+		if m.screen != screenAppearance || m.appearanceGroup != 1-before || m.appearanceCursor != cursors {
+			t.Fatalf("column navigation changed unexpected state: %v", msg)
+		}
+	}
+}
+
+func TestContextualHelpResumesOperation(t *testing.T) {
+	for _, screen := range []screenMode{screenSetup, screenGamePicker, screenGameEditor, screenGameImportPath, screenGameImportPreview, screenPlaylistName, screenPlaylistSave} {
+		for _, open := range []tea.Msg{specialKey(tea.KeyF1), GamepadMsg{Action: gamepad.ActionInfo}} {
+			m := NewModel(config.Default(), "", false, true)
+			m.width, m.height = 124, 48
+			m.screen = screen
+			m.setupEditing = screen == screenSetup
+			m.gameEditing = screen == screenGameEditor
+			m.setupBuffer, m.gameBuffer, m.importPattern, m.playlistName = "path draft", "game draft", "import draft", "playlist draft"
+			m.importCandidates = []importCandidate{{selected: true}}
+			m.importCursor, m.gamePickerCursor, m.playlistCursor = 0, 1, 2
+			m.overlayHistory = []screenMode{screenLibrary}
+			next, _ := m.Update(open)
+			m = next.(Model)
+			if !m.contextualHelpActive() {
+				t.Fatalf("screen %v: Help did not open", screen)
+			}
+			next, _ = m.Update(specialKey(tea.KeyF2))
+			m = next.(Model)
+			if !m.contextualHelpActive() {
+				t.Fatal("section switch abandoned nested operation")
+			}
+			next, _ = m.Update(specialKey(tea.KeyEscape))
+			m = next.(Model)
+			if m.screen != screen || len(m.overlayHistory) != 1 || m.setupBuffer != "path draft" || m.gameBuffer != "game draft" || m.importPattern != "import draft" || m.playlistName != "playlist draft" || !m.importCandidates[0].selected || m.gamePickerCursor != 1 || m.playlistCursor != 2 || m.setupEditing != (screen == screenSetup) || m.gameEditing != (screen == screenGameEditor) {
+				t.Fatalf("screen %v: operation not restored", screen)
+			}
+		}
+	}
+}
+
+func TestContextualHelpDoesNotStealImportOrConfirmation(t *testing.T) {
+	m := NewModel(config.Default(), "", false, false)
+	m.width, m.height = 124, 48
+	m.screen = screenGameImportPreview
+	m.importCandidates = []importCandidate{{selected: true}}
+	next, _ := m.Update(textKey("i"))
+	m = next.(Model)
+	if !m.importConfirm || m.screen != screenGameImportPreview {
+		t.Fatal("I no longer requests import confirmation")
+	}
+	for _, msg := range []tea.Msg{specialKey(tea.KeyF1), GamepadMsg{Action: gamepad.ActionInfo}} {
+		next, _ = m.Update(msg)
+		m = next.(Model)
+		if !m.importConfirm || m.screen != screenGameImportPreview {
+			t.Fatal("Help interrupted confirmation")
+		}
+	}
+}

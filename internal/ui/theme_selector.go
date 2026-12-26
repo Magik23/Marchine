@@ -66,7 +66,7 @@ func (m *Model) showTemporaryNotice(notice string) tea.Cmd {
 }
 
 func (m Model) canThemeShortcut() bool {
-	if m.searchMode || m.infoSearching || m.virtualSearch || m.exitPending ||
+	if m.contextualHelpActive() || m.searchMode || m.infoSearching || m.virtualSearch || m.exitPending ||
 		m.playlistRemovePending || m.playlistDeletePending || m.gameDeletePending ||
 		m.importConfirm || m.launching || m.rotating {
 		return false

@@ -85,6 +85,9 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 	if m.searchMode || m.infoSearching {
 		return m.updateControllerPhysicalSearch(action)
 	}
+	if action == gamepad.ActionInfo && (m.canOpenContextualHelp() || m.contextualHelpActive()) {
+		return m.Update(specialKey(tea.KeyF1))
+	}
 	// Use the same section routing as keyboard shortcuts, before local
 	// Appearance navigation. Contextual form actions remain below.
 	if m.canThemeShortcut() {
@@ -107,6 +110,8 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 			return m.updateAppearance(specialKey(tea.KeyLeft))
 		case gamepad.ActionRight:
 			return m.updateAppearance(specialKey(tea.KeyRight))
+		case gamepad.ActionView:
+			return m.updateAppearance(specialKey(tea.KeyTab))
 		case gamepad.ActionConfirm:
 			return m.updateAppearance(specialKey(tea.KeyEnter))
 		case gamepad.ActionBack:

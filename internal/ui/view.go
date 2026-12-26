@@ -112,7 +112,7 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 		bodyH := availableBodyHeight(contentHeight, top, 12, header, tabs, footer)
 		parts = []string{header, tabs, m.renderGameImport(contentWidth, bodyH), footer}
 	case screenAppearance:
-		footer := finishFooter(m.renderShortcutHintsFit(footerWidth, []shortcutHint{{"←/→", "LISTS"}, {"ENTER", "APPLY"}, {"ESC", "BACK"}}))
+		footer := finishFooter(m.renderShortcutHintsFit(footerWidth, []shortcutHint{{"ENTER", "APPLY"}, {"ESC", "BACK"}, {"I", "HELP"}}))
 		bodyH := availableBodyHeight(contentHeight, top, 12, header, tabs, footer)
 		parts = []string{header, tabs, m.renderAppearance(contentWidth, bodyH), footer}
 	case screenInfo:
@@ -681,8 +681,8 @@ func (m Model) renderCategoryBox(height int) string {
 
 func (m Model) renderCategoriesFooter(width int) string {
 	return m.renderShortcutHintsFit(width,
-		[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "BACK"}, {"S", "SETUP"}},
-		[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "BACK"}},
+		[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "BACK"}, {"S", "SETUP"}, {"I", "HELP"}},
+		[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "BACK"}, {"I", "HELP"}},
 	)
 }
 
@@ -1027,7 +1027,11 @@ func (m Model) renderFooter(width int) string {
 	if m.source == library.SourcePlaylists {
 		full = append(full, shortcutHint{"D", "REMOVE"}, shortcutHint{"ESC", "BACK"})
 	}
-	full = append(full, shortcutHint{"TAB", "SOURCE"}, shortcutHint{"I", "HELP"}, shortcutHint{"Q", "QUIT"})
+	full = append(full, shortcutHint{"TAB", "SOURCE"})
+	if m.source != library.SourcePlaylists {
+		full = append(full, shortcutHint{"S", "SETUP"})
+	}
+	full = append(full, shortcutHint{"I", "HELP"}, shortcutHint{"Q", "QUIT"})
 	return m.renderShortcutHints(full...)
 }
 
@@ -1145,11 +1149,9 @@ func (m Model) renderSetup(width, height int) string {
 		),
 	)
 
-	b.WriteByte('\n')
-	b.WriteByte('\n')
-	b.WriteString(m.renderShortcutHints(shortcutHint{"Ctrl+S", "saves paths"}, shortcutHint{"R", "rescans library."}))
 	b.WriteString("\n\n")
 	if height >= 34 {
+		b.WriteByte('\n')
 		b.WriteString(muted.Render(strings.Repeat("─", innerW)))
 		b.WriteString("\n\n")
 	}
@@ -1196,11 +1198,9 @@ func (m Model) renderSetup(width, height int) string {
 	room := height - 4 - lipgloss.Height(body)
 	if room > 0 {
 		body = strings.Replace(body, "\n"+muted.Render("CONFIG "), "\n\n"+muted.Render("CONFIG "), 1)
-		room--
 	}
-	if room > 0 {
-		hint := m.renderShortcutHints(shortcutHint{"Ctrl+S", "saves paths"}, shortcutHint{"R", "rescans library."})
-		body = strings.Replace(body, "\n\n"+hint, "\n\n\n"+hint, 1)
+	if room > 1 {
+		body = strings.Replace(body, "\n"+muted.Render("PRIMARY ROM PATH · "), "\n\n"+muted.Render("PRIMARY ROM PATH · "), 1)
 	}
 
 	return panel.
@@ -1298,21 +1298,24 @@ func (m Model) renderSetupField(
 func (m Model) renderSetupFooter(width int) string {
 	if m.setupEditing {
 		return m.renderShortcutHintsFit(width,
-			[]shortcutHint{{"ENTER", "APPLY"}, {"CTRL+S", "SAVE"}, {"CTRL+SHIFT+V", "PASTE"}, {"ESC", "CANCEL"}},
-			[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "CANCEL"}},
+			[]shortcutHint{{"ENTER", "APPLY"}, {"CTRL+S", "SAVE"}, {"CTRL+SHIFT+V", "PASTE"}, {"ESC", "CANCEL"}, {"F1", "HELP"}},
+			[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "CANCEL"}, {"F1", "HELP"}},
 		)
 	}
 	if m.setupField >= setupFieldAddGame {
 		return m.renderShortcutHints(
-			shortcutHint{"ENTER", "SELECT"}, shortcutHint{"I", "HELP"}, shortcutHint{"ESC", "BACK"},
+			shortcutHint{"ENTER", "SELECT"}, shortcutHint{"ESC", "BACK"}, shortcutHint{"I", "HELP"},
 		)
 	}
-	return m.renderShortcutHints(shortcutHint{"ENTER", "EDIT"}, shortcutHint{"CTRL+S", "SAVE"}, shortcutHint{"R", "REFRESH"}, shortcutHint{"I", "HELP"}, shortcutHint{"ESC", "BACK"})
+	return m.renderShortcutHints(shortcutHint{"ENTER", "EDIT"}, shortcutHint{"CTRL+S", "SAVE"}, shortcutHint{"R", "REFRESH"}, shortcutHint{"ESC", "BACK"}, shortcutHint{"I", "HELP"})
 }
 
 func (m Model) renderInfoFooter(width int) string {
 	if m.infoSearching {
 		return m.renderShortcutHints(shortcutHint{"ENTER", "DONE"}, shortcutHint{"ESC", "CANCEL"}, shortcutHint{"CTRL+U", "CLEAR"})
+	}
+	if m.contextualHelpActive() {
+		return m.renderShortcutHints(shortcutHint{"/", "SEARCH"}, shortcutHint{"ESC", "BACK"})
 	}
 	return m.renderShortcutHints(
 		shortcutHint{"/", "SEARCH"}, shortcutHint{"ESC", "BACK"},
@@ -1422,7 +1425,7 @@ func (m Model) renderCredits(width, height int) string {
 
 func (m Model) renderCreditsFooter(width int) string {
 	return m.renderShortcutHints(
-		shortcutHint{"ESC", "BACK"}, shortcutHint{"S", "SETUP"}, shortcutHint{"I", "HELP"},
+		shortcutHint{"ESC", "BACK"}, shortcutHint{"I", "HELP"},
 	)
 }
 

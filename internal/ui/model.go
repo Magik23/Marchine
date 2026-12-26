@@ -434,6 +434,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
+		// F1 is safe during text entry; I remains literal text or Import.
+		if m.contextualHelpActive() && !m.infoSearching && !m.virtualSearch {
+			if key := msg.String(); key == "f1" || key == "i" || key == "I" {
+				if !msg.Key().IsRepeat {
+					m.closeOverlay()
+				}
+				return m, nil
+			}
+		}
+		if m.canOpenContextualHelp() && (msg.String() == "f1" || (m.contextualHelpUsesI() && (msg.String() == "i" || msg.String() == "I"))) {
+			if !msg.Key().IsRepeat {
+				m.openInfo()
+			}
+			return m, nil
+		}
 		if m.canThemeShortcut() {
 			var target screenMode
 			switch msg.String() {
@@ -852,6 +867,35 @@ func (m *Model) switchSection(target screenMode) {
 	case screenCredits:
 		m.openCredits()
 	}
+}
+
+// Nested Help suspends an operation without replacing its drafts or history.
+func (m Model) contextualHelpActive() bool {
+	if m.screen != screenInfo || len(m.overlayHistory) == 0 {
+		return false
+	}
+	switch m.overlayHistory[len(m.overlayHistory)-1] {
+	case screenSetup, screenGamePicker, screenGameEditor, screenGameImportPath, screenGameImportPreview, screenPlaylistName, screenPlaylistSave:
+		return true
+	}
+	return false
+}
+
+func (m Model) canOpenContextualHelp() bool {
+	if m.exitPending || m.gameDeletePending || m.importConfirm || m.playlistDeletePending || m.playlistRemovePending || m.launching || m.rotating {
+		return false
+	}
+	switch m.screen {
+	case screenSetup:
+		return m.setupEditing
+	case screenGamePicker, screenGameEditor, screenGameImportPath, screenGameImportPreview, screenPlaylistName, screenPlaylistSave:
+		return true
+	}
+	return false
+}
+
+func (m Model) contextualHelpUsesI() bool {
+	return m.screen == screenGamePicker || (m.screen == screenGameEditor && !m.gameEditing) || m.screen == screenPlaylistSave
 }
 
 func (m *Model) openInfo() {

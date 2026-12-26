@@ -6,6 +6,8 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/magik23/marchine/internal/config"
+	"github.com/magik23/marchine/internal/library"
 )
 
 func TestShortcutHintsAcrossThemes(t *testing.T) {
@@ -65,12 +67,31 @@ func TestSetupFooterFollowsSelectedSection(t *testing.T) {
 	m := Model{theme: ThemeByName("violet")}
 	for field := setupFieldMAME; field < setupFieldCount; field++ {
 		m.setupField = field
-		want := "ENTER EDIT  ·  CTRL+S SAVE  ·  R REFRESH  ·  I HELP  ·  ESC BACK"
+		want := "ENTER EDIT  ·  CTRL+S SAVE  ·  R REFRESH  ·  ESC BACK  ·  I HELP"
 		if field >= setupFieldAddGame {
-			want = "ENTER SELECT  ·  I HELP  ·  ESC BACK"
+			want = "ENTER SELECT  ·  ESC BACK  ·  I HELP"
 		}
 		if got := ansi.Strip(m.renderSetupFooter(122)); got != want {
 			t.Fatalf("field %d: got %q, want %q", field, got, want)
 		}
+	}
+}
+
+func TestContextualSectionFooters(t *testing.T) {
+	m := NewModel(config.Default(), "", false, true)
+	m.width, m.height = 160, 48
+	for _, source := range []library.Source{library.SourceArcade, library.SourceGames, library.SourcePlaylists} {
+		m.source = source
+		if got := strings.Contains(ansi.Strip(m.renderFooter(158)), "S SETUP"); got != (source != library.SourcePlaylists) {
+			t.Fatalf("unexpected Setup hint for %v", source)
+		}
+	}
+	if strings.Contains(ansi.Strip(m.renderCreditsFooter(158)), "S SETUP") || !strings.Contains(ansi.Strip(m.renderInfoFooter(158)), "S SETUP") {
+		t.Fatal("incorrect About/Help Setup hints")
+	}
+	m.openAppearance()
+	view := ansi.Strip(m.View().Content)
+	if strings.Contains(view, "←/→ LISTS") || !strings.Contains(view, "ENTER APPLY") {
+		t.Fatal("incorrect Appearance footer")
 	}
 }

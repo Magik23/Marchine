@@ -545,20 +545,20 @@ func (m Model) renderGamePickerFooter(width int) string {
 	}
 	if m.gamePickerAction == setupFieldRemoveGame {
 		return m.renderShortcutHintsFit(width,
-			[]shortcutHint{{"ENTER", "REMOVE"}, {"A/MENU", "REMOVE ALL"}, {"ESC", "BACK"}},
+			[]shortcutHint{{"ENTER", "REMOVE"}, {"A/MENU", "REMOVE ALL"}, {"ESC", "BACK"}, {"I", "HELP"}},
 		)
 	}
-	return m.renderShortcutHints(shortcutHint{"ENTER", "EDIT"}, shortcutHint{"ESC", "BACK"})
+	return m.renderShortcutHints(shortcutHint{"ENTER", "EDIT"}, shortcutHint{"ESC", "BACK"}, shortcutHint{"I", "HELP"})
 }
 
 func (m Model) renderGameEditorFooter(width int) string {
 	if m.gameEditing {
 		return m.renderShortcutHintsFit(width,
-			[]shortcutHint{{"ENTER", "APPLY"}, {"CTRL+S", "SAVE"}, {"CTRL+SHIFT+V", "PASTE"}, {"ESC", "CANCEL"}},
-			[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "CANCEL"}},
+			[]shortcutHint{{"ENTER", "APPLY"}, {"CTRL+S", "SAVE"}, {"CTRL+SHIFT+V", "PASTE"}, {"ESC", "CANCEL"}, {"F1", "HELP"}},
+			[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "CANCEL"}, {"F1", "HELP"}},
 		)
 	}
 	return m.renderShortcutHintsFit(width,
-		[]shortcutHint{{"ENTER", "EDIT"}, {"CTRL+S", "SAVE GAME"}, {"ESC", "CANCEL"}},
+		[]shortcutHint{{"ENTER", "EDIT"}, {"CTRL+S", "SAVE GAME"}, {"ESC", "CANCEL"}, {"I", "HELP"}},
 	)
 }
