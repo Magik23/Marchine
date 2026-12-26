@@ -79,3 +79,5 @@ func executableHint() string { return `C:\Games\Example\Game.exe` }
 func nativeFontZoom(increase bool) (bool, error) { return true, winhost.ZoomFont(increase) }
 
 func platformRotateDisplay() error { return winhost.RotateDisplay() }
+
+func nativeToggleFullscreen() error { return winhost.ToggleFullscreen() }

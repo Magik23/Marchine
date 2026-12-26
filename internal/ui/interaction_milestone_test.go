@@ -95,11 +95,10 @@ func TestInfoDirectorySearchFocusAndReturn(t *testing.T) {
 	if len(rows) == 0 {
 		t.Fatal("missing controller search result")
 	}
-	entry := rows[0].entry
 	next, _ = m.Update(specialKey(tea.KeyEnter))
 	m = next.(Model)
-	if m.infoSearching || m.infoHelpPage != m.infoPageFor(entry) {
-		t.Fatal("Enter did not jump to directory match")
+	if m.infoSearching || m.infoHelpPage != 0 || m.infoQuery != "VIEW + B" {
+		t.Fatal("Enter did not retain directory filter")
 	}
 	if !infoMatch(infoEntry{key: "Shift+T"}, "t") || infoMatch(infoEntry{key: "R", detail: "Theme"}, "t") {
 		t.Fatal("single-key matching diverges from donor")
@@ -122,14 +121,16 @@ func TestVirtualKeyboardOwnsControllerAndFits(t *testing.T) {
 				view := m.viewWithTopGutter(top).Content
 				plain := ansi.Strip(view)
 				if lipgloss.Width(view) != size[0] || lipgloss.Height(view) != size[1] ||
-					!strings.Contains(plain, "Menu Done") || !strings.Contains(plain, "CLEAR") {
+					!strings.Contains(plain, "MENU APPLY") || !strings.Contains(plain, "CLEAR") {
 					t.Fatalf("keyboard clipped at %v/top%d:\n%s", size, top, plain)
 				}
 				if screen == screenInfo && strings.Contains(plain, "QUICK SETTINGS") {
 					t.Fatal("Help contains removed settings")
 				}
 			}
-			m.virtualKey = 20 // A
+			if m.virtualKey != 0 || virtualKeys[m.virtualKey] != "A" {
+				t.Fatal("keyboard must start on A")
+			}
 			next, cmd := m.Update(GamepadMsg{Action: gamepad.ActionConfirm})
 			m = next.(Model)
 			if cmd != nil || m.launching || (screen == screenInfo && m.infoQuery != "a") ||
@@ -449,6 +450,76 @@ func TestContextualHelpDoesNotStealImportOrConfirmation(t *testing.T) {
 		m = next.(Model)
 		if !m.importConfirm || m.screen != screenGameImportPreview {
 			t.Fatal("Help interrupted confirmation")
+		}
+	}
+}
+
+func TestHelpAppliedFilterLifecycle(t *testing.T) {
+	for _, virtual := range []bool{false, true} {
+		m := NewModel(config.Default(), "", false, true)
+		m.width, m.height = 124, 48
+		m.openInfo()
+		send := func(msg tea.Msg) { next, _ := m.Update(msg); m = next.(Model) }
+		open := func() {
+			if virtual {
+				send(GamepadMsg{Action: gamepad.ActionSearch})
+			} else {
+				send(textKey("/"))
+			}
+		}
+		apply := func() {
+			if virtual {
+				send(GamepadMsg{Action: gamepad.ActionMenu})
+			} else {
+				send(specialKey(tea.KeyEnter))
+			}
+		}
+		open()
+		send(tea.PasteMsg{Content: "playlist"})
+		apply()
+		if m.infoSearching || m.virtualSearch || m.infoQuery != "playlist" || m.infoHelpPage != 0 {
+			t.Fatal("filter not applied")
+		}
+		w, h := m.infoGeometry()
+		rows := m.infoRows(w-6, m.infoQuery)
+		if len(rows) == 0 || len(rows) >= len(m.infoRows(w-6, "")) {
+			t.Fatal("expected subset")
+		}
+		send(specialKey(tea.KeyEnd))
+		if m.infoHelpPage != infoPageStart(len(rows), len(rows), m.infoCapacity(w, h)) {
+			t.Fatal("filtered scrolling not clamped")
+		}
+		origin := m.infoPageAnchor()
+		open()
+		if m.infoQuery != "playlist" {
+			t.Fatal("applied query not restored")
+		}
+		m.infoQuery = "no-such-shortcut-xyz"
+		send(tea.WindowSizeMsg{Width: 80, Height: 34})
+		if virtual {
+			send(GamepadMsg{Action: gamepad.ActionBack})
+		} else {
+			send(specialKey(tea.KeyEscape))
+		}
+		if m.infoQuery != "playlist" || m.infoHelpPage != m.infoRestorePage(origin) {
+			t.Fatal("cancel lost filter or anchor")
+		}
+		open()
+		m.infoQuery = ""
+		apply()
+		if m.infoQuery != "" || m.infoHelpPage != 0 {
+			t.Fatal("clear did not restore reference")
+		}
+		open()
+		m.infoQuery = "no-such-shortcut-xyz"
+		apply()
+		if !strings.Contains(ansi.Strip(m.renderInfo(80, 20)), "No matching shortcuts") {
+			t.Fatal("missing empty result state")
+		}
+		send(specialKey(tea.KeyEscape))
+		m.openInfo()
+		if m.infoQuery != "" || m.infoHelpPage != 0 {
+			t.Fatal("new Help session retained filter")
 		}
 	}
 }

@@ -53,3 +53,5 @@ func executableHint() string { return "Native binary / script / runner (wine, et
 func nativeFontZoom(_ bool) (bool, error) { return false, nil }
 
 func platformRotateDisplay() error { return exec.Command("hypr-rotate").Run() }
+
+func nativeToggleFullscreen() error { return nil }

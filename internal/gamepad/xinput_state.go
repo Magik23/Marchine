@@ -11,9 +11,10 @@ type xinputState struct {
 
 type heldAction struct{ next time.Time }
 type xinputPad struct {
-	ready bool
-	held  map[Action]heldAction
-	chord shortcutChordState
+	ready             bool
+	held              map[Action]heldAction
+	chord             shortcutChordState
+	fullscreenTrigger bool
 }
 
 func xinputActions(s xinputState) map[Action]bool {
@@ -80,6 +81,9 @@ func (p *xinputPad) sample(s xinputState, now time.Time, accept bool, emit func(
 			continue
 		}
 		if was {
+			if a == ActionNextLetter && p.fullscreenTrigger {
+				continue
+			}
 			if repeatAction(a) && !now.Before(h.next) {
 				emit(a)
 				p.held[a] = heldAction{now.Add(85 * time.Millisecond)}
@@ -87,6 +91,12 @@ func (p *xinputPad) sample(s xinputState, now time.Time, accept bool, emit func(
 			continue
 		}
 		p.held[a] = heldAction{now.Add(330 * time.Millisecond)}
+		if a == ActionNextLetter && p.chord.viewPressed && actions[ActionView] {
+			p.fullscreenTrigger = true
+			p.chord.consumed = true
+			emit(ActionToggleFullscreen)
+			continue
+		}
 		if chordButton(a) {
 			if out, ok := p.chord.handle(a, true); ok {
 				emit(out)
@@ -109,6 +119,9 @@ func (p *xinputPad) sample(s xinputState, now time.Time, accept bool, emit func(
 			continue
 		}
 		delete(p.held, a)
+		if a == ActionNextLetter {
+			p.fullscreenTrigger = false
+		}
 		if chordButton(a) {
 			if out, ok := p.chord.handle(a, false); ok {
 				emit(out)

@@ -117,6 +117,11 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 		parts = []string{header, tabs, m.renderAppearance(contentWidth, bodyH), footer}
 	case screenInfo:
 		footer := finishFooter(m.renderInfoFooter(footerWidth))
+		if m.infoSearching {
+			base := m
+			base.infoSearching = false
+			footer = finishFooter(base.renderInfoFooter(footerWidth))
+		}
 		bodyH := availableBodyHeight(contentHeight, top, 12, header, tabs, footer)
 		parts = []string{header, tabs, m.renderInfo(contentWidth, bodyH), footer}
 	case screenCredits:
@@ -124,25 +129,32 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 		bodyH := availableBodyHeight(contentHeight, top, 12, header, tabs, footer)
 		parts = []string{header, tabs, m.renderCredits(contentWidth, bodyH), footer}
 	default:
-		search := m.renderSearch(contentWidth)
 		footer := finishFooter(m.renderFooter(footerWidth))
+		if m.searchMode {
+			base := m.librarySearchOrigin()
+			footer = finishFooter(base.renderFooter(footerWidth))
+		}
 		if categories {
 			footer = finishFooter(m.renderCategoriesFooter(footerWidth))
 		}
 
-		// Five vertical blocks produce four separator rows. Count those rows
-		// explicitly; older builds accidentally let the main area run long.
-		blocks := []string{header, tabs, search}
-		if m.virtualSearch && m.searchMode {
-			blocks = append(blocks, m.renderVirtualKeyboard(contentWidth))
-		}
-		mainH := availableBodyHeight(contentHeight, top, 9, append(blocks, footer)...)
+		// Search is an overlay; the library owns the recovered rows.
+		blocks := []string{header, tabs}
+		// Preserve the established footer breathing room after removing the search block.
+		mainH := availableBodyHeight(contentHeight-1, top, 9, append(blocks, footer)...)
 		parts = append(blocks, m.renderMainItemsWithArtwork(contentWidth, mainH, items, lipgloss.Height(header) > 1), footer)
 	}
 
 	// Every screen owns the same fixed-height inner viewport. The final footer
 	// is anchored to the last row of that viewport so moving between Library,
 	// Info, Credits, Categories and Setup can never make the bottom menu jump.
+	if m.searchMode || m.infoSearching {
+		if m.virtualSearch {
+			parts[len(parts)-1] = finishFooter(m.renderVirtualSearchFooter())
+		} else {
+			parts[len(parts)-1] = finishFooter(m.renderShortcutHints(shortcutHint{"ENTER", "APPLY"}, shortcutHint{"ESC", "CANCEL"}, shortcutHint{"CTRL+U", "CLEAR"}))
+		}
+	}
 	content := composePage(parts, contentHeight, top == 0)
 	content = frameViewportWithTop(content, w, h, top)
 	if categories {
@@ -150,9 +162,12 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 		content = centerOverlay(content, box, w, h)
 	}
 
+	if m.searchMode || m.infoSearching {
+		content = centerOverlay(content, m.renderSearchBox(contentWidth), w, h)
+	}
 	if m.exitPending {
 		content = m.renderExit(content, w, h)
-	} else {
+	} else if !m.searchMode && !m.infoSearching {
 		content = m.renderThemeNotice(content, w, lipgloss.Height(parts[len(parts)-1]))
 	}
 	v := tea.NewView(content)
@@ -492,7 +507,18 @@ func (m Model) renderSourceTabsCount(width, gameCount int) string {
 		counter = groupedCount(count) + " " + label
 	}
 	if counter != "" {
-		// Don't overlap the tabs or an arcade indexing message.
+		room := width - lipgloss.Width(line) - lipgloss.Width(counter) - counterRightInset - 2
+		if m.screen == screenLibrary && room > 0 {
+			indicator := ""
+			if m.letterJump != "" {
+				indicator = "INDEX · " + m.letterJump
+			} else if strings.TrimSpace(m.search) != "" {
+				indicator = "SEARCH · " + m.search
+			}
+			if indicator != "" && room >= 13 {
+				counter = trim(indicator, room-3) + " · " + counter
+			}
+		}
 		if gap := width - lipgloss.Width(line) - lipgloss.Width(counter) - counterRightInset; gap >= 2 {
 			line += strings.Repeat(" ", gap) + muted.Render(counter) + strings.Repeat(" ", counterRightInset)
 		}
@@ -686,73 +712,6 @@ func (m Model) renderCategoriesFooter(width int) string {
 	)
 }
 
-func (m Model) renderSearch(width int) string {
-	t := m.theme
-
-	border := lipgloss.NewStyle().
-		Foreground(t.Border)
-
-	promptStyle := lipgloss.NewStyle().
-		Foreground(t.Accent2)
-
-	textStyle := lipgloss.NewStyle().
-		Foreground(t.Text)
-
-	muted := lipgloss.NewStyle().
-		Foreground(t.Muted)
-
-	accent := lipgloss.NewStyle().
-		Foreground(t.Accent).
-		Bold(true)
-
-	cursorStyle := lipgloss.NewStyle().
-		Foreground(t.Accent).
-		Bold(true)
-
-	var inside string
-
-	if m.letterJump != "" {
-		inside = promptStyle.Render("INDEX · ") +
-			accent.Render(m.letterJump)
-	} else {
-		q := m.search
-
-		if q == "" && !m.searchMode {
-			q = "Search games"
-			textStyle = muted
-		}
-
-		cursor := ""
-
-		if m.searchMode {
-			cursor = cursorStyle.Render("▌")
-		}
-
-		inside = textStyle.Render(tailFit(q, width-4-lipgloss.Width(cursor))) +
-			cursor
-	}
-
-	insideW := max(8, width-2)
-
-	spaces := max(
-		0,
-		insideW-1-lipgloss.Width(inside),
-	)
-
-	return border.Render(
-		"┌"+strings.Repeat("─", insideW)+"┐",
-	) + "\n" +
-		border.Render("│") +
-		" " +
-		inside +
-		strings.Repeat(" ", spaces) +
-		border.Render("│") +
-		"\n" +
-		border.Render(
-			"└"+strings.Repeat("─", insideW)+"┘",
-		)
-}
-
 // Metadata-only panels return space to the name-first list.
 func mainPanelWidths(width int, artwork bool) (left, right int) {
 	right = min(48, max(32, width*30/100), width-46)
@@ -771,6 +730,10 @@ func (m Model) renderMainItemsWithArtwork(width, height int, items []library.Gam
 	ok := m.cursor >= 0 && m.cursor < len(items)
 	if ok {
 		g = items[m.cursor]
+	}
+	// Keep the original detail panel and its artwork stable during either search mode.
+	if m.searchMode {
+		g, ok = m.librarySearchOrigin().selected()
 	}
 	// Decide using the same detail rows that will actually be rendered.
 	_, artH := sculptureDimensions()
@@ -1011,7 +974,7 @@ func (m Model) detailGameLines(width int, g library.Game, ok bool) []string {
 
 func (m Model) renderFooter(width int) string {
 	if m.searchMode {
-		return m.renderShortcutHints(shortcutHint{"ENTER", "DONE"}, shortcutHint{"ESC", "BACK"}, shortcutHint{"CTRL+U", "CLEAR"})
+		return m.renderShortcutHints(shortcutHint{"ENTER", "APPLY"}, shortcutHint{"ESC", "CANCEL"}, shortcutHint{"CTRL+U", "CLEAR"})
 	}
 	if m.source == library.SourcePlaylists && m.playlistRemovePending {
 		return m.renderShortcutHints(shortcutHint{"Y", "REMOVE"}, shortcutHint{"N/ESC", "CANCEL"})

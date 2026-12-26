@@ -476,9 +476,6 @@ func TestWideComponentsUseFullAllocatedWidth(t *testing.T) {
 	m := NewModel(cfg, "", false, true)
 	m.source = library.SourceArcade
 	const w = 120
-	if got := lipgloss.Width(m.renderSearch(w)); got != w {
-		t.Fatalf("search right edge drift: got %d want %d", got, w)
-	}
 	if got := lipgloss.Width(m.renderMain(w, 28)); got != w {
 		t.Fatalf("main right edge drift: got %d want %d", got, w)
 	}

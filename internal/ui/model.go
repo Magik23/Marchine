@@ -74,21 +74,24 @@ const (
 )
 
 type Model struct {
-	Version          string
-	letterJump       string
-	letterJumpOrigin int
-	cfg              config.Config
-	configPath       string
-	theme            Theme
-	games            []library.Game
-	arcade           []library.Game
-	source           library.Source
-	filter           string
-	cursor           int
-	search           string
-	searchMode       bool
-	width            int
-	height           int
+	Version            string
+	letterJump         string
+	letterJumpOrigin   int
+	cfg                config.Config
+	configPath         string
+	theme              Theme
+	games              []library.Game
+	arcade             []library.Game
+	source             library.Source
+	filter             string
+	cursor             int
+	search             string
+	searchMode         bool
+	searchOrigin       string
+	searchOriginCursor int
+	searchOriginID     string
+	width              int
+	height             int
 
 	loading     bool
 	forceRescan bool
@@ -136,19 +139,19 @@ type Model struct {
 	playlistDeletePending bool
 	playlistRemovePending bool
 
-	categoryCursor   int
-	infoHelpPage     int
-	infoSearching    bool
-	infoQuery        string
-	infoSearchTop    int
-	infoOrigin       infoAnchor
-	virtualSearch    bool
-	virtualKey       int
-	themeNotice      string
-	themeNoticeID    uint64
-	themeSaveFailed  bool
-	appearanceGroup  int
-	appearanceCursor [2]int
+	categoryCursor    int
+	infoHelpPage      int
+	infoSearching     bool
+	infoQuery         string
+	infoPreviousQuery string
+	infoOrigin        infoAnchor
+	virtualSearch     bool
+	virtualKey        int
+	themeNotice       string
+	themeNoticeID     uint64
+	themeSaveFailed   bool
+	appearanceGroup   int
+	appearanceCursor  [2]int
 }
 
 func NewModel(cfg config.Config, configPath string, forceRescan, demo bool) Model {
@@ -226,17 +229,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		var anchor infoAnchor
 		if m.screen == screenInfo {
-			if m.infoSearching {
-				anchor = m.infoSearchAnchor()
-			} else {
+			if !m.infoSearching {
 				anchor = m.infoPageAnchor()
 			}
 		}
 		m.width, m.height = msg.Width, msg.Height
 		if m.screen == screenInfo {
-			if m.infoSearching {
-				m.infoSearchTop = m.infoSearchPosition(anchor)
-			} else {
+			if !m.infoSearching {
 				m.infoHelpPage = m.infoRestorePage(anchor)
 			}
 		}
@@ -305,6 +304,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		return m, restoreMarchineWindowCmd(msg.RestoreFullscreen)
+
+	case fullscreenFinishedMsg:
+		if msg.Err != nil {
+			m.status = "FULLSCREEN: " + msg.Err.Error()
+		}
+		return m, nil
 
 	case footFontZoomFinishedMsg:
 		if msg.Err != nil {
@@ -561,8 +566,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.cursor = n - 1
 			}
 		case "/":
-			m.searchMode = true
-			m.status = "SEARCH"
+			m.beginLibrarySearch()
 		case "esc":
 			if m.source == library.SourcePlaylists && m.playlistIndex >= 0 {
 				m.screen = screenPlaylists
@@ -905,6 +909,7 @@ func (m *Model) openInfo() {
 		m.infoHelpPage = 0
 		m.infoSearching = false
 		m.infoQuery = ""
+		m.infoPreviousQuery = ""
 		m.virtualSearch = false
 	}
 }
@@ -939,7 +944,7 @@ func (m Model) updateInfo(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	w, h := m.infoGeometry()
-	m.infoHelpPage = infoPageStart(m.infoHelpPage, len(m.infoRows(w-6, "")), m.infoCapacity(w, h))
+	m.infoHelpPage = infoPageStart(m.infoHelpPage, len(m.infoRows(w-6, m.infoQuery)), m.infoCapacity(w, h))
 	return m, nil
 }
 
@@ -1126,10 +1131,46 @@ func (m Model) saveSetup() (tea.Model, tea.Cmd) {
 	return m, m.showTemporaryNotice("PATHS SAVED")
 }
 
+func (m *Model) beginLibrarySearch() {
+	if m.searchMode {
+		return
+	}
+	m.searchOrigin = m.search
+	m.searchOriginCursor = m.cursor
+	m.searchOriginID = ""
+	if g, ok := m.selected(); ok {
+		m.searchOriginID = g.ID
+	}
+	m.letterJump = ""
+	m.searchMode = true
+	m.status = "SEARCH"
+}
+
+func (m Model) librarySearchOrigin() Model {
+	m.search = m.searchOrigin
+	m.cursor = m.searchOriginCursor
+	m.searchMode = false
+	m.virtualSearch = false
+	items := m.filtered()
+	if m.searchOriginID != "" {
+		for i, g := range items {
+			if g.ID == m.searchOriginID {
+				m.cursor = i
+				break
+			}
+		}
+	}
+	m.cursor = min(max(0, m.cursor), max(0, len(items)-1))
+	return m
+}
+
 func (m Model) updateSearch(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
 	switch key {
 	case "esc", "enter":
+		if key == "esc" {
+			m = m.librarySearchOrigin()
+		}
 		m.virtualSearch = false
 		m.searchMode = false
 		m.status = "READY"
@@ -1141,11 +1182,7 @@ func (m Model) updateSearch(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.cursor = 0
 		}
 		return m, nil
-	case "up":
-		m.moveCursor(-1)
-		return m, nil
-	case "down":
-		m.moveCursor(1)
+	case "up", "down", "left", "right", "pgup", "pgdown", "home", "end":
 		return m, nil
 	case "ctrl+u":
 		m.search = ""
@@ -1221,9 +1258,11 @@ func (m Model) pageSize() int {
 	top := platformTopGutter()
 	cw, ch := w-2, h-1-top
 	fw, hint := m.footerGeometry(cw, top)
-	footer := m.pageFooter(m.renderFooter(fw), hint, fw)
-	mainH := availableBodyHeight(ch, top, 9, m.renderHeader(cw, ch),
-		m.renderSourceTabsCount(cw, 0), m.renderSearch(cw), footer)
+	base := m
+	base.searchMode = false
+	footer := m.pageFooter(base.renderFooter(fw), hint, fw)
+	mainH := availableBodyHeight(ch-1, top, 9, m.renderHeader(cw, ch),
+		m.renderSourceTabsCount(cw, 0), footer)
 	return max(4, mainH-4)
 }
 

@@ -70,7 +70,7 @@ func TestResponsiveScreens(t *testing.T) {
 					{screenLibrary, []string{"Hades", "Q QUIT"}, func(m *Model) { m.source = library.SourceGames }},
 					{screenCategories, []string{"ARCADE CATEGORIES", "ENTER APPLY"}, nil},
 					{screenSetup, []string{"ARCADE SETUP", "REMOVE GAME", "ESC BACK"}, nil},
-					{screenInfo, []string{"Search Help", "DISPLAY", "O ABOUT"}, nil},
+					{screenInfo, []string{"/ SEARCH", "DISPLAY", "O ABOUT"}, nil},
 					{screenAppearance, []string{"APPEARANCE", "Themes", "Backgrounds"}, nil},
 					{screenCredits, []string{"Pierre Dionne", "CatVer", "I HELP"}, nil},
 					{screenPlaylists, []string{"List 079", "R RENAME", "D DELETE"}, nil},

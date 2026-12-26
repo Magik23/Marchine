@@ -22,12 +22,25 @@ func GamepadSuspended() bool {
 	return gamepadSuspended.Load()
 }
 
+type fullscreenFinishedMsg struct{ Err error }
+
 type GamepadMsg struct {
 	Action gamepad.Action
 	Native bool
 }
 
 func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
+	if action == gamepad.ActionToggleFullscreen {
+		if !privateAppearance() || m.launching || GamepadSuspended() {
+			return m, nil
+		}
+		return m, func() tea.Msg {
+			if GamepadSuspended() {
+				return fullscreenFinishedMsg{}
+			}
+			return fullscreenFinishedMsg{Err: nativeToggleFullscreen()}
+		}
+	}
 	if m.exitPending {
 		switch action {
 		case gamepad.ActionUp, gamepad.ActionLeft:

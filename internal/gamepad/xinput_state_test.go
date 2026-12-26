@@ -69,3 +69,35 @@ func TestXInputDefaultButtonsAndFontChords(t *testing.T) {
 		t.Fatalf("got %v want %v", got, want)
 	}
 }
+
+func TestXInputFullscreenChord(t *testing.T) {
+	var pad xinputPad
+	var got []Action
+	now := time.Unix(0, 0)
+	sample := func(buttons uint16, rt uint8, accept bool) {
+		pad.sample(xinputState{Buttons: buttons, RT: rt}, now, accept, func(a Action) { got = append(got, a) })
+		now = now.Add(time.Second)
+	}
+	sample(0, 0, true)
+	sample(0x20, 0, true)
+	sample(0x20, 255, true)
+	sample(0x20, 255, true) // no repeat
+	sample(0x20, 0, true)
+	sample(0x20, 255, true) // fresh tap
+	sample(0, 255, true)    // View released first
+	sample(0, 255, true)
+	sample(0, 0, true)
+	sample(0, 255, true) // standalone RT
+	sample(0, 255, true) // repeat retained
+	sample(0, 0, true)
+	sample(0x20, 0, true)
+	sample(0x20, 255, false)
+	sample(0x20, 255, true) // focus rearm requires neutral
+	sample(0, 0, true)
+	sample(0x20, 255, true) // same sample
+	sample(0, 0, true)
+	want := []Action{ActionToggleFullscreen, ActionToggleFullscreen, ActionNextLetter, ActionNextLetter, ActionToggleFullscreen}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+}

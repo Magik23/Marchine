@@ -37,4 +37,5 @@ const (
 	ActionHideNonArcade
 	ActionSaveToPlaylist
 	ActionThemeSelector
+	ActionToggleFullscreen
 )
