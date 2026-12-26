@@ -574,18 +574,16 @@ func TestHideNonArcadePreservesCategoryAndLiveCount(t *testing.T) {
 		}
 	}
 
-	// Controller LB and Setup use the same toggle handler.
+	// Controller LB and H use the same toggle handler.
 	next, _ := m.Update(GamepadMsg{Action: gamepad.ActionHideNonArcade})
 	m = next.(Model)
 	if m.filter != "SHMUPS" || m.cfg.Arcade.HideJunk {
 		t.Fatal("controller LB should show non-arcade entries without leaving SHMUPS")
 	}
-	m.openSetup()
-	m.setupField = setupFieldHide
-	next, _ = m.Update(specialKey(tea.KeyEnter))
+	next, _ = m.Update(textKey("h"))
 	m = next.(Model)
 	if m.filter != "SHMUPS" || !m.cfg.Arcade.HideJunk {
-		t.Fatal("Setup should preserve SHMUPS category")
+		t.Fatal("H should preserve SHMUPS category")
 	}
 }
 
@@ -655,10 +653,8 @@ func TestHideNonArcadeKeepsSelectionAndFindsNearestSurvivor(t *testing.T) {
 			next, _ := m.Update(GamepadMsg{Action: gamepad.ActionHideNonArcade})
 			return next.(Model)
 		}},
-		{"Setup", func(m Model) Model {
-			m.openSetup()
-			m.setupField = setupFieldHide
-			next, _ := m.Update(specialKey(tea.KeyEnter))
+		{"keyboard H", func(m Model) Model {
+			next, _ := m.Update(textKey("h"))
 			return next.(Model)
 		}},
 	} {
@@ -716,7 +712,7 @@ func TestCategoryMenuCuratedNavigation(t *testing.T) {
 	}
 	m.cfg.Arcade.HideJunk = true
 	m.filter = filterArcade
-	if got := strings.Join(m.filters(), "|"); got != "ARCADE ONLY|VERTICAL|SHMUPS" {
+	if got := strings.Join(m.filters(), "|"); got != "ALL|ARCADE ONLY|VERTICAL|SHMUPS" {
 		t.Fatalf("unexpected curated filters: %s", got)
 	}
 	if got := len(m.filtered()); got != 3 {
@@ -880,8 +876,8 @@ func TestSetupPreservesAdditionalROMPaths(t *testing.T) {
 	m.loading = false
 	m.setupROM = "/roms/replacement"
 	next, cmd := m.saveSetup()
-	if cmd != nil {
-		t.Fatal("save-only Setup should not start a command")
+	if cmd == nil || next.(Model).themeNotice != "PATHS SAVED" || next.(Model).loading {
+		t.Fatal("save-only Setup should notify without starting a scan")
 	}
 	m = next.(Model)
 
@@ -957,8 +953,8 @@ func TestSetupNormalizesRuntimeLaunchPathsImmediately(t *testing.T) {
 	}
 
 	next, cmd := m.saveSetup()
-	if cmd != nil {
-		t.Fatal("save-only Setup should not start a command")
+	if cmd == nil || next.(Model).themeNotice != "PATHS SAVED" || next.(Model).loading {
+		t.Fatal("save-only Setup should notify without starting a scan")
 	}
 	m = next.(Model)
 
@@ -984,44 +980,27 @@ func TestSetupNormalizesRuntimeLaunchPathsImmediately(t *testing.T) {
 	}
 }
 
-func TestSetupHideKeyboardAndGamepad(t *testing.T) {
-	cfg := config.Default()
-	m := NewModel(cfg, "", false, true)
-	m.source = library.SourceArcade
-	m.width = 140
-	m.height = 52
-
-	next, _ := m.Update(tea.KeyPressMsg(tea.Key{Code: 's', Text: "s"}))
-	m = next.(Model)
-
-	if m.screen != screenSetup {
-		t.Fatalf("S should open Setup, screen=%v", m.screen)
+func TestSetupFieldsExcludeBrowsingPreferences(t *testing.T) {
+	m := NewModel(config.Default(), "", false, true)
+	m.width, m.height = 140, 52
+	m.openSetup()
+	for _, field := range []int{setupFieldROM, setupFieldAddGame, setupFieldEditGame, setupFieldRemoveGame, setupFieldMAME} {
+		next, _ := m.Update(specialKey(tea.KeyDown))
+		m = next.(Model)
+		if m.setupField != field {
+			t.Fatalf("unexpected Setup field: %d want %d", m.setupField, field)
+		}
 	}
-
-	m.setupField = setupFieldHide
-	next, _ = m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
-	m = next.(Model)
-
-	if m.cfg.Arcade.HideJunk {
-		t.Fatal("Enter should turn Hide Non-Arcade OFF")
+	if strings.Contains(ansiEscape.ReplaceAllString(m.View().Content, ""), "HIDE NON-ARCADE") {
+		t.Fatal("redundant switch remains")
 	}
-
-	next, _ = m.Update(GamepadMsg{Action: gamepad.ActionConfirm})
-	m = next.(Model)
-
-	if !m.cfg.Arcade.HideJunk {
-		t.Fatal("controller A should turn Hide Non-Arcade ON")
-	}
-
-	next, _ = m.Update(GamepadMsg{Action: gamepad.ActionBack})
-	m = next.(Model)
-
-	if m.screen != screenLibrary {
-		t.Fatalf("controller B should return from Setup, screen=%v", m.screen)
+	next, _ := m.Update(GamepadMsg{Action: gamepad.ActionBack})
+	if next.(Model).screen != screenLibrary {
+		t.Fatal("B did not return to library")
 	}
 }
 
-func TestHideNonArcadeSetupPersists(t *testing.T) {
+func TestHideNonArcadeShortcutPersists(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	cfg := config.Default()
 	cfg.Arcade.Enabled = false
@@ -1029,10 +1008,7 @@ func TestHideNonArcadeSetupPersists(t *testing.T) {
 	m := NewModel(cfg, path, false, false)
 	m.width = 140
 	m.height = 52
-	m.openSetup()
-	m.setupField = setupFieldHide
-
-	next, _ := m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
+	next, _ := m.Update(textKey("h"))
 	m = next.(Model)
 
 	if m.cfg.Arcade.HideJunk {
@@ -1421,5 +1397,32 @@ func TestCategoryOverlayPreservesLibrary(t *testing.T) {
 		if m.screen != screenLibrary || m.cursor != 1 {
 			t.Fatal("cancel did not preserve library selection")
 		}
+	}
+}
+
+func TestCategoryScopeSelection(t *testing.T) {
+	m := NewModel(config.Default(), "", false, true)
+	m.source = library.SourceArcade
+	m.arcade = []library.Game{{ID: "a", Category: "PUZZLE"}, {ID: "b", Category: "PUZZLE", NonArcade: true}}
+	for _, tc := range []struct {
+		index  int
+		hide   bool
+		notice string
+		count  int
+	}{{0, false, "ALL GAMES", 2}, {1, true, "ARCADE ONLY", 1}} {
+		m.openCategories()
+		m.categoryCursor = tc.index
+		next, cmd := m.Update(specialKey(tea.KeyEnter))
+		m = next.(Model)
+		if m.cfg.Arcade.HideJunk != tc.hide || m.themeNotice != tc.notice || cmd == nil || len(m.filtered()) != tc.count || m.screen != screenLibrary {
+			t.Fatalf("scope selection failed: %+v", tc)
+		}
+	}
+	m.openCategories()
+	m.categoryCursor = 2
+	next, _ := m.Update(specialKey(tea.KeyEnter))
+	m = next.(Model)
+	if !m.cfg.Arcade.HideJunk || m.filter != "PUZZLE" || len(m.filtered()) != 1 {
+		t.Fatal("genre selection changed scope")
 	}
 }

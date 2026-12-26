@@ -14,6 +14,7 @@ import (
 	"github.com/magik23/marchine/internal/config"
 	"github.com/magik23/marchine/internal/gamepad"
 	"github.com/magik23/marchine/internal/library"
+	"github.com/magik23/marchine/internal/mame"
 )
 
 func TestGameArgumentsQuotesAndRoundTrip(t *testing.T) {
@@ -104,17 +105,26 @@ func TestSetupRefreshNeverSavesPendingArcadeEdits(t *testing.T) {
 }
 
 func TestSetupAndRemovalShowConciseInstructions(t *testing.T) {
-	m := NewModel(config.Default(), "", false, true)
+	m := NewModel(config.Default(), "", false, false)
 	setup := ansiEscape.ReplaceAllString(m.renderSetup(122, 35), "")
-	for _, want := range []string{"ARCADE SETUP", "GAMES SETUP", "Ctrl+S saves Arcade settings", "R refreshes Arcade", "Ctrl+S saves a game in Add/Edit"} {
+	for _, want := range []string{"ARCADE SETUP", "GAMES SETUP", "Ctrl+S saves paths", "R rescans library", "LIBRARY 0 games"} {
 		if !strings.Contains(setup, want) {
 			t.Fatalf("Setup missing %q", want)
 		}
 	}
-	for _, forbidden := range []string{"Enter edits Arcade paths", "R saves and refreshes"} {
+	for _, forbidden := range []string{"Enter edits Arcade paths", "R saves and refreshes", "auto-detect", "Changes appear immediately in GAMES."} {
 		if strings.Contains(setup, forbidden) {
 			t.Fatalf("obsolete Setup hint %q", forbidden)
 		}
+	}
+	found := false
+	for _, entry := range m.infoDirectory() {
+		if entry.section == "SETUP & GAME EDITOR" && entry.key == "" && infoMatch(entry, "ROM auto-detect") && strings.Contains(entry.detail, "empty primary ROM path") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("HELP missing searchable ROM auto-detection guidance")
 	}
 	m.cfg.Games = []config.GameConfig{{Name: "Example", Command: "/bin/true"}}
 	m.openGamePicker(setupFieldRemoveGame)
@@ -147,9 +157,14 @@ func TestAddEditRemoveConfiguredGame(t *testing.T) {
 		Args:       []string{"--path", "/tmp/with spaces"},
 		WorkingDir: "/tmp",
 	}
-	m.saveConfiguredGame()
+	if cmd := m.saveConfiguredGame(); cmd == nil || m.themeNotice != "GAME ADDED" {
+		t.Fatal("missing add notice")
+	}
 	if m.screen != screenSetup || len(m.games) != 2 || m.games[0].Name != "Alpha" {
 		t.Fatalf("new game did not show immediately: %#v", m.games)
+	}
+	if setup := ansiEscape.ReplaceAllString(m.renderSetup(122, 35), ""); !strings.Contains(setup, "LIBRARY 2 games") {
+		t.Fatal("Setup library count did not update after add")
 	}
 	loaded, err := config.Load(path)
 	if err != nil || len(loaded.Games) != 2 || loaded.Games[1].Name != "Alpha" {
@@ -174,7 +189,9 @@ func TestAddEditRemoveConfiguredGame(t *testing.T) {
 	m.gameDraft.Name = "Beta"
 	m.gameDraft.Command = "wine"
 	m.gameDraft.Args = []string{"/tmp/game.exe"}
-	m.saveConfiguredGame()
+	if cmd := m.saveConfiguredGame(); cmd == nil || m.themeNotice != "GAME UPDATED" {
+		t.Fatal("missing edit notice")
+	}
 	if len(m.games) != 2 || m.games[0].Name != "Beta" || m.games[0].Command != "wine" {
 		t.Fatalf("edit didn't refresh library: %#v", m.games)
 	}
@@ -198,6 +215,9 @@ func TestAddEditRemoveConfiguredGame(t *testing.T) {
 	m = next.(Model)
 	if len(m.games) != 1 || m.games[0].Name != "Zebra" {
 		t.Fatalf("removal failed: %#v", m.games)
+	}
+	if setup := ansiEscape.ReplaceAllString(m.renderSetup(122, 35), ""); !strings.Contains(setup, "LIBRARY 1 games") {
+		t.Fatal("Setup library count did not update after removal")
 	}
 	loaded, err = config.Load(path)
 	if err != nil || len(loaded.Games) != 1 || loaded.Games[0].Name != "Zebra" {
@@ -273,7 +293,7 @@ func TestGameEditorPasteAndSaveActiveField(t *testing.T) {
 
 	next, cmd = m.updateGameEditor(tea.KeyPressMsg(tea.Key{Code: 's', Mod: tea.ModCtrl}))
 	m = next.(Model)
-	if cmd != nil || m.screen != screenSetup {
+	if cmd == nil || m.themeNotice != "GAME ADDED" || m.screen != screenSetup {
 		t.Fatalf("Ctrl+S in active field did not save: screen=%d", m.screen)
 	}
 	saved, err := config.Load(path)
@@ -315,7 +335,7 @@ func TestArcadeSetupPasteAndSaveActiveField(t *testing.T) {
 	}
 	next, cmd = m.updateSetupEdit(tea.KeyPressMsg(tea.Key{Code: 's', Mod: tea.ModCtrl}))
 	m = next.(Model)
-	if cmd != nil || m.setupEditing || m.cfg.Arcade.MAMECommand != "/opt/mame custom/mame" {
+	if cmd == nil || m.themeNotice != "PATHS SAVED" || m.setupEditing || m.cfg.Arcade.MAMECommand != "/opt/mame custom/mame" {
 		t.Fatal("Ctrl+S in Arcade field did not apply and save")
 	}
 	saved, err := config.Load(path)
@@ -454,5 +474,86 @@ func TestControllerRemoveAllNeedsTwoActions(t *testing.T) {
 	m = next.(Model)
 	if m.gameDeletePending || len(m.cfg.Games) != 0 {
 		t.Fatal("keyboard Y failed to confirm Remove All")
+	}
+}
+
+func TestSetupOperationFeedback(t *testing.T) {
+	m := NewModel(config.Default(), filepath.Join(t.TempDir(), "config.toml"), false, false)
+	m.openSetup()
+	m.width, m.height = minTerminalWidth, minTerminalHeight
+	for _, status := range []string{"SETUP SAVE FAILED: denied", "ARCADE INDEX ERROR: missing", "NO ROMS FOUND", "FIELD UPDATED · CTRL+S TO SAVE", "IMPORT COMPLETE · 2 ADDED · 1 SKIPPED"} {
+		m.status = status
+		if !strings.Contains(ansiEscape.ReplaceAllString(m.View().Content, ""), status) {
+			t.Fatalf("missing Setup feedback %q", status)
+		}
+	}
+	next, cmd := m.Update(arcadeLoadedMsg{Refresh: true})
+	m = next.(Model)
+	if cmd == nil || m.themeNotice != "ARCADE REFRESHED" {
+		t.Fatal("missing refresh notice")
+	}
+	m.themeNotice = ""
+	next, cmd = m.Update(arcadeLoadedMsg{Refresh: true, Result: mame.Result{Warning: "NO ROMS FOUND"}})
+	m = next.(Model)
+	if cmd != nil || m.themeNotice != "" || m.setupFeedback() != "NO ROMS FOUND" {
+		t.Fatal("warning treated as success")
+	}
+	m.cfg.Games = []config.GameConfig{{Name: "Example", Command: "example.exe"}}
+	if cmd := m.removeAllConfiguredGames(); cmd == nil || m.themeNotice != "GAMES CLEARED" {
+		t.Fatal("missing clear notice")
+	}
+}
+
+func TestSetupLibraryCountsFollowHeadings(t *testing.T) {
+	m := NewModel(config.Default(), "", false, false)
+	m.arcade = []library.Game{{Name: "Arcade test"}}
+	m.games = []library.Game{{Name: "Native test"}, {Name: "Second test"}}
+	for _, version := range []string{"", "0.288"} {
+		m.arcadeMeta.MAMEVersion = version
+		plain := ansiEscape.ReplaceAllString(m.renderSetup(122, 45), "")
+		previous := -1
+		for _, want := range []string{"ARCADE SETUP", "LIBRARY 1 games", "EMULATOR EXECUTABLE", "GAMES SETUP", "LIBRARY 2 games", "ADD GAMES", "REMOVE GAME"} {
+			pos := strings.Index(plain, want)
+			if pos <= previous {
+				t.Fatalf("missing or misplaced %q: %s", want, plain)
+			}
+			previous = pos
+		}
+		if version != "" && !strings.Contains(plain, "LIBRARY 1 games  ·  "+version) {
+			t.Fatal("Arcade version missing from library count")
+		}
+	}
+}
+
+func TestSetupInlinePathStatus(t *testing.T) {
+	cfg := config.Default()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Arcade.MAMECommand = exe
+	rom := t.TempDir()
+	cfg.Arcade.ROMPaths = []string{rom}
+	m := NewModel(cfg, "", false, false)
+	plain := func() string { return ansiEscape.ReplaceAllString(m.renderSetup(122, 45), "") }
+	for _, want := range []string{"EMULATOR EXECUTABLE · OK", "PRIMARY ROM PATH · OK"} {
+		if !strings.Contains(plain(), want) {
+			t.Fatalf("missing %q", want)
+		}
+	}
+	if strings.Count(plain(), rom) != 1 {
+		t.Fatal("ROM path duplicated")
+	}
+	m.setupROM = filepath.Join(rom, "missing")
+	if !strings.Contains(plain(), "PRIMARY ROM PATH · NOT FOUND · UNSAVED") {
+		t.Fatal("missing draft status")
+	}
+	m.setupROM = ""
+	if !strings.Contains(plain(), "PRIMARY ROM PATH · AUTO-DETECT · UNSAVED") {
+		t.Fatal("missing auto-detect status")
+	}
+	m.setupField, m.setupEditing = setupFieldROM, true
+	if !strings.Contains(plain(), "PRIMARY ROM PATH · EDITING") {
+		t.Fatal("stale status during editing")
 	}
 }

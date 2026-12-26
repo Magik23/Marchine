@@ -60,3 +60,17 @@ func TestShortcutHintViewportAndReference(t *testing.T) {
 		}
 	}
 }
+
+func TestSetupFooterFollowsSelectedSection(t *testing.T) {
+	m := Model{theme: ThemeByName("violet")}
+	for field := setupFieldMAME; field < setupFieldCount; field++ {
+		m.setupField = field
+		want := "ENTER EDIT  ·  CTRL+S SAVE  ·  R REFRESH  ·  I HELP  ·  ESC BACK"
+		if field >= setupFieldAddGame {
+			want = "ENTER SELECT  ·  I HELP  ·  ESC BACK"
+		}
+		if got := ansi.Strip(m.renderSetupFooter(122)); got != want {
+			t.Fatalf("field %d: got %q, want %q", field, got, want)
+		}
+	}
+}

@@ -130,6 +130,8 @@ If no playlists exist, Marchine tells you to create one in PLAYLISTS first. **Sa
 3. Navigate, search with `/`, and launch any available game with **Enter / A**, as in the normal library.
 4. Press **Esc / B** to return to the PLAYLISTS manager. At the top-level manager, **Esc / B does not switch sources**; use `Tab` / View for that.
 
+Switching sources with `Tab` / View remembers the open playlist, search and selected game for the current session. Returning to PLAYLISTS resumes that collection; Esc / B closes it explicitly. Restarting Marchine starts with no open playlist.
+
 Marchine uses the original ARCADE or GAMES launch configuration automatically. A missing game reference stays visible as **`[UNAVAILABLE]`**, rather than being silently replaced or deleted; it cannot launch until that source game is restored.
 
 In an opened playlist, the game list displays **clean titles without repeated `[ARCADE]` or `[GAMES]` suffixes**. The selected game’s detail panel identifies its origin as **`SOURCE: ARCADE`** or **`SOURCE: GAMES`**. This is a presentation change only; playlists still preserve the original game reference and launch behavior.
@@ -289,7 +291,7 @@ Configuration is stored at:
 ~/.config/marchine/config.toml
 ```
 
-Help is a searchable, continuously scrolling reference. Up/Down scrolls one row, Left/Right or LT/RT scrolls a page. / searches shortcuts and descriptions; Enter jumps to a match and Esc restores the previous position. View+B opens the virtual keyboard; A types, X deletes, Y inserts space, LT/RT navigates results, Menu finishes, B cancels. Setup contains Hide Non-Arcade. F3 or View+LB opens Appearance; Left/Right switches lists, Enter/A applies, Esc/B returns. F1 Help, F2 Setup, F3 Appearance and F9 About switch directly between main sections; pressing the current section key returns to the library. Active text entry and confirmation dialogs retain priority. Backgrounds are independent of themes; Match Theme restores the recommended canvas. Existing background identifiers are retained. T/RB cycles themes; Shift+T reverses. Theme identifiers and persistence are unchanged. Q or View+Menu requests exit directly; Esc/B at a library root also requests exit with NO selected by default.
+Help is a searchable, continuously scrolling reference. Up/Down scrolls one row, Left/Right or LT/RT scrolls a page. / searches shortcuts and descriptions; Enter jumps to a match and Esc restores the previous position. View+B opens the virtual keyboard; A types, X deletes, Y inserts space, LT/RT navigates results, Menu finishes, B cancels. H / LB toggles Hide Non-Arcade in the library or categories. ALL and ARCADE ONLY are always available in Categories and set the same persistent scope; other categories respect that scope. F3 or View+LB opens Appearance; Left/Right switches lists, Enter/A applies, Esc/B returns. I/F1 Help, S/F2 Setup, F3 Appearance and O/F9 About switch directly between main sections; pressing the current section key returns to the library. Active text entry and confirmation dialogs retain priority. Backgrounds are independent of themes; Match Theme restores the recommended canvas. Existing background identifiers are retained. T/RB cycles themes; Shift+T reverses. Theme identifiers and persistence are unchanged. Q or View+Menu requests exit directly; Esc/B at a library root also requests exit with NO selected by default.
 
 You can create a starter configuration explicitly with:
 

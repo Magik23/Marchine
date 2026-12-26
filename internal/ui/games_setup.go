@@ -113,9 +113,11 @@ func (m Model) updateGamePicker(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		switch key {
 		case "y", "Y":
 			if m.gameDeleteAllPending {
-				m.removeAllConfiguredGames()
+				cmd := m.removeAllConfiguredGames()
+				return m, cmd
 			} else {
-				m.removeConfiguredGame(rows[m.gamePickerCursor].index)
+				cmd := m.removeConfiguredGame(rows[m.gamePickerCursor].index)
+				return m, cmd
 			}
 		case "n", "N", "esc":
 			m.gameDeletePending = false
@@ -198,7 +200,8 @@ func (m Model) updateGameEditor(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.gameBuffer = ""
 			if key == "ctrl+s" {
 				// Save the just-edited value too, without requiring Enter first.
-				m.saveConfiguredGame()
+				cmd := m.saveConfiguredGame()
+				return m, cmd
 			} else {
 				m.gameField = (m.gameField + 1) % gameFieldCount
 				m.status = "FIELD UPDATED · CTRL+S TO SAVE GAME"
@@ -236,23 +239,24 @@ func (m Model) updateGameEditor(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.gameEditing = true
 		m.gameBuffer = m.gameFieldValue(m.gameField)
 	case "ctrl+s":
-		m.saveConfiguredGame()
+		cmd := m.saveConfiguredGame()
+		return m, cmd
 	}
 	return m, nil
 }
 
-func (m *Model) saveConfiguredGame() {
+func (m *Model) saveConfiguredGame() tea.Cmd {
 	if m.demo {
 		m.status = "GAME SAVE DISABLED IN DEMO MODE"
-		return
+		return nil
 	}
 	if strings.TrimSpace(m.gameDraft.Name) == "" {
 		m.status = "GAME NAME IS REQUIRED"
-		return
+		return nil
 	}
 	if strings.TrimSpace(m.gameDraft.Command) == "" {
 		m.status = "GAME EXECUTABLE IS REQUIRED"
-		return
+		return nil
 	}
 
 	next := m.cfg
@@ -263,18 +267,18 @@ func (m *Model) saveConfiguredGame() {
 	} else {
 		if m.gameIndex >= len(next.Games) {
 			m.status = "GAME NO LONGER AVAILABLE"
-			return
+			return nil
 		}
 		next.Games[m.gameIndex] = m.gameDraft
 	}
 	next.Normalize()
 	if err := next.EnsureGameIDs(); err != nil {
 		m.status = "GAME ID FAILED: " + err.Error()
-		return
+		return nil
 	}
 	if err := config.Save(m.configPath, next); err != nil {
 		m.status = "GAME SAVE FAILED: " + err.Error()
-		return
+		return nil
 	}
 	m.cfg = next
 	m.reloadGames()
@@ -282,22 +286,24 @@ func (m *Model) saveConfiguredGame() {
 	if isAdd {
 		m.setupField = setupFieldAddGame
 		m.status = "GAME ADDED · " + m.gameDraft.Name
+		return m.showTemporaryNotice("GAME ADDED")
 	} else {
 		m.setupField = setupFieldEditGame
 		m.status = "GAME UPDATED · " + m.gameDraft.Name
+		return m.showTemporaryNotice("GAME UPDATED")
 	}
 }
 
-func (m *Model) removeConfiguredGame(index int) {
+func (m *Model) removeConfiguredGame(index int) tea.Cmd {
 	if m.demo {
 		m.status = "GAME REMOVE DISABLED IN DEMO MODE"
 		m.gameDeletePending = false
 		m.gameDeleteAllPending = false
-		return
+		return nil
 	}
 	if index < 0 || index >= len(m.cfg.Games) {
 		m.status = "GAME NO LONGER AVAILABLE"
-		return
+		return nil
 	}
 	name := m.cfg.Games[index].Name
 	next := m.cfg
@@ -307,7 +313,7 @@ func (m *Model) removeConfiguredGame(index int) {
 		m.status = "GAME REMOVE FAILED: " + err.Error()
 		m.gameDeletePending = false
 		m.gameDeleteAllPending = false
-		return
+		return nil
 	}
 	m.cfg = next
 	m.reloadGames()
@@ -316,33 +322,35 @@ func (m *Model) removeConfiguredGame(index int) {
 	m.gameDeletePending = false
 	m.gameDeleteAllPending = false
 	m.status = "GAME REMOVED · " + name
+	return m.showTemporaryNotice("GAME REMOVED")
 }
 
 // Remove all configured GAMES entries in one atomic config save.
 // ARCADE metadata, ROMs, executables and desktop shortcut files are untouched.
-func (m *Model) removeAllConfiguredGames() {
+func (m *Model) removeAllConfiguredGames() tea.Cmd {
 	m.gameDeletePending = false
 	m.gameDeleteAllPending = false
 	if m.demo {
 		m.status = "GAME REMOVE DISABLED IN DEMO MODE"
-		return
+		return nil
 	}
 	count := len(m.cfg.Games)
 	if count == 0 {
 		m.status = "NO GAMES CONFIGURED"
-		return
+		return nil
 	}
 	next := m.cfg
 	next.Games = nil
 	if err := config.Save(m.configPath, next); err != nil {
 		m.status = "GAME REMOVE FAILED: " + err.Error()
-		return
+		return nil
 	}
 	m.cfg = next
 	m.reloadGames()
 	m.screen = screenSetup
 	m.setupField = setupFieldRemoveGame
 	m.status = fmt.Sprintf("GAME LIBRARY CLEARED · %d ENTRIES REMOVED", count)
+	return m.showTemporaryNotice("GAMES CLEARED")
 }
 
 // Single-command-line arguments with quotes; do not invoke a shell.

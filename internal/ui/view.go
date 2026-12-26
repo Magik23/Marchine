@@ -564,12 +564,12 @@ func (m Model) renderCategoryBox(height int) string {
 
 	counts := make(map[string]int, len(filters))
 	for _, g := range m.arcade {
-		if m.cfg.Arcade.HideJunk && g.NonArcade {
-			continue
-		}
 		counts[filterAll]++
 		if !g.NonArcade {
 			counts[filterArcade]++
+		}
+		if m.cfg.Arcade.HideJunk && g.NonArcade {
+			continue
 		}
 		if g.Vertical {
 			counts[filterVertical]++
@@ -717,8 +717,8 @@ func (m Model) renderSearch(width int) string {
 	} else {
 		q := m.search
 
-		if q == "" {
-			q = "search… (View+B)"
+		if q == "" && !m.searchMode {
+			q = "Search games"
 			textStyle = muted
 		}
 
@@ -728,8 +728,7 @@ func (m Model) renderSearch(width int) string {
 			cursor = cursorStyle.Render("▌")
 		}
 
-		inside = promptStyle.Render("/ ") +
-			textStyle.Render(tailFit(q, width-6-lipgloss.Width(cursor))) +
+		inside = textStyle.Render(tailFit(q, width-4-lipgloss.Width(cursor))) +
 			cursor
 	}
 
@@ -1068,135 +1067,69 @@ func (m Model) renderSetup(width, height int) string {
 		accent.Render("ARCADE SETUP"),
 	)
 
-	b.WriteString(
-		muted.Render(
-			"  // MAME DRIVER · LOCAL PATHS",
-		),
-	)
-
 	b.WriteString("\n\n")
 
-	b.WriteString(
-		muted.Render(
-			"EMULATOR EXECUTABLE",
-		),
-	)
-
-	b.WriteByte('\n')
-
-	b.WriteString(
-		m.renderSetupField(
-			setupFieldMAME,
-			innerW,
-			selected,
-			text,
-			muted,
-		),
-	)
-
+	libraryCount := fmt.Sprintf("%d games", len(m.arcade))
+	if m.arcadeMeta.MAMEVersion != "" {
+		libraryCount += "  ·  " + trim(m.arcadeMeta.MAMEVersion, 36)
+	}
+	b.WriteString(muted.Render("LIBRARY "))
+	b.WriteString(text.Render(trim(libraryCount, innerW-8)))
 	b.WriteString("\n\n")
 
-	b.WriteString(
-		muted.Render("PRIMARY ROM PATH"),
-	)
-
-	b.WriteByte('\n')
-
-	b.WriteString(
-		m.renderSetupField(
-			setupFieldROM,
-			innerW,
-			selected,
-			text,
-			muted,
-		),
-	)
-
-	b.WriteString("\n\n")
-
-	emulatorState := "NOT FOUND"
-	emulatorStyle := warn
-
-	mameCandidate := config.ExpandPath(
-		strings.TrimSpace(m.setupMAME),
-	)
-
+	// Validate the displayed draft paths, not a separate copy of the paths.
+	mameCandidate := config.ExpandPath(strings.TrimSpace(m.setupMAME))
 	if mameCandidate == "" {
 		mameCandidate = "mame"
 	}
-
-	if p, err := exec.LookPath(mameCandidate); err == nil {
-		emulatorState = "OK  " + p
-		emulatorStyle = accent2
+	emulatorState, emulatorStyle := "NOT FOUND", warn
+	if _, err := exec.LookPath(mameCandidate); err == nil {
+		emulatorState, emulatorStyle = "OK", accent2
 	}
-
-	romState := "AUTO-DETECT FROM MAME"
-	romStyle := muted
-
-	if strings.TrimSpace(m.setupROM) != "" {
-		romCandidate := config.ExpandPath(
-			strings.TrimSpace(m.setupROM),
-		)
-
-		if st, err := os.Stat(romCandidate); err == nil &&
-			st.IsDir() {
-			romState = "OK  " + romCandidate
-			romStyle = accent2
-		} else {
-			romState = "NOT FOUND  " + romCandidate
-			romStyle = warn
+	romCandidate := config.ExpandPath(strings.TrimSpace(m.setupROM))
+	romState, romStyle := "AUTO-DETECT", muted
+	if romCandidate != "" {
+		romState, romStyle = "NOT FOUND", warn
+		if st, err := os.Stat(romCandidate); err == nil && st.IsDir() {
+			romState, romStyle = "OK", accent2
 		}
 	}
-
-	b.WriteString(
-		muted.Render("EMU   "),
-	)
-
-	b.WriteString(
-		emulatorStyle.Render(
-			trim(
-				emulatorState,
-				innerW-6,
-			),
-		),
-	)
-
-	b.WriteByte('\n')
-
-	b.WriteString(
-		muted.Render("ROMS  "),
-	)
-
-	b.WriteString(
-		romStyle.Render(
-			trim(
-				romState,
-				innerW-6,
-			),
-		),
-	)
-
-	b.WriteByte('\n')
-
-	if m.arcadeMeta.MAMEVersion != "" {
-		b.WriteString(
-			muted.Render("LIBRARY "),
-		)
-
-		b.WriteString(
-			text.Render(
-				fmt.Sprintf(
-					"%d games  ·  %s",
-					len(m.arcade),
-					trim(
-						m.arcadeMeta.MAMEVersion,
-						36,
-					),
-				),
-			),
-		)
-
+	savedMAME := config.ExpandPath(strings.TrimSpace(m.cfg.Arcade.MAMECommand))
+	if savedMAME == "" {
+		savedMAME = "mame"
+	}
+	if p, err := exec.LookPath(savedMAME); err == nil {
+		savedMAME = p
+	}
+	resolvedMAME := mameCandidate
+	if p, err := exec.LookPath(mameCandidate); err == nil {
+		resolvedMAME = p
+	}
+	savedROM := ""
+	if len(m.cfg.Arcade.ROMPaths) > 0 {
+		savedROM = config.ExpandPath(strings.TrimSpace(m.cfg.Arcade.ROMPaths[0]))
+	}
+	for _, field := range []struct {
+		id           int
+		label, state string
+		style        lipgloss.Style
+		unsaved      bool
+	}{
+		{setupFieldMAME, "EMULATOR EXECUTABLE", emulatorState, emulatorStyle, resolvedMAME != savedMAME},
+		{setupFieldROM, "PRIMARY ROM PATH", romState, romStyle, romCandidate != savedROM},
+	} {
+		b.WriteString(muted.Render(field.label + " · "))
+		if m.setupEditing && m.setupField == field.id {
+			b.WriteString(muted.Render("EDITING"))
+		} else {
+			b.WriteString(field.style.Render(field.state))
+			if field.unsaved {
+				b.WriteString(muted.Render(" · UNSAVED"))
+			}
+		}
 		b.WriteByte('\n')
+		b.WriteString(m.renderSetupField(field.id, innerW, selected, text, muted))
+		b.WriteString("\n\n")
 	}
 
 	b.WriteString(
@@ -1213,28 +1146,8 @@ func (m Model) renderSetup(width, height int) string {
 	)
 
 	b.WriteByte('\n')
-	hide := "OFF"
-	if m.cfg.Arcade.HideJunk {
-		hide = "ON"
-	}
-	for _, item := range []struct {
-		field int
-		label string
-	}{{setupFieldHide, "HIDE NON-ARCADE  [ " + hide + " ]"}, {setupFieldBackground, "BACKGROUND  [ " + backgroundLabel(m.cfg.WindowsBackground) + " ]"}} {
-		if item.field == setupFieldBackground && !m.hasBackgroundSetting() {
-			continue
-		}
-		if m.setupField == item.field {
-			b.WriteString(compactSelection(t, "> "+item.label))
-		} else {
-			b.WriteString(text.Render("  " + item.label))
-		}
-		b.WriteByte('\n')
-	}
-	b.WriteString("\n\n")
-	b.WriteString(m.renderShortcutHints(shortcutHint{"Ctrl+S", "saves Arcade settings"}, shortcutHint{"R", "refreshes Arcade."}))
 	b.WriteByte('\n')
-	b.WriteString(muted.Render("Empty primary ROM path uses MAME auto-detect; extra paths remain intact."))
+	b.WriteString(m.renderShortcutHints(shortcutHint{"Ctrl+S", "saves paths"}, shortcutHint{"R", "rescans library."}))
 	b.WriteString("\n\n")
 	if height >= 34 {
 		b.WriteString(muted.Render(strings.Repeat("─", innerW)))
@@ -1243,7 +1156,9 @@ func (m Model) renderSetup(width, height int) string {
 
 	// ARCADE stays first, matching Marchine's source order.
 	b.WriteString(accent.Render("GAMES SETUP"))
-	b.WriteString(muted.Render(fmt.Sprintf("  // %d CONFIGURED", len(m.cfg.Games))))
+	b.WriteString("\n\n")
+	b.WriteString(muted.Render("LIBRARY "))
+	b.WriteString(text.Render(fmt.Sprintf("%d games", len(m.games))))
 	b.WriteString("\n\n")
 	for _, action := range []struct {
 		field int
@@ -1260,31 +1175,31 @@ func (m Model) renderSetup(width, height int) string {
 		} else {
 			b.WriteString(text.Render(row))
 		}
-		b.WriteByte('\n')
-		if height >= 34 {
+		if action.field != setupFieldRemoveGame {
 			b.WriteByte('\n')
+			if height >= 34 {
+				b.WriteByte('\n')
+			}
 		}
 	}
-	b.WriteByte('\n')
-	b.WriteString(m.renderShortcutHints(shortcutHint{"Ctrl+S", "saves a game in Add/Edit."}))
-	if strings.HasPrefix(m.status, "GAME ") || strings.HasPrefix(m.status, "NO GAMES") || strings.HasPrefix(m.status, "IMPORT ") {
-		b.WriteByte('\n')
-		b.WriteString(muted.Render(trim(m.status, innerW)))
+	if status := m.setupFeedback(); status != "" {
+		b.WriteString("\n\n")
+		if strings.HasPrefix(status, "IMPORT COMPLETE ·") {
+			b.WriteString(muted.Render(trim(status, innerW)))
+		} else {
+			b.WriteString(warn.Render(trim(status, innerW)))
+		}
 	}
 
 	// Spend spare rows on separation, never on displacing the footer or status.
 	body := b.String()
 	room := height - 4 - lipgloss.Height(body)
 	if room > 0 {
-		body = strings.Replace(body, "\n"+muted.Render("LIBRARY "), "\n\n"+muted.Render("LIBRARY "), 1)
-		room--
-	}
-	if room > 0 {
 		body = strings.Replace(body, "\n"+muted.Render("CONFIG "), "\n\n"+muted.Render("CONFIG "), 1)
 		room--
 	}
 	if room > 0 {
-		hint := m.renderShortcutHints(shortcutHint{"Ctrl+S", "saves Arcade settings"}, shortcutHint{"R", "refreshes Arcade."})
+		hint := m.renderShortcutHints(shortcutHint{"Ctrl+S", "saves paths"}, shortcutHint{"R", "rescans library."})
 		body = strings.Replace(body, "\n\n"+hint, "\n\n\n"+hint, 1)
 	}
 
@@ -1293,6 +1208,23 @@ func (m Model) renderSetup(width, height int) string {
 		Height(max(16, height)).
 		Padding(1, 2).
 		Render(compactBody(body, innerW, height-4))
+}
+
+// Success notices use the reserved footer row; actionable feedback stays in Setup.
+func (m Model) setupFeedback() string {
+	status := m.status
+	switch {
+	case status == "", status == "READY", status == "ARCADE SETUP", status == "ARCADE SETTINGS SAVED",
+		strings.HasPrefix(status, "ARCADE READY"), strings.HasPrefix(status, "GAME ADDED ·"),
+		strings.HasPrefix(status, "GAME UPDATED ·"), strings.HasPrefix(status, "GAME REMOVED ·"),
+		strings.HasPrefix(status, "GAME LIBRARY CLEARED ·"):
+		return ""
+	case strings.HasPrefix(status, "IMPORT COMPLETE ·"):
+		if strings.HasSuffix(status, " · 0 SKIPPED") {
+			return ""
+		}
+	}
+	return status
 }
 
 func (m Model) renderSetupField(
@@ -1370,12 +1302,9 @@ func (m Model) renderSetupFooter(width int) string {
 			[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "CANCEL"}},
 		)
 	}
-	if m.setupField == setupFieldHide || m.setupField == setupFieldBackground {
-		return m.renderShortcutHints(shortcutHint{"ENTER", "CHANGE"}, shortcutHint{"I", "HELP"}, shortcutHint{"ESC", "BACK"})
-	}
 	if m.setupField >= setupFieldAddGame {
 		return m.renderShortcutHints(
-			shortcutHint{"ENTER", "OPEN"}, shortcutHint{"ESC", "BACK"},
+			shortcutHint{"ENTER", "SELECT"}, shortcutHint{"I", "HELP"}, shortcutHint{"ESC", "BACK"},
 		)
 	}
 	return m.renderShortcutHints(shortcutHint{"ENTER", "EDIT"}, shortcutHint{"CTRL+S", "SAVE"}, shortcutHint{"R", "REFRESH"}, shortcutHint{"I", "HELP"}, shortcutHint{"ESC", "BACK"})

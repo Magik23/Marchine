@@ -81,7 +81,8 @@ func (m Model) updateGameImportPreview(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 	if m.importConfirm {
 		switch msg.String() {
 		case "y", "Y":
-			m.commitGameImport()
+			cmd := m.commitGameImport()
+			return m, cmd
 		case "n", "N", "esc":
 			m.importConfirm = false
 		}
@@ -147,11 +148,11 @@ func (m Model) importSelectedCount() int {
 	return n
 }
 
-func (m *Model) commitGameImport() {
+func (m *Model) commitGameImport() tea.Cmd {
 	if m.demo {
 		m.importConfirm = false
 		m.status = "IMPORT DISABLED IN DEMO MODE"
-		return
+		return nil
 	}
 	next := m.cfg
 	next.Games = append([]config.GameConfig(nil), m.cfg.Games...)
@@ -182,17 +183,17 @@ func (m *Model) commitGameImport() {
 	if added == 0 {
 		m.importConfirm = false
 		m.status = "IMPORT: NO NEW GAMES TO SAVE"
-		return
+		return nil
 	}
 	if err := next.EnsureGameIDs(); err != nil {
 		m.importConfirm = false
 		m.status = "IMPORT ID FAILED: " + err.Error()
-		return
+		return nil
 	}
 	if err := config.Save(m.configPath, next); err != nil {
 		m.importConfirm = false
 		m.status = "IMPORT SAVE FAILED: " + err.Error()
-		return
+		return nil
 	}
 	m.cfg = next
 	m.reloadGames()
@@ -200,6 +201,10 @@ func (m *Model) commitGameImport() {
 	m.screen = screenSetup
 	m.setupField = setupFieldAddGame
 	m.status = fmt.Sprintf("IMPORT COMPLETE · %d ADDED · %d SKIPPED", added, skipped+m.importSkipped)
+	if added == 1 {
+		return m.showTemporaryNotice("GAME ADDED")
+	}
+	return m.showTemporaryNotice(fmt.Sprintf("%d GAMES ADDED", added))
 }
 
 func (m Model) importRowsVisible() int {

@@ -112,8 +112,11 @@ func TestImportConfirmationNeedsKeyboardY(t *testing.T) {
 		t.Fatal("N should cancel import")
 	}
 	m.importConfirm = true
-	next, _ = m.updateGameImportPreview(textKey("y"))
+	next, cmd := m.updateGameImportPreview(textKey("y"))
 	m = next.(Model)
+	if cmd == nil || m.themeNotice != "GAME ADDED" {
+		t.Fatal("missing import notice")
+	}
 	if m.importConfirm || len(m.cfg.Games) != 1 {
 		t.Fatalf("Y failed: games=%d pending=%v", len(m.cfg.Games), m.importConfirm)
 	}

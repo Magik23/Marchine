@@ -216,3 +216,61 @@ func TestLegacyIDsArePersistedOnFirstPlaylistSave(t *testing.T) {
 		t.Fatalf("legacy ID migration failed on first playlist save: %#v", newCfg)
 	}
 }
+
+func TestPlaylistSourceResume(t *testing.T) {
+	for _, controller := range []bool{false, true} {
+		m := playlistTestModel(t)
+		m.cfg.Playlists = []config.PlaylistConfig{{Name: "Other"}, {Name: "Pierre", Items: []config.PlaylistItem{{ID: "mame:1942"}, {ID: "mame:rtype"}, {ID: "mame:mslug"}}}}
+		m.openPlaylistManager()
+		m.playlistCursor = 1
+		m = playlistKey(m, "enter")
+		m.search = "shmups"
+		m.cursor = 1
+		cycle := func(m Model) Model {
+			if controller {
+				next, _ := m.Update(GamepadMsg{Action: gamepad.ActionView})
+				return next.(Model)
+			}
+			return playlistKey(m, "tab")
+		}
+		m = cycle(m)
+		if m.source != library.SourceArcade || m.search != "" {
+			t.Fatal("playlist search leaked into arcade")
+		}
+		m = cycle(m)
+		m.search = "native"
+		m.playlistCursor = 0 // save destination picker uses this cursor too
+		m = cycle(m)
+		g, ok := m.selected()
+		if m.source != library.SourcePlaylists || m.screen != screenLibrary || m.playlistIndex != 1 || m.playlistCursor != 1 || m.search != "shmups" || m.searchMode || !ok || g.ID != "mame:rtype" {
+			t.Fatalf("playlist resume failed: index=%d search=%q game=%+v", m.playlistIndex, m.search, g)
+		}
+		m = cycle(m)
+		// Metadata changes can alter the filtered row positions while away.
+		for i := range m.arcade {
+			if m.arcade[i].ID == "mame:1942" {
+				m.arcade[i].Category = "OTHER"
+				m.arcade[i].RawCategory = "OTHER"
+			}
+		}
+		m = cycle(cycle(m))
+		g, ok = m.selected()
+		if !ok || g.ID != "mame:rtype" || m.cursor != 0 {
+			t.Fatal("selection was not restored by identity")
+		}
+		if controller {
+			next, _ := m.Update(GamepadMsg{Action: gamepad.ActionBack})
+			m = next.(Model)
+		} else {
+			m = playlistKey(m, "esc")
+		}
+		m = cycle(cycle(cycle(m)))
+		if m.screen != screenPlaylists || m.playlistIndex != -1 || m.search != "" {
+			t.Fatal("explicit Back did not close playlist")
+		}
+		fresh := NewModel(m.cfg, m.configPath, false, false)
+		if fresh.playlistIndex != -1 {
+			t.Fatal("playlist resume must not persist across restart")
+		}
+	}
+}

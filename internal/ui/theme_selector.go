@@ -40,21 +40,24 @@ func (m *Model) applyTheme(name string) tea.Cmd {
 		return nil
 	}
 	m.theme = ThemeByName(name)
-	if m.setupField == setupFieldBackground && !m.hasBackgroundSetting() {
-		m.setupField = setupFieldHide
-	}
 	m.cfg.Theme = m.theme.Name
-	m.themeNotice = "THEME: " + ThemeDisplayName(m.theme.Name)
+	notice := "THEME: " + ThemeDisplayName(m.theme.Name)
 	m.themeSaveFailed = false
 	if !m.demo {
 		if err := config.Save(m.configPath, m.cfg); err != nil {
 			m.themeSaveFailed = true
 			m.status = "THEME SAVE FAILED: " + err.Error()
-			m.themeNotice += " (not saved)"
+			notice += " (not saved)"
 		} else if strings.HasPrefix(m.status, "THEME SAVE FAILED:") {
 			m.status = "READY"
 		}
 	}
+	return m.showTemporaryNotice(notice)
+}
+
+// Share the footer notice and expiry generation across transient feedback.
+func (m *Model) showTemporaryNotice(notice string) tea.Cmd {
+	m.themeNotice = notice
 	m.themeNoticeID++
 	id := m.themeNoticeID
 	return tea.Tick(2500*time.Millisecond, func(time.Time) tea.Msg {

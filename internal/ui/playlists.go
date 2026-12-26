@@ -18,13 +18,61 @@ import (
 func (m *Model) openPlaylistManager() {
 	m.source = library.SourcePlaylists
 	m.screen = screenPlaylists
-	m.playlistIndex = -1
+	m.clearPlaylistResume()
 	m.playlistRemovePending = false
 	m.playlistDeletePending = false
 	m.searchMode = false
 	m.search = ""
 	m.cursor = 0
 	m.normalizePlaylistCursor()
+}
+
+// Source changes suspend an open collection; Back explicitly closes it.
+// The playlist index is stable while away: creation, rename and deletion
+// are only available in the manager, after closing the open collection.
+func (m *Model) clearPlaylistResume() {
+	m.playlistIndex = -1
+	m.playlistResumeCursor = 0
+	m.playlistResumeSearch = ""
+	m.playlistResumeGameID = ""
+}
+
+func (m *Model) rememberPlaylistSource() {
+	if m.playlistIndex < 0 {
+		return
+	}
+	m.playlistResumeCursor = m.cursor
+	m.playlistResumeSearch = m.search
+	m.playlistResumeGameID = ""
+	if game, ok := m.selected(); ok {
+		m.playlistResumeGameID = game.ID
+	}
+}
+
+func (m *Model) resumePlaylistSource() {
+	if m.playlistIndex < 0 || m.playlistIndex >= len(m.cfg.Playlists) {
+		m.openPlaylistManager()
+		return
+	}
+	m.source = library.SourcePlaylists
+	m.screen = screenLibrary
+	m.playlistCursor = m.playlistIndex
+	m.playlistRemovePending = false
+	m.playlistDeletePending = false
+	m.searchMode = false
+	m.virtualSearch = false
+	m.letterJump = ""
+	m.filter = ""
+	m.search = m.playlistResumeSearch
+	m.cursor = m.playlistResumeCursor
+	for i, game := range m.filtered() {
+		if game.ID == m.playlistResumeGameID {
+			m.cursor = i
+			break
+		}
+	}
+	m.normalizeCursor()
+	m.status = "PLAYLIST · " + m.cfg.Playlists[m.playlistIndex].Name
 }
 
 func (m *Model) normalizePlaylistCursor() {
@@ -161,8 +209,6 @@ func (m Model) updatePlaylists(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.playlistDeletePending = true
 			m.status = "CONFIRM PLAYLIST DELETION"
 		}
-	case "i", "I", "ctrl+k":
-		m.openInfo()
 	}
 	return m, nil
 }

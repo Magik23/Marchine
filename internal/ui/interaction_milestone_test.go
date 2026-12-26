@@ -300,3 +300,90 @@ func TestGlobalSectionShortcuts(t *testing.T) {
 		t.Fatal("section shortcut escaped search")
 	}
 }
+
+func TestSectionInputParity(t *testing.T) {
+	for _, source := range []library.Source{library.SourceArcade, library.SourceGames, library.SourcePlaylists} {
+		for _, origin := range []screenMode{screenLibrary, screenInfo, screenSetup, screenCredits, screenAppearance} {
+			for _, step := range []struct {
+				msg    tea.Msg
+				target screenMode
+			}{
+				{textKey("i"), screenInfo}, {textKey("s"), screenSetup}, {textKey("o"), screenCredits},
+				{specialKey(tea.KeyF1), screenInfo}, {specialKey(tea.KeyF2), screenSetup}, {specialKey(tea.KeyF3), screenAppearance}, {specialKey(tea.KeyF9), screenCredits},
+				{GamepadMsg{Action: gamepad.ActionInfo}, screenInfo}, {GamepadMsg{Action: gamepad.ActionMenu}, screenCredits}, {GamepadMsg{Action: gamepad.ActionThemeSelector}, screenAppearance},
+			} {
+				m := NewModel(config.Default(), "", false, true)
+				m.width, m.height = 124, 48
+				m.source, m.screen = source, origin
+				m.setupMAME, m.setupROM, m.search = "draft", "", "filter"
+				root := screenLibrary
+				if source == library.SourcePlaylists {
+					m.playlistIndex = -1
+					root = screenPlaylists
+				}
+				want := step.target
+				if origin == want {
+					want = root
+				}
+				next, _ := m.Update(step.msg)
+				m = next.(Model)
+				if m.screen != want || m.setupMAME != "draft" || m.setupROM != "" || m.search != "filter" {
+					t.Fatalf("origin=%v input=%v got=%v want=%v", origin, step.msg, m.screen, want)
+				}
+				if want != root {
+					next, _ = m.Update(specialKey(tea.KeyEscape))
+					if next.(Model).screen != root {
+						t.Fatal("section did not return to source root")
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestSectionLettersRespectTextFocus(t *testing.T) {
+	m := NewModel(config.Default(), "", false, true)
+	m.width, m.height = 124, 48
+	m.openSetup()
+	m.setupEditing = true
+	m.setupBuffer = ""
+	for _, key := range []string{"i", "s", "o"} {
+		next, _ := m.Update(textKey(key))
+		m = next.(Model)
+	}
+	if m.screen != screenSetup || !m.setupEditing || m.setupBuffer != "iso" {
+		t.Fatal("section shortcut stole text input")
+	}
+}
+
+func TestArcadeFilterNotice(t *testing.T) {
+	m := NewModel(config.Default(), "", false, true)
+	m.source = library.SourceArcade
+	m.width, m.height = 124, 48
+	m.cfg.Arcade.HideJunk = true
+	next, cmd := m.Update(textKey("h"))
+	m = next.(Model)
+	if cmd == nil || m.themeNotice != "ALL GAMES" || m.cfg.Arcade.HideJunk {
+		t.Fatal("H did not announce all games")
+	}
+	oldID := m.themeNoticeID
+	next, cmd = m.Update(GamepadMsg{Action: gamepad.ActionHideNonArcade})
+	m = next.(Model)
+	if cmd == nil || m.themeNotice != "ARCADE ONLY" || !m.cfg.Arcade.HideJunk {
+		t.Fatal("LB did not announce arcade only")
+	}
+	for _, top := range []int{0, 1} {
+		if !strings.Contains(ansi.Strip(m.viewWithTopGutter(top).Content), "ARCADE ONLY") {
+			t.Fatalf("filter notice not rendered at top=%d", top)
+		}
+	}
+	next, _ = m.Update(themeNoticeExpiredMsg{id: oldID})
+	m = next.(Model)
+	if m.themeNotice != "ARCADE ONLY" {
+		t.Fatal("old timer cleared filter notice")
+	}
+	next, _ = m.Update(themeNoticeExpiredMsg{id: m.themeNoticeID})
+	if next.(Model).themeNotice != "" {
+		t.Fatal("filter notice did not expire")
+	}
+}

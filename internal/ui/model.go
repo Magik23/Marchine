@@ -16,8 +16,9 @@ import (
 )
 
 type arcadeLoadedMsg struct {
-	Result mame.Result
-	Err    error
+	Result  mame.Result
+	Err     error
+	Refresh bool
 }
 
 type launchFinishedMsg struct {
@@ -66,8 +67,6 @@ const (
 const (
 	setupFieldMAME = iota
 	setupFieldROM
-	setupFieldHide
-	setupFieldBackground
 	setupFieldAddGame
 	setupFieldEditGame
 	setupFieldRemoveGame
@@ -127,6 +126,9 @@ type Model struct {
 	importSkipped    int
 
 	playlistIndex         int // -1 means playlist manager, >=0 means open playlist
+	playlistResumeCursor  int
+	playlistResumeSearch  string
+	playlistResumeGameID  string
 	playlistCursor        int
 	playlistEditIndex     int
 	playlistName          string
@@ -209,7 +211,7 @@ func (m Model) loadArcadeCmd(force bool) tea.Cmd {
 	cfg := m.cfg.Arcade
 	return func() tea.Msg {
 		res, err := mame.Load(cfg, force)
-		return arcadeLoadedMsg{Result: res, Err: err}
+		return arcadeLoadedMsg{Result: res, Err: err, Refresh: force}
 	}
 }
 
@@ -259,6 +261,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.arcade = msg.Result.Games
 		m.categoryCursor = 0
 		for i, category := range m.filters() {
+			if category == m.activeFilter() {
+				m.categoryCursor = i
+			}
+		}
+		for i, category := range m.filters() {
 			if category == previousCategory {
 				m.categoryCursor = i
 				break
@@ -275,6 +282,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = fmt.Sprintf("ARCADE READY · %d GAMES", len(m.arcade))
 		}
 		m.normalizeCursor()
+		if msg.Refresh && msg.Result.Warning == "" && !msg.Result.FromCache {
+			return m, m.showTemporaryNotice("ARCADE REFRESHED")
+		}
 		return m, nil
 
 	case launchFinishedMsg:
@@ -427,16 +437,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.canThemeShortcut() {
 			var target screenMode
 			switch msg.String() {
-			case "f1":
+			case "f1", "i", "I", "ctrl+k":
 				target = screenInfo
-			case "f2":
+			case "f2", "s", "S":
 				target = screenSetup
 			case "f3":
 				target = screenAppearance
-			case "f9":
+			case "f9", "o", "O", "ctrl+g":
 				target = screenCredits
 			}
 			if target != screenLibrary {
+				if msg.Key().IsRepeat {
+					return m, nil
+				}
 				m.switchSection(target)
 				return m, nil
 			}
@@ -488,14 +501,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.setupEditing {
 				return m.updateSetupEdit(msg)
 			}
-			if msg.String() == "i" || msg.String() == "I" || msg.String() == "ctrl+k" {
-				m.openInfo()
-				return m, nil
-			}
-			if msg.String() == "o" || msg.String() == "O" || msg.String() == "ctrl+g" {
-				m.openCredits()
-				return m, nil
-			}
 			return m.updateSetup(msg)
 		}
 		if m.searchMode {
@@ -506,12 +511,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch key {
 		case "q":
 			return m.requestExit()
-		case "i", "I", "ctrl+k":
-			m.openInfo()
-		case "o", "O", "ctrl+g":
-			m.openCredits()
-		case "s", "S":
-			m.openSetup()
 		case "tab":
 			m.toggleSource()
 		case "p", "P":
@@ -552,7 +551,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "esc":
 			if m.source == library.SourcePlaylists && m.playlistIndex >= 0 {
 				m.screen = screenPlaylists
-				m.playlistIndex = -1
+				m.clearPlaylistResume()
 				m.search = ""
 				m.cursor = 0
 				m.letterJump = ""
@@ -564,7 +563,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m.requestExit()
 			}
 		case "h", "H":
-			m.toggleHideNonArcade()
+			cmd := m.toggleHideNonArcade()
+			return m, cmd
 		case "r", "R":
 			if m.demo {
 				m.status = "DEMO MODE · REFRESH DISABLED"
@@ -651,7 +651,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *Model) toggleHideNonArcade() {
+func (m *Model) toggleHideNonArcade() tea.Cmd {
 	// Remember the selected game, not just its list index: hiding entries
 	// changes the indexes of games that remain visible.
 	before := m.filtered()
@@ -676,6 +676,12 @@ func (m *Model) toggleHideNonArcade() {
 		m.status = "HIDE NON-ARCADE · OFF"
 	}
 	m.categoryCursor = 0
+	for i, category := range m.filters() {
+		if category == m.activeFilter() {
+			m.categoryCursor = i
+			break
+		}
+	}
 
 	// Keep the same game selected if it survived. If it was hidden, select
 	// the next surviving game in the old list order, or the previous one
@@ -709,12 +715,15 @@ func (m *Model) toggleHideNonArcade() {
 			}
 		}
 	}
-	if m.demo {
-		return
+	if !m.demo {
+		if err := config.Save(m.configPath, m.cfg); err != nil {
+			m.status = "FILTER SAVE FAILED: " + err.Error()
+		}
 	}
-	if err := config.Save(m.configPath, m.cfg); err != nil {
-		m.status = "FILTER SAVE FAILED: " + err.Error()
+	if m.cfg.Arcade.HideJunk {
+		return m.showTemporaryNotice("ARCADE ONLY")
 	}
+	return m.showTemporaryNotice("ALL GAMES")
 }
 
 func (m *Model) openCategories() {
@@ -749,14 +758,9 @@ func (m Model) updateCategories(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "esc", "c":
 		m.screen = screenLibrary
 		m.status = "READY"
-	case "i", "I", "ctrl+k":
-		m.openInfo()
-	case "s", "S":
-		m.openSetup()
-	case "o", "O", "ctrl+g":
-		m.openCredits()
 	case "h", "H":
-		m.toggleHideNonArcade()
+		cmd := m.toggleHideNonArcade()
+		return m, cmd
 	case "up", "k":
 		m.categoryCursor--
 		if m.categoryCursor < 0 {
@@ -773,7 +777,13 @@ func (m Model) updateCategories(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.categoryCursor = len(filters) - 1
 	case "enter":
 		choice := filters[m.categoryCursor]
-		if choice == "ALL" {
+		var cmd tea.Cmd
+		changed := (choice == filterAll && m.cfg.Arcade.HideJunk) ||
+			(choice == filterArcade && !m.cfg.Arcade.HideJunk)
+		if changed {
+			cmd = m.toggleHideNonArcade()
+		}
+		if choice == filterAll {
 			m.filter = ""
 		} else {
 			m.filter = choice
@@ -781,7 +791,10 @@ func (m Model) updateCategories(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.search = ""
 		m.cursor = 0
 		m.screen = screenLibrary
-		m.status = "READY"
+		if !changed {
+			m.status = "READY"
+		}
+		return m, cmd
 	}
 	return m, nil
 }
@@ -814,7 +827,7 @@ func (m *Model) closeOverlay() {
 	m.overlayHistory = m.overlayHistory[:n-1]
 }
 
-// Function-key destinations share one library return point, not a stack.
+// Section destinations share one library return point, not a stack.
 // Setup drafts live in the model and must survive switching destinations.
 func (m *Model) switchSection(target screenMode) {
 	previous := m.screen
@@ -875,11 +888,7 @@ func (m Model) updateInfo(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.infoHelpPage = int(^uint(0) >> 1)
 	case "/":
 		m.beginInfoSearch()
-	case "o", "O", "ctrl+g":
-		m.openCredits()
-	case "s", "S":
-		m.openSetup()
-	case "esc", "i", "I", "ctrl+k":
+	case "esc":
 		m.closeOverlay()
 		if m.status == "" {
 			m.status = "READY"
@@ -899,11 +908,7 @@ func (m Model) updateCredits(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "q":
 		return m.requestExit()
-	case "i", "I", "ctrl+k":
-		m.openInfo()
-	case "s", "S":
-		m.openSetup()
-	case "esc", "o", "O", "ctrl+g":
+	case "esc":
 		m.closeOverlay()
 		m.status = "READY"
 	}
@@ -930,7 +935,7 @@ func (m Model) updateSetup(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch key {
 	case "q":
 		return m.requestExit()
-	case "esc", "s":
+	case "esc":
 		m.screen = screenLibrary
 		if m.source == library.SourcePlaylists && m.playlistIndex < 0 {
 			m.screen = screenPlaylists
@@ -938,14 +943,8 @@ func (m Model) updateSetup(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.status = "READY"
 	case "up", "k", "shift+tab":
 		m.setupField = (m.setupField - 1 + setupFieldCount) % setupFieldCount
-		if m.setupField == setupFieldBackground && !m.hasBackgroundSetting() {
-			m.setupField--
-		}
 	case "down", "j", "tab":
 		m.setupField = (m.setupField + 1) % setupFieldCount
-		if m.setupField == setupFieldBackground && !m.hasBackgroundSetting() {
-			m.setupField++
-		}
 	case "enter":
 		switch m.setupField {
 		case setupFieldMAME, setupFieldROM:
@@ -954,12 +953,6 @@ func (m Model) updateSetup(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				m.setupBuffer = m.setupMAME
 			} else {
 				m.setupBuffer = m.setupROM
-			}
-		case setupFieldHide:
-			m.toggleHideNonArcade()
-		case setupFieldBackground:
-			if m.hasBackgroundSetting() {
-				m.cycleBackground()
 			}
 		case setupFieldAddGame:
 			m.openGameImport()
@@ -1086,7 +1079,7 @@ func (m Model) saveSetup() (tea.Model, tea.Cmd) {
 	// chooses not to refresh metadata.
 	mame.ApplyLaunchConfig(m.arcade, m.cfg.Arcade)
 	m.status = "ARCADE SETTINGS SAVED"
-	return m, nil
+	return m, m.showTemporaryNotice("PATHS SAVED")
 }
 
 func (m Model) updateSearch(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -1129,9 +1122,10 @@ func (m *Model) toggleSource() {
 		m.screen = screenLibrary
 		m.filter = ""
 	case library.SourceGames:
-		m.openPlaylistManager()
+		m.resumePlaylistSource()
 		return
 	default:
+		m.rememberPlaylistSource()
 		m.source = library.SourceArcade
 		m.screen = screenLibrary
 		if m.cfg.Arcade.HideJunk {
@@ -1140,7 +1134,6 @@ func (m *Model) toggleSource() {
 			m.filter = ""
 		}
 	}
-	m.playlistIndex = -1
 	m.playlistRemovePending = false
 	m.letterJump = ""
 	m.searchMode = false
@@ -1212,9 +1205,6 @@ func (m Model) activeFilter() string {
 
 func (m Model) filters() []string {
 	if len(m.arcade) == 0 {
-		if m.cfg.Arcade.HideJunk {
-			return []string{filterArcade}
-		}
 		return []string{filterAll, filterArcade}
 	}
 
@@ -1233,10 +1223,7 @@ func (m Model) filters() []string {
 		}
 	}
 
-	out := []string{filterArcade}
-	if !m.cfg.Arcade.HideJunk {
-		out = []string{filterAll, filterArcade}
-	}
+	out := []string{filterAll, filterArcade}
 
 	if hasVertical {
 		out = append(out, filterVertical)
