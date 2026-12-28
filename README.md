@@ -220,6 +220,10 @@ PUZZLE
 
 Marchine keeps setup, shortcuts, project information, and credits inside the TUI. Shortcut hints use accent-colored keys, regular action text drawn from the **active theme**, and comfortable whitespace between hints (Marchine, Plasma, Phosphor, Ember, or one of 18 coordinated Signal themes), without decorative keycap boxes.
 
+Read the [complete User Guide](internal/ui/USERGUIDE.md) online or offline inside Marchine. Press G or F4 (Windows controller View+Y), including from HELP. Back returns to the originating screen.
+
+**Windows mouse pointer:** Marchine respects the Windows Mouse Properties option “Hide pointer while typing”. If disabled, the pointer remains visible; Marchine does not change the system preference.
+
 ### Main controls
 
 | Keyboard | Controller | Action |
@@ -232,23 +236,24 @@ Marchine keeps setup, shortcuts, project information, and credits inside the TUI
 | `P` | LB (Windows) / View + Y (Linux) | Save selected ARCADE/GAMES game to playlist |
 | `C` | RT (Windows) / Y (Linux) | Categories (ARCADE only) |
 | `I` / `F1` | X | Help |
+| `F4` / `G` (Help) | View + Y (Windows) / A (Help) | User Guide |
 | `O` / `F9` | View + B (Windows) / Menu (Linux) | About |
 | `H` | LB (Linux only) | Hide Non-Arcade |
 | `T` / `Shift+T` | RB / — | Next / previous theme |
 | — | View + RT (Windows) / View + RB (Linux) | Rotate Display |
-| `F11` | View + LT (L2) | Toggle fullscreen (Windows private host) |
+| `Ctrl+F` / `F11` | View + LT (L2) | Toggle fullscreen (Windows private host) |
 | `Ctrl++` / `Ctrl+-` | View + X / View + A | Increase / decrease Foot font size |
 | `Ctrl+0` | — | Reset Foot font size (keyboard only) |
 | `Q` | View + Menu | Quit |
 | `/` | Y (Windows) / View + B (Linux) | Search library or HELP |
 | `S` / `F2` | View + LB (Windows) | Setup |
 | `F` | LT (Windows) | Switch keyboard / controller footer hints for this session |
-| `F3` | View + RB (Windows) / View + LB (Linux) | Appearance |
+| `A` / `F3` | View + RB (Windows) / View + LB (Linux) | Appearance |
 | `R` | Y (Arcade Setup) | Refresh Arcade Library using saved paths |
 
 For playlist-specific creation, rename, removal, and confirmation controls, see [PLAYLISTS](#playlists). Collections open and play only in PLAYLISTS, never as filters on ARCADE or GAMES.
 
-Standalone View switches sources; RB cycles themes in ordinary contexts. View/Menu/RB standalone actions fire on release. Hold View first for chords. On Windows, View+LB opens Setup, View+RB opens Appearance, View+LT toggles fullscreen, View+RT rotates the display, and LB saves to a playlist. Y searches and View+B opens About; View+Y and standalone Menu are reserved outside contextual actions. RT opens Categories in the library; contextual Y and trigger actions in editors are unchanged. LT switches footer hints for the session. Each fresh trigger press fires once; chords suppress standalone actions. View+X increases font size and View+A decreases it. A opens editable form fields. View+Menu requests quit. Linux retains its existing controller mappings. L3/R3 have no launcher action.
+Standalone View switches sources; RB cycles themes in ordinary contexts. View/Menu/RB standalone actions fire on release. Hold View first for chords. On Windows, View+LB opens Setup, View+RB opens Appearance, View+LT toggles fullscreen, View+RT rotates the display, and LB saves to a playlist. Y searches and View+B opens About; View+Y opens the User Guide; standalone Menu is reserved outside contextual actions. RT opens Categories in the library; contextual Y and trigger actions in editors are unchanged. LT switches footer hints for the session. Each fresh trigger press fires once; chords suppress standalone actions. View+X increases font size and View+A decreases it. A opens editable form fields. View+Menu requests quit. Linux retains its existing controller mappings. L3/R3 have no launcher action.
 
 **Desktop icons:** The source installer puts Marchine icons in `~/.local/share/icons/hicolor/` and creates a desktop entry when Foot is available. Release archives include the same 128/256/512 px icons; see the prebuilt install commands above.
 
@@ -295,7 +300,7 @@ Configuration is stored at:
 ~/.config/marchine/config.toml
 ```
 
-Help is a searchable, continuously scrolling reference. Up/Down scrolls one row, Left/Right scrolls a page. Legacy Linux triggers also scroll the reference. / searches shortcuts and descriptions from the first character; Enter retains matching entries and Esc restores the previous filter and position. Y (Windows) / View+B (Linux) opens a floating virtual keyboard in every library and Help. The alphabetical grid starts on A and includes digits and common title punctuation; SPACE and DEL are grouped on the left, CLEAR and APPLY on the right; A confirms a character or action, X deletes before the cursor, Y inserts space, LB switches case, RB switches symbol page, LT/RT moves the insertion point, APPLY or Menu applies, B cancels and restores the previous filter and selection or Help reading position. Physical search edits the permanent search field directly; the floating virtual keyboard types into that same field without a duplicate input. Enter applies, Ctrl+U clears the draft, and Esc cancels. Esc/B after acceptance clears the filter before normal Back navigation, including in open playlists and Help. Help retains matching entries and section headings until cleared or Help is reopened. Both input methods preview matches without allowing underlying result navigation until acceptance. The floating keyboard preserves the underlying layout and original artwork where it fits. H (or LB on Linux) toggles Hide Non-Arcade in the library or categories. ALL and ARCADE ONLY are always available in Categories and set the same persistent scope; other categories respect that scope. F3 or View+RB (Windows) / View+LB (Linux) opens Appearance; Left/Right or Tab/Shift+Tab switches lists (controller D-pad/left stick Left/Right or View), Enter/A applies, Esc/B returns. I/F1 Help, S/F2 Setup, F3 Appearance and O/F9 About switch directly between main sections; pressing the current section key returns to the library. Active text entry and confirmation dialogs retain priority. F1 (controller X outside the virtual keyboard, View inside a form keyboard) opens Help from nested editors, pickers and import workflows without discarding drafts; Esc/B resumes the operation. I remains text or Import where applicable. Confirmation dialogs do not offer Help. Backgrounds are independent of themes; Match Theme restores the recommended canvas. Existing background identifiers are retained. T/RB cycles themes outside contextual overrides; Shift+T reverses. Theme identifiers and persistence are unchanged. Q or View+Menu requests exit directly; Esc/B at a library root also requests exit with NO selected by default.
+Help is a searchable, continuously scrolling reference. Up/Down scrolls one row, Left/Right scrolls a page. Legacy Linux triggers also scroll the reference. / searches shortcuts and descriptions from the first character; Enter retains matching entries and Esc restores the previous filter and position. Y (Windows) / View+B (Linux) opens a floating virtual keyboard in every library and Help. The alphabetical grid starts on A and includes digits and common title punctuation; SPACE and DEL are grouped on the left, CLEAR and APPLY on the right; A confirms a character or action, X deletes before the cursor, Y inserts space, LB switches case, RB switches symbol page, LT/RT moves the insertion point, APPLY or Menu applies, B cancels and restores the previous filter and selection or Help reading position. Physical search edits the permanent search field directly; the floating virtual keyboard types into that same field without a duplicate input. Enter applies, Ctrl+U clears the draft, and Esc cancels. Esc/B after acceptance clears the filter before normal Back navigation, including in open playlists and Help. Help retains matching entries and section headings until cleared or Help is reopened. Both input methods preview matches without allowing underlying result navigation until acceptance. The floating keyboard preserves the underlying layout and original artwork where it fits. H (or LB on Linux) toggles Hide Non-Arcade in the library or categories. ALL and ARCADE ONLY are always available in Categories and set the same persistent scope; other categories respect that scope. A/F3 or View+RB (Windows) / View+LB (Linux) opens Appearance; Left/Right or Tab/Shift+Tab switches lists (controller D-pad/left stick Left/Right or View), Enter/A applies, Esc/B returns. I/F1 Help, S/F2 Setup, A/F3 Appearance and O/F9 About switch directly between main sections; pressing the current section key returns to the library. Active text entry and confirmation dialogs retain priority. Ctrl+K/F1 (controller X outside the virtual keyboard, View inside a form keyboard) opens Help from nested editors, pickers and import workflows without discarding drafts; Esc/B resumes the operation. I remains text or Import where applicable. Confirmation dialogs do not offer Help. Backgrounds are independent of themes; Match Theme restores the recommended canvas. Existing background identifiers are retained. T/RB cycles themes outside contextual overrides; Shift+T reverses. Theme identifiers and persistence are unchanged. Q or View+Menu requests exit directly; Esc/B at a library root also requests exit with NO selected by default.
 
 You can create a starter configuration explicitly with:
 

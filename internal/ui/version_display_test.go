@@ -56,9 +56,9 @@ func TestInfoSourceBarShowsVersion(t *testing.T) {
 // The running version is in Info's source bar, not duplicated in its content.
 func TestInfoDoesNotDuplicateVersionOrDescribeUnsupportedEmulators(t *testing.T) {
 	m := Model{Version: "1.27.0-2-gabcdef-dirty", theme: ThemeByName("")}
-	info := m.renderInfo(124, 48)
+	info := allInfoPages(m, 124, 48)
 	if runtime.GOOS == "windows" {
-		if !strings.Contains(info, "Ctrl+R / View+RT") {
+		if !strings.Contains(info, "Ctrl+R") {
 			t.Fatal("missing native rotation guidance")
 		}
 	} else {

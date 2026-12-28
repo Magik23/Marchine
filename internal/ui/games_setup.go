@@ -578,8 +578,8 @@ func (m Model) renderGameEditorFooter(width int) string {
 	}
 	if m.gameEditing {
 		return m.renderShortcutHintsFit(width,
-			[]shortcutHint{{"ENTER", "APPLY"}, {"CTRL+S", "SAVE"}, {"CTRL+SHIFT+V", "PASTE"}, {"ESC", "CANCEL"}, {"F1", "HELP"}},
-			[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "CANCEL"}, {"F1", "HELP"}},
+			[]shortcutHint{{"ENTER", "APPLY"}, {"CTRL+S", "SAVE"}, {"CTRL+SHIFT+V", "PASTE"}, {"ESC", "CANCEL"}, {"CTRL+K", "HELP"}},
+			[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "CANCEL"}, {"CTRL+K", "HELP"}},
 		)
 	}
 	return m.renderShortcutHintsFit(width,

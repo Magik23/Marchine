@@ -1,0 +1,226 @@
+package ui
+
+import (
+	_ "embed"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/magik23/marchine/internal/gamepad"
+)
+
+//go:embed USERGUIDE.md
+var guideMarkdown string
+
+type guideChapter struct{ title, body string }
+
+func guideChapters() []guideChapter {
+	var chapters []guideChapter
+	for _, line := range strings.Split(guideMarkdown, "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		if strings.HasPrefix(line, "## ") {
+			chapters = append(chapters, guideChapter{title: strings.TrimPrefix(line, "## ")})
+		} else if len(chapters) > 0 {
+			chapters[len(chapters)-1].body += line + "\n"
+		}
+	}
+	return chapters
+}
+
+func (m Model) canOpenGuide() bool {
+	return !m.confirmationPending() && !m.launching && !m.rotating && !m.virtualSearch && !m.searchMode && !m.infoSearching && (m.canThemeShortcut() || m.contextualHelpActive() || m.canOpenContextualHelp()) && m.activeText() == nil
+}
+
+func (m *Model) openGuide() {
+	if m.screen == screenInfo {
+		m.guideHelpAnchor = m.infoPageAnchor()
+	}
+	m.openOverlay(screenGuide)
+	m.guideChapter, m.guideOffset, m.guideReading = 0, 0, false
+}
+
+func (m Model) guideGeometry() (int, int) {
+	w, h, top := m.interactionGeometry()
+	fw, hint := m.footerGeometry(w, top)
+	footer := m.pageFooter(m.renderGuideFooter(), hint, fw)
+	return w, availableBodyHeight(h, top, 12, m.renderHeader(w, h), m.renderSourceTabsCount(w, 0), footer)
+}
+
+const guideMaxReadingWidth = 80
+
+func guideReadingWidth(width int) int {
+	return min(guideMaxReadingWidth, max(1, width))
+}
+
+// Index zero is the complete guide; individual chapters start at one.
+func completeGuideLines(width int) ([]string, []int) {
+	width = guideReadingWidth(width)
+	var lines []string
+	var starts []int
+	for _, c := range guideChapters() {
+		if len(lines) > 0 {
+			lines = append(lines, "", "")
+		}
+		starts = append(starts, len(lines))
+		lines = append(lines, strings.Split(ansi.Wrap(c.title, max(1, width), ""), "\n")...)
+		lines = append(lines, "")
+		lines = append(lines, strings.Split(ansi.Wrap(strings.TrimSpace(c.body), guideReadingWidth(width), ""), "\n")...)
+	}
+	return lines, starts
+}
+
+func (m Model) guideLines(width int) []string {
+	chapters := guideChapters()
+	if !m.guideReading {
+		titles := []string{"READ COMPLETE GUIDE"}
+		for _, c := range chapters {
+			titles = append(titles, c.title)
+		}
+		for i, title := range titles {
+			line := trim(title, max(1, width))
+			if i == m.guideChapter {
+				line = lipgloss.NewStyle().Foreground(m.theme.SelectText).Background(m.theme.Selection).Render(line)
+			}
+			titles[i] = line
+		}
+		return append([]string{titles[0], "", lipgloss.NewStyle().Foreground(m.theme.Accent).Render(trim("CHAPTERS", width)), ""}, titles[1:]...)
+	}
+	if m.guideChapter == 0 {
+		lines, _ := completeGuideLines(width)
+		return lines
+	}
+	c := chapters[min(max(0, m.guideChapter-1), len(chapters)-1)]
+	return strings.Split(ansi.Wrap(strings.TrimSpace(c.body), guideReadingWidth(width), ""), "\n")
+}
+
+func (m Model) updateGuide(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	w, h := m.guideGeometry()
+	capacity := max(1, h-9)
+	if !m.guideReading {
+		capacity = max(1, h-7)
+	}
+	count := len(guideChapters()) + 1
+	switch msg.String() {
+	case "esc", "f4", "g", "G":
+		if !msg.Key().IsRepeat {
+			m.closeOverlay()
+		}
+	case "q":
+		return m.requestExit()
+	case "enter":
+		if !msg.Key().IsRepeat {
+			m.guideReading = !m.guideReading
+			m.guideOffset = 0
+		}
+	case "left", "right":
+		delta := 1
+		if msg.String() == "left" {
+			delta = -1
+		}
+		if m.guideReading && m.guideChapter == 0 {
+			lines, starts := completeGuideLines(w - 6)
+			current := infoPageStart(m.guideOffset, len(lines), capacity)
+			target := current
+			if delta > 0 {
+				for _, start := range starts {
+					if start > current {
+						target = start
+						break
+					}
+				}
+			} else {
+				for _, start := range starts {
+					if start >= current {
+						break
+					}
+					target = start
+				}
+			}
+			m.guideOffset = infoPageStart(target, len(lines), capacity)
+		} else {
+			lower := 0
+			if m.guideReading {
+				lower = 1
+			}
+			m.guideChapter = min(max(lower, m.guideChapter+delta), count-1)
+			m.guideOffset = 0
+		}
+	case "up", "down", "k", "j", "pgup", "pgdown", "home", "end":
+		delta := 1
+		switch msg.String() {
+		case "up", "k":
+			delta = -1
+		case "pgup":
+			delta = -capacity
+		case "pgdown":
+			delta = capacity
+		case "home":
+			delta = -1000000
+		case "end":
+			delta = 1000000
+		}
+		if m.guideReading {
+			m.guideOffset = infoPageStart(m.guideOffset+delta, len(m.guideLines(w-6)), capacity)
+		} else {
+			m.guideChapter = min(max(0, m.guideChapter+delta), count-1)
+		}
+	}
+	return m, nil
+}
+
+func (m Model) updateGuideController(action gamepad.Action) (tea.Model, tea.Cmd) {
+	switch action {
+	case gamepad.ActionGuide, gamepad.ActionBack:
+		return m.updateGuide(specialKey(tea.KeyEscape))
+	case gamepad.ActionConfirm:
+		return m.updateGuide(specialKey(tea.KeyEnter))
+	case gamepad.ActionUp:
+		return m.updateGuide(specialKey(tea.KeyUp))
+	case gamepad.ActionDown:
+		return m.updateGuide(specialKey(tea.KeyDown))
+	case gamepad.ActionLeft, gamepad.ActionPreviousLetter:
+		return m.updateGuide(specialKey(tea.KeyLeft))
+	case gamepad.ActionRight, gamepad.ActionNextLetter:
+		return m.updateGuide(specialKey(tea.KeyRight))
+	}
+	return m, nil
+}
+
+func (m Model) renderGuideFooter() string {
+	action := "READ"
+	if m.guideReading {
+		action = "CHAPTERS"
+	}
+	move := "SELECT"
+	if m.guideReading {
+		move = "SCROLL"
+	}
+	return m.pickHints([]shortcutHint{{"↑↓", move}, {"←→", "CHAPTER"}, {"ENTER", action}, {"ESC", "BACK"}}, []shortcutHint{{"↑↓", move}, {"←→", "CHAPTER"}, {"A", action}, {"B", "BACK"}})
+}
+
+func (m Model) renderGuide(width, height int) string {
+	lines := m.guideLines(width - 6)
+	capacity := max(1, height-9)
+	start := infoPageStart(m.guideOffset, len(lines), capacity)
+	title := ""
+	if m.guideReading {
+		title = "READ COMPLETE GUIDE"
+		if m.guideChapter > 0 {
+			title = guideChapters()[m.guideChapter-1].title
+		}
+	} else {
+		capacity = max(1, height-7)
+		selectedRow := m.guideChapter
+		if selectedRow > 0 {
+			selectedRow += 3
+		}
+		start = infoPageStart(selectedRow-capacity+1, len(lines), capacity)
+	}
+	body := []string{lipgloss.NewStyle().Foreground(m.theme.Accent).Bold(true).Render("USER GUIDE"), ""}
+	if m.guideReading {
+		body = append(body, trim(title, guideReadingWidth(width-6)), "")
+	}
+	body = append(body, lines[start:min(len(lines), start+capacity)]...)
+	return lipgloss.NewStyle().Border(lipgloss.NormalBorder()).BorderForeground(m.theme.Border).Width(width).Height(height).Padding(1, 2).Render(strings.Join(body, "\n"))
+}

@@ -21,28 +21,34 @@ type infoEntry struct {
 }
 
 func (m Model) infoDirectory() []infoEntry {
-	triggerHelp := "Prev / Next Letter (legacy Linux mapping; HELP: reference)"
+	triggerKey := "LT / RT"
+	triggerHelp := "Prev / Next Letter (HELP: page; Guide: chapters)"
 	if runtime.GOOS == "windows" {
-		triggerHelp = "Switch footer hints / Categories (outside text and confirmations)"
+		triggerKey = "LT"
+		triggerHelp = "Switch footer hints (outside text and confirmations)"
 	}
 	scopeKey, scopeHelp := "LB / RB", "Hide Non-Arcade / Next theme (except contextual actions)"
 	if runtime.GOOS == "windows" {
 		scopeKey, scopeHelp = "RB", "Next theme (except contextual actions)"
 	}
+	rotationHelp := "Hypr Rotate (if installed)"
+	guideHelp := "Open guide from HELP"
+	if runtime.GOOS == "windows" {
+		rotationHelp = "Rotate focused display"
+		guideHelp = "Open or close the offline guide"
+	}
 	entries := []infoEntry{
 		{"DISPLAY", "Ctrl+ + / - / 0", "Font larger / smaller / reset (terminal)", "zoom"},
 		{"DISPLAY", "T / Ctrl+T", "Next theme", "appearance palette color colour"},
-		{"DISPLAY", "F3 / " + controllerAppearanceKey(), "Appearance: select theme or background", "palette color"},
-		{"DISPLAY", "← / → / Tab", "Appearance: switch columns (D-Pad / LS left/right or View)", "theme background navigation"},
+		{"DISPLAY", "A / F3", "Appearance: select theme or background", "palette color"},
+		{"DISPLAY", "← / → / Tab", "Appearance: switch columns", "theme background navigation"},
 		{"DISPLAY", "Shift+T", "Previous theme", "appearance palette color colour"},
 	}
 	if privateAppearance() {
-		entries = append(entries, infoEntry{"DISPLAY", "F11 / View+LT", "Toggle native fullscreen (hold View first, tap L2)", "window display controller"})
+		entries = append(entries, infoEntry{"DISPLAY", "Ctrl+F / F11", "Toggle native fullscreen", "window display controller"})
 	}
 	if runtime.GOOS == "windows" {
-		entries = append(entries, infoEntry{"DISPLAY", "Ctrl+R / View+RT", "Rotate focused display", "portrait tate"})
-	} else {
-		entries = append(entries, infoEntry{"DISPLAY", "View+RB", "Hypr Rotate (if installed)", "portrait tate"})
+		entries = append(entries, infoEntry{"DISPLAY", "Ctrl+R", "Rotate focused display", "portrait tate"})
 	}
 	entries = append(entries, []infoEntry{
 		{"BASIC NAVIGATION", "↑ / ↓ / J / K", "Navigate lists", "arrows move"},
@@ -60,8 +66,8 @@ func (m Model) infoDirectory() []infoEntry {
 		{"BASIC NAVIGATION", "F", "Switch keyboard / controller footer hints for this session", "footer display shortcuts"},
 		{"BASIC NAVIGATION", "H", "Hide Non-Arcade (library, categories)", "filter"},
 		{"BASIC NAVIGATION", "I / F1", "Help", "help shortcuts directory"},
-		{"BASIC NAVIGATION", "F1 / X", "Help during editing/import (X deletes in virtual keyboard); Back resumes draft", "draft text import playlist"},
-		{"BASIC NAVIGATION", "O / F9", "About (section shortcut)", "license"},
+		{"BASIC NAVIGATION", "Ctrl+K / F1", "Help during editing/import; Back resumes draft", "draft text import playlist"},
+		{"BASIC NAVIGATION", "O / F9 / Ctrl+G", "About (section shortcut)", "license"},
 		{"BASIC NAVIGATION", "Ctrl+C", "Ignored; not Quit", "copy"},
 		{"BASIC NAVIGATION", "Q", "Quit (confirmation: Y or select Yes)", "exit"},
 		{"HELP DIRECTORY", "↑ / ↓", "Scroll reference", ""},
@@ -73,6 +79,7 @@ func (m Model) infoDirectory() []infoEntry {
 		{"TEXT ENTRY", "Ctrl+U", "Clear search or text buffer; apply empty search to reset filter", "erase"},
 		{"TEXT ENTRY", "Ctrl+Shift+V", "Paste (terminal)", "clipboard"},
 		{"TEXT ENTRY", "Enter / Esc", "Apply search / cancel and restore previous filter", ""},
+		{"TEXT ENTRY", "Ctrl+K / F1", "Open contextual Help from a form keyboard", "resume"},
 		{"PLAYLISTS", "N / R / D", "New / Rename / Delete playlist (overview)", "collection"},
 		{"PLAYLISTS", "D", "Remove selected game from open playlist", "delete"},
 		{"PLAYLISTS", "Y / N / Esc", "Confirm / cancel delete or removal", ""},
@@ -90,42 +97,79 @@ func (m Model) infoDirectory() []infoEntry {
 		{"IMPORT GAMES", "A / N", "Select all / none", ""},
 		{"IMPORT GAMES", "I / Ctrl+S", "Request import confirmation", ""},
 		{"IMPORT GAMES", "Y / N / Esc", "Confirm / cancel import", ""},
-		{"CONTROLLER", "D-Pad / LS ↑↓", "Navigate lists / scroll Help", ""},
-		{"CONTROLLER", "D-Pad / LS ←→", "Prev / Next Letter (HELP: reference; Appearance: columns)", "index"},
-		{"CONTROLLER", "A", "Launch / apply / open / accept", ""},
-		{"CONTROLLER", "B", "Back / cancel / exit at root", ""},
-		{"CONTROLLER", "X", "Help", "help shortcuts directory"},
-		{"CONTROLLER", controllerCategoryKey(), "Categories (ARCADE)", ""},
-		{"CONTROLLER", "View", "Arcade / Games / Playlists; Appearance: switch columns", "source switch"},
-		{"CONTROLLER", controllerAboutKey(), "About", ""},
-		{"CONTROLLER", scopeKey, scopeHelp, "appearance"},
-		{"CONTROLLER", "LT / RT", triggerHelp, "footer setup index"},
-		{"CONTROLLER", "View + X / A", "Font Larger / Smaller", "zoom"},
-		{"CONTROLLER", controllerPlaylistSaveKey(), "Save to Playlist", ""},
-		{"CONTROLLER", "View + Menu", "Quit (confirmation)", "exit"},
-		{"CONTROLLER", controllerRotationKey(), "Rotate display (platform dependent)", "portrait tate"},
-		{"CONTROLLER", controllerSetupKey(), "Setup", "configuration"},
-		{"CONTROLLER", controllerAppearanceKey(), "Appearance", "theme"},
-		{"CONTROLLER", controllerSearchKey(), "Search library or HELP with virtual keyboard", "find filter text"},
-		{"CONTROLLER", "", "Hold View first for face buttons. View/Menu/RB standalone fire on release.", "chord"},
-		{"CONTROLLER", "Menu", "Manual entry (import path); import confirmation (preview); remove all (Remove Game list)", ""},
-		{"CONTROLLER", "A / B", "Open keyboard for editable form field / cancel", "text path"},
-		{"CONTROLLER", "Menu / Y", "Arcade Setup: save paths / refresh saved paths", "configuration"},
-		{"CONTROLLER", "Menu", "Game editor: save game after applying fields", "configuration"},
-		{"CONTROLLER", "Y / RB / LB", "Playlist manager: create / rename / delete playlist", "collection"},
-		{"CONTROLLER", "LB", "Remove selected game from open playlist", "delete"},
-		{"CONTROLLER", "← / → / A / B", "Confirmations: choose NO / YES, A confirms YES, B cancels", "delete import safety"},
-		{"CONTROLLER", "A / LB / RB", "Import preview: toggle candidate / all / none", ""},
-		{"VIRTUAL KEYBOARD", "D-Pad / LS", "Move between keys", ""},
-		{"VIRTUAL KEYBOARD", "A", "Type character or activate highlighted action", ""},
-		{"VIRTUAL KEYBOARD", "X / Y", "Delete before cursor / insert space", ""},
-		{"VIRTUAL KEYBOARD", "LB / RB", "Switch case / toggle symbols and digits", "uppercase lowercase punctuation"},
-		{"VIRTUAL KEYBOARD", "LT / RT", "Move text cursor left / right", "caret"},
-		{"VIRTUAL KEYBOARD", "APPLY / Menu", "Apply field or search; preview import path; save playlist name", ""},
-		{"VIRTUAL KEYBOARD", "View / F1", "Open Help from a form keyboard; Back restores the draft and keyboard", "resume"},
-		{"VIRTUAL KEYBOARD", "B", "Cancel edit and restore previous state; Back again leaves form", ""},
+		{"USER GUIDE", "G / F4", "Open or close the offline guide; Back returns to the originating screen", "manual documentation chapters"},
+		{"USER GUIDE", "↑ / ↓ / J / K", "Select chapter or scroll reading", ""},
+		{"USER GUIDE", "← / →", "Switch chapters or jump to chapter headings", ""},
+		{"USER GUIDE", "PgUp / PgDn / Home / End", "Page navigation or beginning / end", ""},
+		{"USER GUIDE", "Enter / Esc", "Read / return to directory; Back", ""},
+	}...)
+	entries = append(entries, []infoEntry{
+		{"CONTROLLER — NAVIGATION", "D-Pad / LS ↑↓", "Navigate lists / scroll Help", ""},
+		{"CONTROLLER — NAVIGATION", "D-Pad / LS ←→", "Prev / Next Letter (HELP: page; Appearance: columns; Guide: chapters)", "index"},
+		{"CONTROLLER — NAVIGATION", "A", "Launch / apply / open / accept; confirm letter jump", ""},
+		{"CONTROLLER — NAVIGATION", "B", "Back / cancel / exit at root", ""},
+		{"CONTROLLER — NAVIGATION", "X", "Help (including contextual editing/import; not virtual keyboard)", "help shortcuts directory"},
+		{"CONTROLLER — NAVIGATION", controllerCategoryKey(), "Categories (ARCADE)", ""},
+		{"CONTROLLER — NAVIGATION", "View", "Arcade / Games / Playlists; Appearance: switch columns", "source switch"},
+		{"CONTROLLER — SECTIONS", controllerAboutKey(), "About", ""},
+		{"CONTROLLER — LIBRARY", scopeKey, scopeHelp, "appearance"},
+
+		{"CONTROLLER — DISPLAY", "View + X / A", "Font Larger / Smaller", "zoom"},
+		{"CONTROLLER — LIBRARY", controllerPlaylistSaveKey(), "Save to Playlist", ""},
+		{"CONTROLLER — LIBRARY", "View + Menu", "Quit (confirmation)", "exit"},
+
+		{"CONTROLLER — LIBRARY", controllerSearchKey(), "Search library or HELP with virtual keyboard", "find filter text"},
+
+		{"CONTROLLER — CONTEXTUAL ACTIONS", "Menu", "Manual entry (import path); import confirmation (preview); remove all (Remove Game list)", ""},
+		{"CONTROLLER — CONTEXTUAL ACTIONS", "A / B", "Open keyboard for editable form field / cancel", "text path"},
+		{"CONTROLLER — CONTEXTUAL ACTIONS", "Menu / Y", "Arcade Setup: save paths / refresh saved paths", "configuration"},
+		{"CONTROLLER — CONTEXTUAL ACTIONS", "Menu", "Game editor: save game after applying fields", "configuration"},
+		{"CONTROLLER — CONTEXTUAL ACTIONS", "Y / RB / LB", "Playlist manager: create / rename / delete playlist", "collection"},
+		{"CONTROLLER — CONTEXTUAL ACTIONS", "LB", "Remove selected game from open playlist", "delete"},
+		{"CONTROLLER — CONTEXTUAL ACTIONS", "D-Pad / LS ←→ / A / B", "Confirmations: choose NO / YES, A confirms YES, B cancels", "delete import safety"},
+		{"CONTROLLER — CONTEXTUAL ACTIONS", "A / LB / RB", "Import preview: toggle candidate / all / none", ""},
+		{"CONTROLLER — VIRTUAL KEYBOARD", "D-Pad / LS", "Move between keys", ""},
+		{"CONTROLLER — VIRTUAL KEYBOARD", "A", "Type character or activate highlighted action", ""},
+		{"CONTROLLER — VIRTUAL KEYBOARD", "X / Y", "Delete before cursor / insert space", ""},
+		{"CONTROLLER — VIRTUAL KEYBOARD", "LB / RB", "Switch case / toggle symbols and digits", "uppercase lowercase punctuation"},
+		{"CONTROLLER — VIRTUAL KEYBOARD", "LT / RT", "Move text cursor left / right", "caret"},
+		{"CONTROLLER — VIRTUAL KEYBOARD", "Menu", "Apply field or search; preview import path; save playlist name", ""},
+		{"CONTROLLER — VIRTUAL KEYBOARD", "View", "Open Help from a form keyboard; Back restores the draft and keyboard", "resume"},
+		{"CONTROLLER — VIRTUAL KEYBOARD", "B", "Cancel edit and restore previous state; Back again leaves form", ""},
 	}...)
 
+	entries = append(entries,
+		infoEntry{"CONTROLLER — DISPLAY", controllerRotationKey(), rotationHelp, "portrait tate"},
+		infoEntry{"CONTROLLER — SECTIONS", controllerAppearanceKey(), "Appearance", "theme"},
+		infoEntry{"CONTROLLER — NAVIGATION", triggerKey, triggerHelp, "footer setup index"},
+		infoEntry{"CONTROLLER — NAVIGATION", "", "Hold View first for chords. View/Menu/RB standalone fire on release.", "chord"},
+		infoEntry{"CONTROLLER — USER GUIDE", controllerGuideKey(), guideHelp, "manual documentation"},
+		infoEntry{"CONTROLLER — USER GUIDE", "D-Pad / LS ↑↓", "Select chapter or scroll reading", ""},
+		infoEntry{"CONTROLLER — USER GUIDE", "D-Pad / LS ←→", "Switch chapters or jump to chapter headings", ""},
+		infoEntry{"CONTROLLER — USER GUIDE", "A / B", "Read / return to directory; Back", ""},
+		infoEntry{"CONTROLLER — CONTEXTUAL ACTIONS", "A / Menu / B", "Physical search: A or Menu applies; B cancels", "filter"},
+	)
+	if runtime.GOOS == "windows" {
+		entries = append(entries, infoEntry{"CONTROLLER — SECTIONS", controllerSetupKey(), "Setup", "configuration"})
+		if privateAppearance() {
+			entries = append(entries, infoEntry{"CONTROLLER — DISPLAY", "View+LT", "Toggle native fullscreen", "window"})
+		}
+	}
+	// Keep each controller subsection contiguous, preserving order within it.
+	var ordered []infoEntry
+	for _, entry := range entries {
+		if !strings.HasPrefix(entry.section, "CONTROLLER — ") {
+			ordered = append(ordered, entry)
+		}
+	}
+	for _, section := range []string{"NAVIGATION", "DISPLAY", "SECTIONS", "LIBRARY", "CONTEXTUAL ACTIONS", "USER GUIDE", "VIRTUAL KEYBOARD"} {
+		for _, entry := range entries {
+			if entry.section == "CONTROLLER — "+section {
+				ordered = append(ordered, entry)
+			}
+		}
+	}
+	entries = ordered
 	return entries
 }
 

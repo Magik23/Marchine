@@ -71,6 +71,15 @@ func (m Model) canThemeShortcut() bool {
 		m.importConfirm || m.launching || m.rotating {
 		return false
 	}
+	if m.screen == screenGuide {
+		// A guide opened over a suspended operation must not discard it.
+		if n := len(m.overlayHistory); n > 0 {
+			m.screen = m.overlayHistory[n-1]
+			m.overlayHistory = m.overlayHistory[:n-1]
+			return m.canThemeShortcut()
+		}
+		return true
+	}
 	switch m.screen {
 	case screenLibrary, screenPlaylists, screenCategories, screenCredits, screenInfo, screenAppearance:
 		return true

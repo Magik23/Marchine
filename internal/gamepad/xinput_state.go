@@ -104,7 +104,7 @@ func (p *xinputPad) sample(s xinputState, now time.Time, accept bool, emit func(
 				case ActionRightTrigger:
 					emit(ActionRotateDisplay)
 				case ActionFaceY:
-					// Reserved chord: consume View and Y without emitting an action.
+					emit(ActionGuide)
 				case ActionBack:
 					emit(ActionAbout)
 				case ActionHideNonArcade:

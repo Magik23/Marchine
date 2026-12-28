@@ -54,6 +54,7 @@ const (
 	screenPlaylistName
 	screenPlaylistSave
 	screenAppearance
+	screenGuide
 )
 
 const (
@@ -140,6 +141,10 @@ type Model struct {
 	playlistRemoveID      string
 
 	categoryCursor      int
+	guideHelpAnchor infoAnchor
+	guideChapter int
+	guideOffset int
+	guideReading bool
 	infoHelpPage        int
 	infoSearching       bool
 	infoQuery           string
@@ -439,16 +444,25 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
+		if msg.String() == "f4" || msg.String() == "g" || msg.String() == "G" {
+			if m.screen == screenGuide {
+				return m.updateGuide(msg)
+			}
+			if m.canOpenGuide() && !msg.Key().IsRepeat {
+				m.openGuide()
+				return m, nil
+			}
+		}
 		// F1 is safe during text entry; I remains literal text or Import.
 		if m.contextualHelpActive() && !m.infoSearching && !m.virtualSearch {
-			if key := msg.String(); key == "f1" || key == "i" || key == "I" {
+			if key := msg.String(); key == "f1" || key == "ctrl+k" || key == "i" || key == "I" {
 				if !msg.Key().IsRepeat {
 					m.closeOverlay()
 				}
 				return m, nil
 			}
 		}
-		if m.canOpenContextualHelp() && (msg.String() == "f1" || (m.contextualHelpUsesI() && (msg.String() == "i" || msg.String() == "I"))) {
+		if m.canOpenContextualHelp() && (msg.String() == "f1" || msg.String() == "ctrl+k" || (m.contextualHelpUsesI() && (msg.String() == "i" || msg.String() == "I"))) {
 			if !msg.Key().IsRepeat {
 				m.openInfo()
 			}
@@ -461,7 +475,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				target = screenInfo
 			case "f2", "s", "S":
 				target = screenSetup
-			case "f3":
+			case "f3", "a", "A":
 				target = screenAppearance
 			case "f9", "o", "O", "ctrl+g":
 				target = screenCredits
@@ -474,9 +488,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 		}
-		if m.screen == screenAppearance {
-			return m.updateAppearance(msg)
-		}
 		if m.canThemeShortcut() {
 			switch msg.String() {
 			case "t", "ctrl+t":
@@ -486,6 +497,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				cmd := m.stepTheme(-1)
 				return m, cmd
 			}
+		}
+		if m.screen == screenGuide {
+			return m.updateGuide(msg)
+		}
+		if m.screen == screenAppearance {
+			return m.updateAppearance(msg)
 		}
 		if m.screen == screenPlaylists {
 			return m.updatePlaylists(msg)
@@ -849,6 +866,9 @@ func (m *Model) closeOverlay() {
 	m.overlayHistory = m.overlayHistory[:n-1]
 	if previous == screenInfo {
 		m.restoreTextEdit()
+	}
+	if previous == screenGuide && m.screen == screenInfo {
+		m.infoHelpPage = m.infoRestorePage(m.guideHelpAnchor)
 	}
 }
 

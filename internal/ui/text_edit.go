@@ -233,6 +233,13 @@ func controllerAboutKey() string {
 	}
 	return "MENU"
 }
+func controllerGuideKey() string {
+	if runtime.GOOS == "windows" {
+		return "VIEW+Y"
+	}
+	return "A"
+}
+
 func controllerAppearanceKey() string {
 	if runtime.GOOS == "windows" {
 		return "View+RB"

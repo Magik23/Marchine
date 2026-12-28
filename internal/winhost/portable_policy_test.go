@@ -74,14 +74,21 @@ func TestPortableHostPolicy(t *testing.T) {
 	}
 	disabled := map[string]bool{}
 	f11Bound := false
+	ctrlFBound := false
 	for _, binding := range cfg["keybindings"].([]any) {
 		b := binding.(map[string]any)
 		if b["id"] == "Terminal.ToggleFullscreen" && b["keys"] == "f11" {
 			f11Bound = true
 		}
+		if b["id"] == "Terminal.ToggleFullscreen" && b["keys"] == "ctrl+f" {
+			ctrlFBound = true
+		}
 		if b["id"] == "unbound" {
 			disabled[b["keys"].(string)] = true
 		}
+	}
+	if !ctrlFBound {
+		t.Error("missing Ctrl+F fullscreen alias")
 	}
 	if !f11Bound {
 		t.Error("missing explicit native F11 fullscreen toggle")

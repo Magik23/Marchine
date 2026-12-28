@@ -484,7 +484,7 @@ func (m Model) renderPlaylistFooter(width int) string {
 		if m.controllerHints {
 			return m.renderShortcutHints(shortcutHint{"A", "KEYBOARD"}, shortcutHint{"MENU", "SAVE"}, shortcutHint{"B", "CANCEL"}, shortcutHint{"X", "HELP"})
 		}
-		return m.renderShortcutHints(shortcutHint{"ENTER", "SAVE"}, shortcutHint{"ESC", "CANCEL"}, shortcutHint{"F1", "HELP"})
+		return m.renderShortcutHints(shortcutHint{"ENTER", "SAVE"}, shortcutHint{"ESC", "CANCEL"}, shortcutHint{"CTRL+K", "HELP"})
 	case screenPlaylistSave:
 		return m.pickHints([]shortcutHint{{"ENTER", "ADD"}, {"ESC", "CANCEL"}, {"I", "HELP"}}, []shortcutHint{{"A", "ADD"}, {"B", "CANCEL"}, {"X", "HELP"}})
 	}

@@ -1120,6 +1120,21 @@ func TestHelpScrollAndThemeShortcut(t *testing.T) {
 	if m.theme.Name != "violet" {
 		t.Fatal("Help confirm changed theme")
 	}
+	if controllerGuideKey() == "VIEW+Y" {
+		if m.screen != screenInfo {
+			t.Fatal("Help confirm must remain in Help")
+		}
+		next, _ = m.Update(GamepadMsg{Action: gamepad.ActionGuide})
+		m = next.(Model)
+	}
+	if m.screen != screenGuide {
+		t.Fatal("Guide chord must open User Guide")
+	}
+	next, _ = m.Update(GamepadMsg{Action: gamepad.ActionBack})
+	m = next.(Model)
+	if m.screen != screenInfo || m.infoHelpPage != 1 {
+		t.Fatal("Guide Back must restore Help and its scroll position")
+	}
 	next, _ = m.Update(GamepadMsg{Action: gamepad.ActionTheme})
 	m = next.(Model)
 	if m.theme.Name != "cyan" {

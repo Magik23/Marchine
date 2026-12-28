@@ -146,6 +146,10 @@
     {
       "id": "Terminal.ToggleFullscreen",
       "keys": "f11"
+    },
+    {
+      "id": "Terminal.ToggleFullscreen",
+      "keys": "ctrl+f"
     }
   ],
   "alwaysOnTop": false

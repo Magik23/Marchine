@@ -34,7 +34,7 @@ func TestXInputChordAndRelease(t *testing.T) {
 		pad.sample(xinputState{Buttons: buttons}, now, true, emit)
 		now = now.Add(20 * time.Millisecond)
 	}
-	want := []Action{ActionFaceY, ActionTheme, ActionQuit, ActionConfirm}
+	want := []Action{ActionGuide, ActionFaceY, ActionTheme, ActionQuit, ActionConfirm}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v want %v", got, want)
 	}
@@ -143,7 +143,7 @@ func TestXInputRemappedChords(t *testing.T) {
 		{xinputState{Buttons: 0x200}, ActionThemeSelector},
 		{xinputState{LT: 255}, ActionToggleFullscreen},
 		{xinputState{RT: 255}, ActionRotateDisplay},
-		{xinputState{Buttons: 0x8000}, ActionNone},
+		{xinputState{Buttons: 0x8000}, ActionGuide},
 		{xinputState{Buttons: 0x2000}, ActionAbout},
 	} {
 		var pad xinputPad

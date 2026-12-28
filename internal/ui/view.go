@@ -115,6 +115,10 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 		footer := finishFooter(m.pickHints([]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "BACK"}, {"I", "HELP"}}, []shortcutHint{{"A", "APPLY"}, {"B", "BACK"}, {"X", "HELP"}}))
 		bodyH := availableBodyHeight(contentHeight, top, 12, header, tabs, footer)
 		parts = []string{header, tabs, m.renderAppearance(contentWidth, bodyH), footer}
+	case screenGuide:
+		footer := finishFooter(m.renderGuideFooter())
+		bodyH := availableBodyHeight(contentHeight, top, 12, header, tabs, footer)
+		parts = []string{header, tabs, m.renderGuide(contentWidth, bodyH), footer}
 	case screenInfo:
 		footer := finishFooter(m.renderInfoFooter(footerWidth))
 		if m.infoSearching {
@@ -1319,8 +1323,8 @@ func (m Model) renderSetupFooter(width int) string {
 	}
 	if m.setupEditing {
 		return m.renderShortcutHintsFit(width,
-			[]shortcutHint{{"ENTER", "APPLY"}, {"CTRL+S", "SAVE"}, {"CTRL+SHIFT+V", "PASTE"}, {"ESC", "CANCEL"}, {"F1", "HELP"}},
-			[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "CANCEL"}, {"F1", "HELP"}},
+			[]shortcutHint{{"ENTER", "APPLY"}, {"CTRL+S", "SAVE"}, {"CTRL+SHIFT+V", "PASTE"}, {"ESC", "CANCEL"}, {"CTRL+K", "HELP"}},
+			[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "CANCEL"}, {"CTRL+K", "HELP"}},
 		)
 	}
 	if m.setupField >= setupFieldAddGame {
@@ -1337,6 +1341,9 @@ func (m Model) renderInfoFooter(width int) string {
 			return m.renderPhysicalSearchFooter()
 		}
 		hints := []shortcutHint{{"↑↓", "SCROLL"}, {controllerSearchKey(), "SEARCH"}, {"B", "BACK"}}
+		if controllerGuideKey() != "" {
+			hints = append(hints, shortcutHint{controllerGuideKey(), "GUIDE"})
+		}
 		if !m.contextualHelpActive() {
 			hints = append(hints, shortcutHint{controllerSetupKey(), "SETUP"}, shortcutHint{controllerAboutKey(), "ABOUT"})
 		}
@@ -1346,10 +1353,10 @@ func (m Model) renderInfoFooter(width int) string {
 		return m.renderShortcutHints(shortcutHint{"ENTER", "DONE"}, shortcutHint{"ESC", "CANCEL"}, shortcutHint{"CTRL+U", "CLEAR"})
 	}
 	if m.contextualHelpActive() {
-		return m.renderShortcutHints(shortcutHint{"↑↓", "SCROLL"}, shortcutHint{"/", "SEARCH"}, shortcutHint{"ESC", "BACK"})
+		return m.renderShortcutHints(shortcutHint{"↑↓", "SCROLL"}, shortcutHint{"/", "SEARCH"}, shortcutHint{"G", "GUIDE"}, shortcutHint{"ESC", "BACK"})
 	}
 	return m.renderShortcutHints(
-		shortcutHint{"↑↓", "SCROLL"}, shortcutHint{"/", "SEARCH"}, shortcutHint{"ESC", "BACK"},
+		shortcutHint{"↑↓", "SCROLL"}, shortcutHint{"/", "SEARCH"}, shortcutHint{"G", "GUIDE"}, shortcutHint{"ESC", "BACK"},
 		shortcutHint{"S", "SETUP"}, shortcutHint{"O", "ABOUT"},
 	)
 }

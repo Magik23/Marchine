@@ -135,6 +135,15 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 	if m.virtualSearch {
 		return m.updateVirtualSearch(action)
 	}
+	if action == gamepad.ActionGuide || (runtime.GOOS != "windows" && m.screen == screenInfo && !m.infoSearching && action == gamepad.ActionConfirm) {
+		if m.screen == screenGuide {
+			return m.updateGuideController(action)
+		}
+		if m.canOpenGuide() {
+			m.openGuide()
+		}
+		return m, nil
+	}
 	if action == gamepad.ActionSearch {
 		m.openVirtualSearch()
 		return m, nil
@@ -234,6 +243,12 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 		case gamepad.ActionOpenSetup:
 			return m.Update(specialKey(tea.KeyF2))
 		}
+	}
+	if action == gamepad.ActionTheme && m.canThemeShortcut() && (m.screen == screenGuide || m.screen == screenAppearance) {
+		return m.Update(textKey("t"))
+	}
+	if m.screen == screenGuide {
+		return m.updateGuideController(action)
 	}
 	if m.screen == screenAppearance {
 		switch action {

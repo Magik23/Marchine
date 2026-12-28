@@ -45,4 +45,5 @@ const (
 	ActionFaceY        // XInput Y: contextual face button
 	ActionRightTrigger // XInput RT: categories or text caret
 	ActionAbout        // XInput View+B
+	ActionGuide        // XInput View+Y
 )
