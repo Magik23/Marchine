@@ -53,7 +53,7 @@ func TestTooSmallViewIncludesFontRecoveryHint(t *testing.T) {
 func TestInfoIncludesFontShortcuts(t *testing.T) {
 	m := NewModel(config.Default(), "", false, true)
 	info := allInfoPages(m, 140, 52)
-	hints := []string{"Ctrl+ + / - / 0"}
+	hints := []string{"Ctrl+ + / = / - / 0"}
 	hints = append(hints, "View + X / A")
 	for _, want := range hints {
 		if !strings.Contains(info, want) {

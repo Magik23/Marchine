@@ -66,9 +66,7 @@ func (m *Model) showTemporaryNotice(notice string) tea.Cmd {
 }
 
 func (m Model) canThemeShortcut() bool {
-	if m.contextualHelpActive() || m.searchMode || m.infoSearching || m.virtualSearch || m.exitPending ||
-		m.playlistRemovePending || m.playlistDeletePending || m.gameDeletePending ||
-		m.importConfirm || m.launching || m.rotating {
+	if m.contextualHelpActive() || m.searchMode || m.infoSearching || m.virtualSearch || m.confirmationPending() || m.launching || m.rotating {
 		return false
 	}
 	if m.screen == screenGuide {
@@ -87,6 +85,15 @@ func (m Model) canThemeShortcut() bool {
 		return !m.setupEditing
 	}
 	return false
+}
+
+// Reading over a suspended form may change the theme, but cannot switch
+// to a section that would overwrite the form's state.
+func (m Model) canCycleTheme() bool {
+	if m.confirmationPending() || m.launching || m.rotating || m.activeText() != nil || m.virtualSearch {
+		return false
+	}
+	return m.screen == screenGuide || m.screen == screenInfo || m.canThemeShortcut()
 }
 
 // Use a currently empty separator row above the footer. Neither the artwork,

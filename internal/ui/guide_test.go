@@ -14,7 +14,7 @@ func TestGuideReturnAndInput(t *testing.T) {
 	m.width, m.height = 124, 48
 	for _, origin := range []screenMode{screenLibrary, screenSetup, screenAppearance, screenPlaylists, screenCredits} {
 		m.screen = origin
-		next, _ := m.Update(specialKey(tea.KeyF4))
+		next, _ := m.Update(specialKey(tea.KeyF2))
 		g := next.(Model)
 		if g.screen != screenGuide {
 			t.Fatalf("guide did not open from %v", origin)
@@ -156,9 +156,9 @@ func TestGuideReadingWidthAndDirectory(t *testing.T) {
 	m.guideReading = true
 	for _, chapter := range []int{0, 1} {
 		m.guideChapter = chapter
-		for _, width := range []int{60, 80, 240} {
+		for _, width := range []int{60, 80, 100, 240} {
 			for _, line := range m.guideLines(width) {
-				if ansi.StringWidth(line) > min(width, 80) {
+				if ansi.StringWidth(line) > min(width, 100) {
 					t.Fatalf("reading line exceeds width %d: %q", width, line)
 				}
 			}
@@ -188,4 +188,39 @@ func TestGuideGlobalSectionsAndTheme(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestSharedReferenceWidth(t *testing.T) {
+	m := NewModel(config.Default(), "", false, true)
+	for _, width := range []int{72, 100, 240} {
+		limit := min(width, 100)
+		if referenceReadingWidth(width) != limit {
+			t.Fatalf("reference width mismatch at %d", width)
+		}
+		for _, row := range m.infoRows(width, "") {
+			if ansi.StringWidth(row.text) > limit {
+				t.Fatalf("Help row exceeds %d: %q", limit, row.text)
+			}
+		}
+	}
+	wide, capped := m.infoRows(240, ""), m.infoRows(100, "")
+	if len(wide) != len(capped) {
+		t.Fatal("Help paging changes above maximum reading width")
+	}
+	for i := range wide {
+		if wide[i] != capped[i] {
+			t.Fatalf("Help row %d changes above maximum reading width", i)
+		}
+	}
+	lines := strings.Split(m.renderInfo(240, 48), "\n")
+	for _, line := range lines[1:] {
+		plain := ansi.Strip(line)
+		if strings.Contains(plain, "┌") && strings.Contains(plain, "┐") {
+			if ansi.StringWidth(plain[strings.Index(plain, "┌"):strings.Index(plain, "┐")+len("┐")]) != 100 {
+				t.Fatal("Help search field does not match reading width")
+			}
+			return
+		}
+	}
+	t.Fatal("Help search field not found")
 }

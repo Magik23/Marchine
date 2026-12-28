@@ -47,15 +47,15 @@ func (m Model) guideGeometry() (int, int) {
 	return w, availableBodyHeight(h, top, 12, m.renderHeader(w, h), m.renderSourceTabsCount(w, 0), footer)
 }
 
-const guideMaxReadingWidth = 80
+const referenceMaxReadingWidth = 100
 
-func guideReadingWidth(width int) int {
-	return min(guideMaxReadingWidth, max(1, width))
+func referenceReadingWidth(width int) int {
+	return min(referenceMaxReadingWidth, max(1, width))
 }
 
 // Index zero is the complete guide; individual chapters start at one.
 func completeGuideLines(width int) ([]string, []int) {
-	width = guideReadingWidth(width)
+	width = referenceReadingWidth(width)
 	var lines []string
 	var starts []int
 	for _, c := range guideChapters() {
@@ -65,12 +65,13 @@ func completeGuideLines(width int) ([]string, []int) {
 		starts = append(starts, len(lines))
 		lines = append(lines, strings.Split(ansi.Wrap(c.title, max(1, width), ""), "\n")...)
 		lines = append(lines, "")
-		lines = append(lines, strings.Split(ansi.Wrap(strings.TrimSpace(c.body), guideReadingWidth(width), ""), "\n")...)
+		lines = append(lines, strings.Split(ansi.Wrap(strings.TrimSpace(c.body), referenceReadingWidth(width), ""), "\n")...)
 	}
 	return lines, starts
 }
 
 func (m Model) guideLines(width int) []string {
+	width = referenceReadingWidth(width)
 	chapters := guideChapters()
 	if !m.guideReading {
 		titles := []string{"READ COMPLETE GUIDE"}
@@ -91,7 +92,34 @@ func (m Model) guideLines(width int) []string {
 		return lines
 	}
 	c := chapters[min(max(0, m.guideChapter-1), len(chapters)-1)]
-	return strings.Split(ansi.Wrap(strings.TrimSpace(c.body), guideReadingWidth(width), ""), "\n")
+	return strings.Split(ansi.Wrap(strings.TrimSpace(c.body), referenceReadingWidth(width), ""), "\n")
+}
+
+func (m Model) guideReadingAnchor() int {
+	w, h := m.guideGeometry()
+	lines := m.guideLines(w - 6)
+	start := infoPageStart(m.guideOffset, len(lines), max(1, h-9))
+	offset := 0
+	for _, line := range lines[:start] {
+		offset += len(strings.Join(strings.Fields(line), ""))
+	}
+	return offset
+}
+
+func (m Model) guideRestoreOffset(anchor int) int {
+	w, h := m.guideGeometry()
+	lines := m.guideLines(w - 6)
+	if anchor <= 0 {
+		return 0
+	}
+	for i, line := range lines {
+		weight := len(strings.Join(strings.Fields(line), ""))
+		if anchor < weight {
+			return infoPageStart(i, len(lines), max(1, h-9))
+		}
+		anchor -= weight
+	}
+	return infoPageStart(len(lines), len(lines), max(1, h-9))
 }
 
 func (m Model) updateGuide(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -102,7 +130,7 @@ func (m Model) updateGuide(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	count := len(guideChapters()) + 1
 	switch msg.String() {
-	case "esc", "f4", "g", "G":
+	case "esc", "f2", "g", "G":
 		if !msg.Key().IsRepeat {
 			m.closeOverlay()
 		}
@@ -192,11 +220,10 @@ func (m Model) renderGuideFooter() string {
 	if m.guideReading {
 		action = "CHAPTERS"
 	}
-	move := "SELECT"
-	if m.guideReading {
-		move = "SCROLL"
+	if !m.guideReading {
+		return m.pickHints([]shortcutHint{{"↑↓", "SELECT"}, {"ENTER", action}, {"ESC", "BACK"}}, []shortcutHint{{"↑↓", "SELECT"}, {"A", action}, {"B", "BACK"}})
 	}
-	return m.pickHints([]shortcutHint{{"↑↓", move}, {"←→", "CHAPTER"}, {"ENTER", action}, {"ESC", "BACK"}}, []shortcutHint{{"↑↓", move}, {"←→", "CHAPTER"}, {"A", action}, {"B", "BACK"}})
+	return m.pickHints([]shortcutHint{{"↑↓", "SCROLL"}, {"←→", "CHAPTER"}, {"ENTER", action}, {"ESC", "BACK"}}, []shortcutHint{{"↑↓", "SCROLL"}, {"←→", "CHAPTER"}, {"A", action}, {"B", "BACK"}})
 }
 
 func (m Model) renderGuide(width, height int) string {
@@ -219,7 +246,7 @@ func (m Model) renderGuide(width, height int) string {
 	}
 	body := []string{lipgloss.NewStyle().Foreground(m.theme.Accent).Bold(true).Render("USER GUIDE"), ""}
 	if m.guideReading {
-		body = append(body, trim(title, guideReadingWidth(width-6)), "")
+		body = append(body, trim(title, referenceReadingWidth(width-6)), "")
 	}
 	body = append(body, lines[start:min(len(lines), start+capacity)]...)
 	return lipgloss.NewStyle().Border(lipgloss.NormalBorder()).BorderForeground(m.theme.Border).Width(width).Height(height).Padding(1, 2).Render(strings.Join(body, "\n"))

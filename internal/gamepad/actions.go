@@ -46,4 +46,23 @@ const (
 	ActionRightTrigger // XInput RT: categories or text caret
 	ActionAbout        // XInput View+B
 	ActionGuide        // XInput View+Y
+	ActionRepeatUp     // Held direction, not a fresh press
+	ActionRepeatDown
 )
+
+// Preserve direction identity during held repeats so confirmation dialogs
+// can require a new physical press, without changing ordinary navigation.
+func repeatDirection(action Action) Action {
+	switch action {
+	case ActionUp:
+		return ActionRepeatUp
+	case ActionDown:
+		return ActionRepeatDown
+	case ActionLeft:
+		return ActionRepeatLeft
+	case ActionRight:
+		return ActionRepeatRight
+	default:
+		return action
+	}
+}

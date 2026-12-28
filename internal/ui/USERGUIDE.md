@@ -8,15 +8,15 @@ Marchine is a terminal-native game launcher. ARCADE indexes MAME games, GAMES la
 
 Install Marchine using the package or build instructions in the repository README. Marchine does not supply commercial games or ROMs. Install MAME separately if you want to use ARCADE.
 
-Open SETUP with S or F2. Configure your emulator executable and ROM path, or select ADD GAMES to configure installed games. Return to the library, select a title and press Enter or controller A.
+Open SETUP with S or F3. Configure your emulator executable and ROM path, or select ADD GAMES to configure installed games. Return to the library, select a title and press Enter or controller A.
 
 ## Navigation and controls
 
 Use Up/Down or the controller D-pad or left stick to navigate. Tab or View switches sources. Enter/A selects or launches; Esc/B returns. Q or View+Menu requests exit. Confirm destructive operations deliberately; NO is selected by default.
 
-I/F1 or controller X opens HELP, the searchable shortcut reference. G or F4 opens this guide from ordinary screens, including HELP. On Windows, hold View and tap Y; on Linux, press A in HELP. Ctrl+K or F1 opens contextual Help during editing. Select READ COMPLETE GUIDE to scroll through the entire manual, or select an individual chapter. Enter/A switches between the directory and reading; Left/Right jumps between chapter headings in the complete guide or switches individual chapters. Esc/B returns to the originating screen.
+I/F1 or controller X opens HELP, the searchable shortcut reference. G or F2 opens this guide from ordinary screens, including HELP. On Windows, hold View and tap Y; on Linux, press A in HELP. Ctrl+K or F1 opens contextual Help during editing. Select READ COMPLETE GUIDE to scroll through the entire manual, or select an individual chapter. Enter/A switches between the directory and reading; Left/Right selects a chapter in the directory, jumps between chapter headings in the complete guide or switches individual chapters. Esc/B or G/F2 returns to the originating screen. When entered from HELP, I/F1 or X also returns to its existing filter and reading position.
 
-F switches keyboard/controller footer hints; on Windows LT does the same outside text entry. HELP separates the keyboard reference from the controller reference and lists platform-specific controls. Active text entry and confirmation dialogs take priority over ordinary shortcuts.
+F switches keyboard/controller footer hints; on Windows LT does the same outside text entry. HELP separates the keyboard reference from the controller reference and lists platform-specific controls. Active text entry and confirmation dialogs take priority over ordinary shortcuts. Ordinary HELP, SETUP, APPEARANCE and ABOUT (O/F9/Ctrl+G, Windows View+B or Linux Menu) switch directly between sections. Nested form operations keep their drafts: open contextual HELP, then GUIDE, and return before switching sections.
 
 ## ARCADE — MAME
 
@@ -28,7 +28,7 @@ Marchine caches Arcade metadata for fast startup. Refresh when the ROM collectio
 
 ## GAMES — installed games
 
-SETUP > ADD GAMES opens the import workflow. Ctrl+N or controller Menu opens manual entry from the import path screen.
+SETUP > ADD GAMES opens the import workflow. Ctrl+N or controller Menu opens manual entry from the import path screen (Menu with the controller keyboard closed). Cancel manual entry to return to the import path.
 
 Manual entries contain a display name, executable, optional arguments and optional working directory. Use an installed executable or a command on PATH. Quote arguments containing spaces. Marchine passes arguments directly, without shell operators or redirection. For a compatibility runner, specify the runner as executable and the game path as an argument.
 
@@ -52,17 +52,17 @@ Use the playlist manager to rename or delete a collection. D removes a selected 
 
 Press / in a library or HELP to search. Windows controller Y opens the virtual keyboard; Linux uses View+B. Search updates matches as you type. Enter applies; Esc cancels and restores the previous filter and position. After applying, Esc/B clears the filter before normal Back navigation.
 
-C opens Arcade categories; on Windows use RT. ALL and ARCADE ONLY control the persistent Arcade scope; H toggles Hide Non-Arcade. Other categories respect that scope. Left/Right in a library previews first-letter navigation; Enter/A confirms, Esc/B cancels.
+C opens Arcade categories; on Windows use RT. ALL and ARCADE ONLY control the persistent Arcade scope; H toggles Hide Non-Arcade. Other categories respect that scope. Keyboard [/] or controller Left/Right in a library previews first-letter navigation; Enter/A confirms, Esc/B cancels.
 
 ## Virtual keyboard
 
-The controller keyboard edits the same field used by physical typing. Navigate with the D-pad or left stick and press A to insert a character. X deletes, Y inserts space, LB switches case, RB switches symbols, LT/RT moves the insertion point. SPACE, DEL, CLEAR and APPLY are available in the action row. Menu applies; B cancels.
+The controller keyboard edits the same field used by physical typing. Its local controller hints are shown whenever it is open, regardless of the session hint mode. Navigate with the D-pad or left stick and press A to insert a character. X deletes, Y inserts space, LB switches case, RB switches symbols, LT/RT moves the insertion point. SPACE, DEL, CLEAR and APPLY are available in the action row. Menu applies; B cancels.
 
 In form keyboards, View opens contextual HELP. Back resumes the draft and keyboard. Physical text editing supports arrow keys, Home/End and Ctrl+U to clear. Terminal clipboard shortcuts depend on the host.
 
 ## Appearance and display
 
-A or F3 opens Appearance. On Windows use View+RB; on Linux use View+LB. Left/Right or Tab switches between themes and backgrounds. Enter/A applies the selection. Match Theme restores the theme's recommended background. T cycles themes, Shift+T reverses; RB cycles outside contextual overrides.
+A or F4 opens Appearance. On Windows use View+RB; on Linux use View+LB. Left/Right or Tab/Shift+Tab switches between themes and backgrounds. Enter/A applies the selection. Match Theme restores the theme's recommended background. T or Ctrl+T cycles themes, Shift+T reverses; RB cycles outside contextual overrides.
 
 On Windows, Ctrl+F, F11 or View+LT toggles native fullscreen. Ctrl+R or View+RT rotates the focused display. Ctrl+plus/minus adjusts terminal font size; View+X/A adjusts it with the controller. Ctrl+0 resets terminal zoom where supported. Zoom is session-local. If the viewport becomes too small, reduce font size or enlarge the window.
 

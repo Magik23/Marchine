@@ -76,7 +76,7 @@ func (m *Model) resumePlaylistSource() {
 }
 
 func (m *Model) normalizePlaylistCursor() {
-	if len(m.cfg.Playlists) == 0 {
+	if len(m.cfg.Playlists) == 0 || m.playlistCursor < 0 {
 		m.playlistCursor = 0
 	} else if m.playlistCursor >= len(m.cfg.Playlists) {
 		m.playlistCursor = len(m.cfg.Playlists) - 1
@@ -153,6 +153,10 @@ func (m Model) updatePlaylists(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	m.normalizePlaylistCursor()
 	key := msg.String()
 	if m.playlistDeletePending {
+		if len(m.cfg.Playlists) == 0 {
+			m.playlistDeletePending = false
+			return m, nil
+		}
 		switch key {
 		case "y", "Y":
 			idx := m.playlistCursor
@@ -279,6 +283,11 @@ func (m Model) updatePlaylistName(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) updatePlaylistSave(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if len(m.cfg.Playlists) == 0 {
+		m.screen = screenLibrary
+		m.status = "CREATE A PLAYLIST IN PLAYLISTS FIRST"
+		return m, nil
+	}
 	m.normalizePlaylistCursor()
 	switch msg.String() {
 	case "q":
@@ -470,6 +479,12 @@ func (m Model) renderPlaylistFooter(width int) string {
 	case screenPlaylists:
 		if m.playlistDeletePending {
 			return m.confirmationHints()
+		}
+		if len(m.cfg.Playlists) == 0 {
+			return m.pickHints(
+				[]shortcutHint{{"ENTER", "NEW"}, {"TAB", "SOURCE"}, {"I", "HELP"}, {"Q", "QUIT"}},
+				[]shortcutHint{{"A", "NEW"}, {"VIEW", "SOURCE"}, {"X", "HELP"}, {"VIEW+MENU", "QUIT"}},
+			)
 		}
 		if m.controllerHints {
 			return m.renderShortcutHints(shortcutHint{"A", "OPEN"}, shortcutHint{"Y", "NEW"}, shortcutHint{"RB", "RENAME"}, shortcutHint{"LB", "DELETE"}, shortcutHint{"VIEW", "SOURCE"}, shortcutHint{"X", "HELP"}, shortcutHint{"VIEW+MENU", "QUIT"})

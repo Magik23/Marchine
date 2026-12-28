@@ -81,14 +81,7 @@ func (p *xinputPad) sample(s xinputState, now time.Time, accept bool, emit func(
 		}
 		if was {
 			if repeatAction(a) && !now.Before(h.next) {
-				switch a {
-				case ActionLeft:
-					emit(ActionRepeatLeft)
-				case ActionRight:
-					emit(ActionRepeatRight)
-				default:
-					emit(a)
-				}
+				emit(repeatDirection(a))
 				p.held[a] = heldAction{now.Add(85 * time.Millisecond)}
 			}
 			continue

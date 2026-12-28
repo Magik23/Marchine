@@ -117,6 +117,8 @@ type Model struct {
 	gameDeletePending    bool
 	gameDeleteAllPending bool
 	gameIndex            int // config.Games index; -1 means Add
+	gameAddFromImport    bool
+	importEditCursor     int
 	gameDraft            config.GameConfig
 	gameField            int
 	gameEditing          bool
@@ -241,12 +243,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.WindowSizeMsg:
 		var anchor infoAnchor
+		guideAnchor := 0
+		if m.screen == screenGuide && m.guideReading {
+			guideAnchor = m.guideReadingAnchor()
+		}
 		if m.screen == screenInfo {
 			if !m.infoSearching {
 				anchor = m.infoPageAnchor()
 			}
 		}
 		m.width, m.height = msg.Width, msg.Height
+		if m.screen == screenGuide && m.guideReading {
+			m.guideOffset = m.guideRestoreOffset(guideAnchor)
+		}
 		if m.screen == screenInfo {
 			if !m.infoSearching {
 				m.infoHelpPage = m.infoRestorePage(anchor)
@@ -343,7 +352,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.PasteMsg:
-		if m.exitPending {
+		if m.confirmationPending() || m.launching || m.rotating {
 			return m, nil
 		}
 		if field := m.activeText(); field != nil {
@@ -365,7 +374,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.exitPending {
+			if msg.Key().IsRepeat {
+				return m, nil
+			}
 			return m.updateExit(msg)
+		}
+		if m.launching || m.rotating {
+			return m, nil
 		}
 		// Foot uses Ctrl+Shift+C/V for clipboard operations. Ignore Ctrl+C
 		// throughout Marchine rather than interpreting it as Quit. Handle it
@@ -437,14 +452,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.width > 0 && m.height > 0 && terminalTooSmall(m.width, m.height) {
 			switch msg.String() {
 			case "q":
-				if !m.searchMode && !m.infoSearching {
+				if m.activeText() == nil && !m.confirmationPending() {
 					return m.requestExit()
 				}
 			}
 			return m, nil
 		}
 
-		if msg.String() == "f4" || msg.String() == "g" || msg.String() == "G" {
+		if msg.String() == "f2" || msg.String() == "g" || msg.String() == "G" {
 			if m.screen == screenGuide {
 				return m.updateGuide(msg)
 			}
@@ -468,14 +483,31 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
+		// HELP from GUIDE returns to the existing reference (including its
+		// filter/anchor), or opens contextual HELP above the suspended operation.
+		if m.screen == screenGuide && (msg.String() == "f1" || msg.String() == "ctrl+k" || msg.String() == "i" || msg.String() == "I") && !msg.Key().IsRepeat {
+			if len(m.overlayHistory) > 0 {
+				parent := m.overlayHistory[len(m.overlayHistory)-1]
+				if parent == screenInfo {
+					m.closeOverlay()
+					return m, nil
+				}
+				probe := m
+				probe.screen = parent
+				if probe.canOpenContextualHelp() {
+					m.closeOverlay()
+					return m.Update(specialKey(tea.KeyF1))
+				}
+			}
+		}
 		if m.canThemeShortcut() {
 			var target screenMode
 			switch msg.String() {
 			case "f1", "i", "I", "ctrl+k":
 				target = screenInfo
-			case "f2", "s", "S":
+			case "f3", "s", "S":
 				target = screenSetup
-			case "f3", "a", "A":
+			case "f4", "a", "A":
 				target = screenAppearance
 			case "f9", "o", "O", "ctrl+g":
 				target = screenCredits
@@ -488,7 +520,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 		}
-		if m.canThemeShortcut() {
+		if m.canCycleTheme() {
 			switch msg.String() {
 			case "t", "ctrl+t":
 				cmd := m.cycleTheme()
@@ -694,7 +726,15 @@ func (m *Model) toggleHideNonArcade() tea.Cmd {
 	// changes the indexes of games that remain visible.
 	before := m.filtered()
 	previousCursor := m.cursor
-	m.cfg.Arcade.HideJunk = !m.cfg.Arcade.HideJunk
+	next := m.cfg
+	next.Arcade.HideJunk = !next.Arcade.HideJunk
+	if !m.demo {
+		if err := config.Save(m.configPath, next); err != nil {
+			m.status = "FILTER SAVE FAILED: " + err.Error()
+			return m.showTemporaryNotice("FILTER NOT SAVED")
+		}
+	}
+	m.cfg = next
 
 	// H changes the visibility of non-arcade games within the current
 	// category (including VERTICAL); it must not discard that selection.
@@ -751,11 +791,6 @@ func (m *Model) toggleHideNonArcade() tea.Cmd {
 					}
 				}
 			}
-		}
-	}
-	if !m.demo {
-		if err := config.Save(m.configPath, m.cfg); err != nil {
-			m.status = "FILTER SAVE FAILED: " + err.Error()
 		}
 	}
 	if m.cfg.Arcade.HideJunk {
@@ -819,7 +854,12 @@ func (m Model) updateCategories(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		changed := (choice == filterAll && m.cfg.Arcade.HideJunk) ||
 			(choice == filterArcade && !m.cfg.Arcade.HideJunk)
 		if changed {
+			before := m.cfg.Arcade.HideJunk
 			cmd = m.toggleHideNonArcade()
+			if m.cfg.Arcade.HideJunk == before {
+				// Failed persistence must not apply a contradictory scope.
+				return m, cmd
+			}
 		}
 		if choice == filterAll {
 			m.filter = ""
@@ -876,6 +916,10 @@ func (m *Model) closeOverlay() {
 // Setup drafts live in the model and must survive switching destinations.
 func (m *Model) switchSection(target screenMode) {
 	previous := m.screen
+	if previous == screenGuide && len(m.overlayHistory) > 0 && m.overlayHistory[len(m.overlayHistory)-1] == target {
+		m.closeOverlay()
+		return
+	}
 	root := screenLibrary
 	if m.source == library.SourcePlaylists && m.playlistIndex < 0 {
 		root = screenPlaylists
@@ -912,7 +956,7 @@ func (m Model) contextualHelpActive() bool {
 }
 
 func (m Model) canOpenContextualHelp() bool {
-	if m.exitPending || m.gameDeletePending || m.importConfirm || m.playlistDeletePending || m.playlistRemovePending || m.launching || m.rotating {
+	if m.confirmationPending() || m.launching || m.rotating {
 		return false
 	}
 	switch m.screen {
@@ -1118,8 +1162,9 @@ func (m Model) saveSetup() (tea.Model, tea.Cmd) {
 	if mameCommand == "" {
 		mameCommand = "mame"
 	}
-	m.cfg.Arcade.Enabled = true
-	m.cfg.Arcade.MAMECommand = mameCommand
+	next := m.cfg
+	next.Arcade.Enabled = true
+	next.Arcade.MAMECommand = mameCommand
 
 	// Setup intentionally edits only the primary ROM path. Preserve any
 	// additional paths that were configured manually instead of silently
@@ -1128,7 +1173,7 @@ func (m Model) saveSetup() (tea.Model, tea.Cmd) {
 	// configured list.
 	rom := strings.TrimSpace(m.setupROM)
 	if rom == "" {
-		m.cfg.Arcade.ROMPaths = nil
+		next.Arcade.ROMPaths = nil
 	} else {
 		paths := []string{rom}
 		seen := map[string]bool{rom: true}
@@ -1142,19 +1187,20 @@ func (m Model) saveSetup() (tea.Model, tea.Cmd) {
 				paths = append(paths, existing)
 			}
 		}
-		m.cfg.Arcade.ROMPaths = paths
+		next.Arcade.ROMPaths = paths
 	}
 
 	// Keep the in-memory model normalized as well as the persisted copy. Save
 	// normalizes its value argument, but Setup must also use expanded ~/env paths
 	// immediately for refresh/launch without requiring a Marchine restart.
-	m.cfg.Normalize()
+	next.Normalize()
 
-	if err := config.Save(m.configPath, m.cfg); err != nil {
+	if err := config.Save(m.configPath, next); err != nil {
 		m.status = "SETUP SAVE FAILED: " + err.Error()
 		return m, nil
 	}
 
+	m.cfg = next
 	// Saving launch identity should take effect immediately, even if the user
 	// chooses not to refresh metadata.
 	mame.ApplyLaunchConfig(m.arcade, m.cfg.Arcade)

@@ -705,7 +705,11 @@ func (m Model) renderCategoryBox(height int) string {
 
 func (m Model) renderCategoriesFooter(width int) string {
 	if m.controllerHints {
-		return m.renderShortcutHints(shortcutHint{"A", "APPLY"}, shortcutHint{"B", "BACK"}, shortcutHint{controllerSetupKey(), "SETUP"}, shortcutHint{"X", "HELP"})
+		hints := []shortcutHint{{"A", "APPLY"}, {"B", "BACK"}}
+		if key := controllerSetupKey(); key != "" {
+			hints = append(hints, shortcutHint{key, "SETUP"})
+		}
+		return m.renderShortcutHints(append(hints, shortcutHint{"X", "HELP"})...)
 	}
 	return m.renderShortcutHintsFit(width,
 		[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "BACK"}, {"S", "SETUP"}, {"I", "HELP"}},
@@ -1005,6 +1009,13 @@ func (m Model) detailGameLines(width int, g library.Game, ok bool) []string {
 	return detail
 }
 
+func (m Model) libraryBackLabel() string {
+	if m.search != "" {
+		return "CLEAR"
+	}
+	return "BACK"
+}
+
 func (m Model) renderFooter(width int) string {
 	if m.searchMode {
 		return m.renderPhysicalSearchFooter()
@@ -1020,11 +1031,11 @@ func (m Model) renderFooter(width int) string {
 		}
 		full = append(full, shortcutHint{controllerSearchKey(), "SEARCH"})
 		if m.source == library.SourcePlaylists {
-			full = append(full, shortcutHint{"LB", "REMOVE"}, shortcutHint{"B", "BACK"})
+			full = append(full, shortcutHint{"LB", "REMOVE"}, shortcutHint{"B", m.libraryBackLabel()})
 		}
 		full = append(full, shortcutHint{"VIEW", "SOURCE"})
-		if m.source != library.SourcePlaylists {
-			full = append(full, shortcutHint{controllerSetupKey(), "SETUP"})
+		if key := controllerSetupKey(); m.source != library.SourcePlaylists && key != "" {
+			full = append(full, shortcutHint{key, "SETUP"})
 		}
 		full = append(full, shortcutHint{"X", "HELP"}, shortcutHint{"VIEW+MENU", "QUIT"})
 		return m.renderShortcutHints(full...)
@@ -1038,7 +1049,7 @@ func (m Model) renderFooter(width int) string {
 	}
 	full = append(full, shortcutHint{"/", "SEARCH"})
 	if m.source == library.SourcePlaylists {
-		full = append(full, shortcutHint{"D", "REMOVE"}, shortcutHint{"ESC", "BACK"})
+		full = append(full, shortcutHint{"D", "REMOVE"}, shortcutHint{"ESC", m.libraryBackLabel()})
 	}
 	full = append(full, shortcutHint{"TAB", "SOURCE"})
 	if m.source != library.SourcePlaylists {
@@ -1336,16 +1347,23 @@ func (m Model) renderSetupFooter(width int) string {
 }
 
 func (m Model) renderInfoFooter(width int) string {
+	back := "BACK"
+	if m.infoQuery != "" {
+		back = "CLEAR"
+	}
 	if m.controllerHints {
 		if m.infoSearching {
 			return m.renderPhysicalSearchFooter()
 		}
-		hints := []shortcutHint{{"↑↓", "SCROLL"}, {controllerSearchKey(), "SEARCH"}, {"B", "BACK"}}
+		hints := []shortcutHint{{"↑↓", "SCROLL"}, {controllerSearchKey(), "SEARCH"}, {"B", back}}
 		if controllerGuideKey() != "" {
 			hints = append(hints, shortcutHint{controllerGuideKey(), "GUIDE"})
 		}
 		if !m.contextualHelpActive() {
-			hints = append(hints, shortcutHint{controllerSetupKey(), "SETUP"}, shortcutHint{controllerAboutKey(), "ABOUT"})
+			if key := controllerSetupKey(); key != "" {
+				hints = append(hints, shortcutHint{key, "SETUP"})
+			}
+			hints = append(hints, shortcutHint{controllerAboutKey(), "ABOUT"})
 		}
 		return m.renderShortcutHints(hints...)
 	}
@@ -1353,10 +1371,10 @@ func (m Model) renderInfoFooter(width int) string {
 		return m.renderShortcutHints(shortcutHint{"ENTER", "DONE"}, shortcutHint{"ESC", "CANCEL"}, shortcutHint{"CTRL+U", "CLEAR"})
 	}
 	if m.contextualHelpActive() {
-		return m.renderShortcutHints(shortcutHint{"↑↓", "SCROLL"}, shortcutHint{"/", "SEARCH"}, shortcutHint{"G", "GUIDE"}, shortcutHint{"ESC", "BACK"})
+		return m.renderShortcutHints(shortcutHint{"↑↓", "SCROLL"}, shortcutHint{"/", "SEARCH"}, shortcutHint{"G", "GUIDE"}, shortcutHint{"ESC", back})
 	}
 	return m.renderShortcutHints(
-		shortcutHint{"↑↓", "SCROLL"}, shortcutHint{"/", "SEARCH"}, shortcutHint{"G", "GUIDE"}, shortcutHint{"ESC", "BACK"},
+		shortcutHint{"↑↓", "SCROLL"}, shortcutHint{"/", "SEARCH"}, shortcutHint{"G", "GUIDE"}, shortcutHint{"ESC", back},
 		shortcutHint{"S", "SETUP"}, shortcutHint{"O", "ABOUT"},
 	)
 }

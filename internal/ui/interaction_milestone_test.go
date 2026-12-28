@@ -55,10 +55,10 @@ func TestThemeSelectionReverseNoticeAndPersistence(t *testing.T) {
 	if m.themeNotice != "" {
 		t.Fatal("notice did not expire")
 	}
-	next, _ = m.Update(specialKey(tea.KeyF2))
+	next, _ = m.Update(specialKey(tea.KeyF3))
 	m = next.(Model)
 	if m.screen != screenSetup {
-		t.Fatal("F2 did not open Setup")
+		t.Fatal("F3 did not open Setup")
 	}
 	saved, err := config.Load(path)
 	if err != nil || saved.Theme != m.theme.Name || saved.WindowsBackground != "navy" {
@@ -256,7 +256,7 @@ func TestAppearanceIndependentSelection(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	m := NewModel(config.Default(), path, false, false)
 	m.width, m.height = 80, 34
-	for _, key := range []tea.KeyPressMsg{specialKey(tea.KeyF3), specialKey(tea.KeyRight), specialKey(tea.KeyDown), specialKey(tea.KeyEnter), specialKey(tea.KeyLeft), specialKey(tea.KeyDown), specialKey(tea.KeyEnter)} {
+	for _, key := range []tea.KeyPressMsg{specialKey(tea.KeyF4), specialKey(tea.KeyRight), specialKey(tea.KeyDown), specialKey(tea.KeyEnter), specialKey(tea.KeyLeft), specialKey(tea.KeyDown), specialKey(tea.KeyEnter)} {
 		next, _ := m.Update(key)
 		m = next.(Model)
 	}
@@ -282,7 +282,7 @@ func TestGlobalSectionShortcuts(t *testing.T) {
 		key  rune
 		want screenMode
 	}{
-		{tea.KeyF1, screenInfo}, {tea.KeyF3, screenAppearance}, {tea.KeyF2, screenSetup}, {tea.KeyF9, screenCredits}, {tea.KeyF2, screenSetup}, {tea.KeyF2, screenLibrary},
+		{tea.KeyF1, screenInfo}, {tea.KeyF4, screenAppearance}, {tea.KeyF3, screenSetup}, {tea.KeyF9, screenCredits}, {tea.KeyF3, screenSetup}, {tea.KeyF3, screenLibrary},
 	} {
 		next, _ := m.Update(specialKey(step.key))
 		m = next.(Model)
@@ -295,7 +295,7 @@ func TestGlobalSectionShortcuts(t *testing.T) {
 	}
 	m.openInfo()
 	m.beginInfoSearch()
-	next, _ := m.Update(specialKey(tea.KeyF3))
+	next, _ := m.Update(specialKey(tea.KeyF4))
 	m = next.(Model)
 	if m.screen != screenInfo || !m.infoSearching {
 		t.Fatal("section shortcut escaped search")
@@ -310,7 +310,7 @@ func TestSectionInputParity(t *testing.T) {
 				target screenMode
 			}{
 				{textKey("i"), screenInfo}, {textKey("s"), screenSetup}, {textKey("o"), screenCredits},
-				{specialKey(tea.KeyF1), screenInfo}, {specialKey(tea.KeyF2), screenSetup}, {specialKey(tea.KeyF3), screenAppearance}, {specialKey(tea.KeyF9), screenCredits},
+				{specialKey(tea.KeyF1), screenInfo}, {specialKey(tea.KeyF3), screenSetup}, {specialKey(tea.KeyF4), screenAppearance}, {specialKey(tea.KeyF9), screenCredits},
 				{GamepadMsg{Action: gamepad.ActionInfo}, screenInfo}, {GamepadMsg{Action: gamepad.ActionAbout}, screenCredits}, {GamepadMsg{Action: gamepad.ActionThemeSelector}, screenAppearance}, {GamepadMsg{Action: gamepad.ActionOpenSetup}, screenSetup},
 			} {
 				// Arcade Setup intentionally reserves Menu for saving paths.
@@ -426,7 +426,7 @@ func TestContextualHelpResumesOperation(t *testing.T) {
 			if !m.contextualHelpActive() {
 				t.Fatalf("screen %v: Help did not open", screen)
 			}
-			next, _ = m.Update(specialKey(tea.KeyF2))
+			next, _ = m.Update(specialKey(tea.KeyF3))
 			m = next.(Model)
 			if !m.contextualHelpActive() {
 				t.Fatal("section switch abandoned nested operation")

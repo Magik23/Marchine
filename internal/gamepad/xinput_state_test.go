@@ -21,7 +21,7 @@ func TestXInputNeutralFocusAndRepeat(t *testing.T) {
 	pad.sample(up, now.Add(2*time.Second), true, emit) // held on re-focus
 	pad.sample(xinputState{}, now.Add(3*time.Second), true, emit)
 	pad.sample(up, now.Add(4*time.Second), true, emit)
-	if !reflect.DeepEqual(got, []Action{ActionUp, ActionUp, ActionUp}) {
+	if !reflect.DeepEqual(got, []Action{ActionUp, ActionRepeatUp, ActionUp}) {
 		t.Fatalf("%v", got)
 	}
 }

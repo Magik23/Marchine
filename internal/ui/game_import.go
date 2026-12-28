@@ -315,7 +315,7 @@ func (m Model) renderGameImport(width, height int) string {
 		} else {
 			b.WriteString(m.renderShortcutHints(shortcutHint{"SPACE/ENTER", "TOGGLE"}, shortcutHint{"A", "ALL"}, shortcutHint{"N", "NONE"}, shortcutHint{"I", "IMPORT"}))
 		}
-		if strings.HasPrefix(m.status, "IMPORT SAVE FAILED") || m.status == "IMPORT: NO GAMES SELECTED" || m.status == "IMPORT DISABLED IN DEMO MODE" || m.status == "IMPORT: NO NEW GAMES TO SAVE" {
+		if strings.HasPrefix(m.status, "IMPORT SAVE FAILED") || strings.HasPrefix(m.status, "IMPORT ID FAILED") || m.status == "IMPORT: NO GAMES SELECTED" || m.status == "IMPORT DISABLED IN DEMO MODE" || m.status == "IMPORT: NO NEW GAMES TO SAVE" {
 			b.WriteByte('\n')
 			b.WriteString(warn.Render(trim(m.status, innerW)))
 		}
@@ -333,8 +333,8 @@ func (m Model) renderGameImportFooter(width int) string {
 			return m.renderShortcutHints(shortcutHint{"A", "KEYBOARD"}, shortcutHint{"MENU", "MANUAL GAME"}, shortcutHint{"B", "BACK"}, shortcutHint{"X", "HELP"})
 		}
 		return m.renderShortcutHintsFit(width,
-			[]shortcutHint{{"TYPE/PASTE", "PATH"}, {"ENTER", "PREVIEW"}, {"CTRL+U", "CLEAR"}, {"ESC", "BACK"}, {"CTRL+K", "HELP"}},
-			[]shortcutHint{{"ENTER", "PREVIEW"}, {"ESC", "BACK"}, {"CTRL+K", "HELP"}},
+			[]shortcutHint{{"ENTER", "PREVIEW"}, {"CTRL+N", "MANUAL GAME"}, {"CTRL+U", "CLEAR"}, {"ESC", "BACK"}, {"CTRL+K", "HELP"}},
+			[]shortcutHint{{"ENTER", "PREVIEW"}, {"CTRL+N", "MANUAL GAME"}, {"ESC", "BACK"}, {"CTRL+K", "HELP"}},
 		)
 	}
 	if m.importConfirm {

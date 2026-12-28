@@ -51,14 +51,19 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 		}
 	}
 	switch action {
-	case gamepad.ActionRepeatLeft, gamepad.ActionRepeatRight:
+	case gamepad.ActionRepeatLeft, gamepad.ActionRepeatRight, gamepad.ActionRepeatUp, gamepad.ActionRepeatDown:
 		if m.confirmationPending() {
 			return m, nil
 		}
-		if action == gamepad.ActionRepeatLeft {
+		switch action {
+		case gamepad.ActionRepeatLeft:
 			action = gamepad.ActionLeft
-		} else {
+		case gamepad.ActionRepeatRight:
 			action = gamepad.ActionRight
+		case gamepad.ActionRepeatUp:
+			action = gamepad.ActionUp
+		case gamepad.ActionRepeatDown:
+			action = gamepad.ActionDown
 		}
 	}
 	if action == gamepad.ActionToggleFullscreen {
@@ -87,6 +92,9 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 		default:
 			return m, nil
 		}
+	}
+	if m.launching || m.rotating {
+		return m, nil
 	}
 	if action == gamepad.ActionQuit && !m.confirmationPending() {
 		return m.requestExit()
@@ -151,7 +159,7 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 	if m.searchMode || m.infoSearching {
 		return m.updateControllerPhysicalSearch(action)
 	}
-	if action == gamepad.ActionInfo && (m.canOpenContextualHelp() || m.contextualHelpActive()) {
+	if action == gamepad.ActionInfo && (m.screen == screenGuide || m.canOpenContextualHelp() || m.contextualHelpActive()) {
 		return m.Update(specialKey(tea.KeyF1))
 	}
 	if m.activeText() != nil {
@@ -239,12 +247,12 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 				return m.Update(specialKey(tea.KeyF9))
 			}
 		case gamepad.ActionThemeSelector:
-			return m.Update(specialKey(tea.KeyF3))
+			return m.Update(specialKey(tea.KeyF4))
 		case gamepad.ActionOpenSetup:
-			return m.Update(specialKey(tea.KeyF2))
+			return m.Update(specialKey(tea.KeyF3))
 		}
 	}
-	if action == gamepad.ActionTheme && m.canThemeShortcut() && (m.screen == screenGuide || m.screen == screenAppearance) {
+	if action == gamepad.ActionTheme && m.canCycleTheme() {
 		return m.Update(textKey("t"))
 	}
 	if m.screen == screenGuide {

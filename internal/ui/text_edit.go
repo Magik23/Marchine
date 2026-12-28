@@ -164,10 +164,17 @@ func ctrlKey(r rune) tea.KeyPressMsg {
 // Keep the mode notice and hint presentation session-local.
 func (m Model) toggleFooterHints() (tea.Model, tea.Cmd) {
 	var anchor infoAnchor
+	guideAnchor := 0
+	if m.screen == screenGuide && m.guideReading {
+		guideAnchor = m.guideReadingAnchor()
+	}
 	if m.screen == screenInfo {
 		anchor = m.infoPageAnchor()
 	}
 	m.controllerHints = !m.controllerHints
+	if m.screen == screenGuide && m.guideReading {
+		m.guideOffset = m.guideRestoreOffset(guideAnchor)
+	}
 	if m.screen == screenInfo {
 		m.infoHelpPage = m.infoRestorePage(anchor)
 	}
@@ -180,7 +187,7 @@ func (m Model) toggleFooterHints() (tea.Model, tea.Cmd) {
 }
 
 func (m Model) confirmationPending() bool {
-	return m.exitPending || m.gameDeletePending || m.importConfirm || m.playlistDeletePending || m.playlistRemovePending
+	return m.exitPending || m.gameDeletePending || m.gameDeleteAllPending || m.importConfirm || m.playlistDeletePending || m.playlistRemovePending
 }
 
 // Confirmations keep the keyboard Y/N path intact. Controller A is accepted
@@ -206,7 +213,7 @@ func controllerSetupKey() string {
 	if runtime.GOOS == "windows" {
 		return "VIEW+LB"
 	}
-	return "S"
+	return "" // Linux has no standalone controller Setup chord yet.
 }
 
 func controllerCategoryKey() string {

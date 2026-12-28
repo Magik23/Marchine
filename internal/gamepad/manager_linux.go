@@ -245,7 +245,7 @@ func (m *Manager) run() {
 					continue
 				}
 
-				if !emit(state.device, key.action) {
+				if !emit(state.device, repeatDirection(key.action)) {
 					return
 				}
 

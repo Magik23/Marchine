@@ -80,6 +80,10 @@ func (m *Model) openGamePicker(action int) {
 }
 
 func (m *Model) openGameEditor(index int) {
+	m.gameAddFromImport = index < 0 && m.screen == screenGameImportPath
+	if m.gameAddFromImport {
+		m.importEditCursor = m.editCursor
+	}
 	m.gameIndex = index
 	m.gameDraft = config.GameConfig{}
 	if index >= 0 {
@@ -225,6 +229,12 @@ func (m Model) updateGameEditor(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "esc":
 		if m.gameIndex >= 0 {
 			m.screen = screenGamePicker
+		} else if m.gameAddFromImport {
+			m.screen = screenGameImportPath
+			m.editCursor = m.importEditCursor
+			m.gameAddFromImport = false
+			m.status = "IMPORT PATH · ENTER TO PREVIEW"
+			return m, nil
 		} else {
 			m.screen = screenSetup
 		}
@@ -283,6 +293,7 @@ func (m *Model) saveConfiguredGame() tea.Cmd {
 	m.reloadGames()
 	m.screen = screenSetup
 	if isAdd {
+		m.gameAddFromImport = false
 		m.setupField = setupFieldAddGame
 		m.status = "GAME ADDED · " + m.gameDraft.Name
 		return m.showTemporaryNotice("GAME ADDED")
@@ -537,7 +548,7 @@ func (m Model) renderGameEditor(width, height int) string {
 			b.WriteString("\n\n")
 		}
 	}
-	if !m.virtualSearch && !m.controllerHints {
+	if m.gameEditing && !m.virtualSearch && !m.controllerHints {
 		b.WriteString(m.renderShortcutHints(shortcutHint{"Enter", "applies"}, shortcutHint{"Ctrl+S", "saves"}, shortcutHint{"Ctrl+Shift+V", "pastes"}, shortcutHint{"Esc", "cancels"}))
 	}
 	if !m.virtualSearch && strings.HasPrefix(m.status, "GAME ") {
