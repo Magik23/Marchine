@@ -37,6 +37,10 @@ var (
 	getAncestor             = user32.NewProc("GetAncestor")
 	physicalToLogicalPoint  = user32.NewProc("PhysicalToLogicalPointForPerMonitorDPI")
 	postCursorMessage       = user32.NewProc("PostMessageW")
+	postCursorThreadMessage = user32.NewProc("PostThreadMessageW")
+	cursorSystemParameters  = user32.NewProc("SystemParametersInfoW")
+	cursorKeyState          = user32.NewProc("GetAsyncKeyState")
+	cursorMapVirtualKey     = user32.NewProc("MapVirtualKeyW")
 )
 
 type cursorPoint struct {
@@ -106,6 +110,10 @@ func (s *session) cursorWindowThread(hwnd uintptr) uint32 {
 // Snapshot the visible busy cursor and its actual target. A failed
 // query is a refusal, never a reason to guess the HWND or client hit.
 func (s *session) startupCursorSnapshot(wait, starting uintptr) (startupCursorTarget, string) {
+	return s.startupCursorSnapshotMode(wait, starting, false)
+}
+
+func (s *session) startupCursorSnapshotMode(wait, starting uintptr, anyVisible bool) (startupCursorTarget, string) {
 	var target startupCursorTarget
 	if !s.valid() {
 		return target, "private window unavailable"
@@ -116,7 +124,11 @@ func (s *session) startupCursorSnapshot(wait, starting uintptr) (startupCursorTa
 	}
 	info := cursorInfo{size: uint32(unsafe.Sizeof(cursorInfo{}))}
 	ok, _, _ := getCursorInfo.Call(uintptr(unsafe.Pointer(&info)))
-	if ok == 0 || !cursorIsBusy(info.flags, info.cursor, wait, starting) {
+	if ok == 0 || (!anyVisible && !cursorIsBusy(info.flags, info.cursor, wait, starting)) ||
+		(anyVisible && (info.flags&cursorShowing == 0 || info.flags&cursorSuppressed != 0 || info.cursor == 0)) {
+		if anyVisible {
+			return target, "no visible cursor"
+		}
 		return target, "no visible system busy cursor"
 	}
 	target.cursor = info.cursor
@@ -197,41 +209,104 @@ func attemptStartupCursorRefresh(
 	return "message queued"
 }
 
-// Refresh the cursor once after native initialization. The private Terminal,
-// not Marchine, chooses the actual cursor. See microsoft/terminal#18662 and
-// #20448. This deliberately does not simulate input or force cursor visibility.
-func (s *session) refreshStartupCursor() string {
+// Optional hiding and busy-image correction have independent outcomes. In
+// particular, never query cursor visibility again after requesting a hide.
+func queueStartupCursorActions(busy bool, hide, refresh func() string) string {
+	hidden := hide()
+	refreshed := "not busy"
+	if busy {
+		refreshed = refresh()
+	}
+	return "hide: " + hidden + "; refresh: " + refreshed
+}
+
+// Revalidate the target without requiring a visible cursor: Terminal may
+// already have processed the optional hide message.
+func (s *session) cursorTargetStillCurrent(target startupCursorTarget) bool {
+	front, _, _ := foreground.Call()
+	if front != s.hwnd || s.cursorWindowThread(target.hwnd) != target.thread {
+		return false
+	}
+	var point cursorPoint
+	ok, _, _ := getPhysicalCursorPos.Call(uintptr(unsafe.Pointer(&point)))
+	if ok == 0 || point != target.point {
+		return false
+	}
+	hwnd, _, _ := windowFromPhysicalPoint.Call(uintptr(point.packed()))
+	if hwnd != target.hwnd {
+		return false
+	}
+	info := windows.GUIThreadInfo{Size: uint32(unsafe.Sizeof(windows.GUIThreadInfo{}))}
+	return windows.GetGUIThreadInfo(0, &info) == nil && uintptr(info.Active) == s.hwnd && cursorGUIAllowsRefresh(info) &&
+		windows.GetGUIThreadInfo(target.thread, &info) == nil && cursorGUIAllowsRefresh(info)
+}
+
+// Terminal v1.25.3131.0 examines retrieved WM_KEYDOWN messages before
+// dispatch. A thread message has no destination HWND. This is a pinned-host
+// integration, not a public Terminal API. Never inject into global input.
+func (s *session) hideStartupCursor(target startupCursorTarget) string {
+	var enabled int32
+	ok, _, _ := cursorSystemParameters.Call(0x1020, 0, uintptr(unsafe.Pointer(&enabled)), 0) // SPI_GETMOUSEVANISH
+	if ok == 0 {
+		return "preference unavailable"
+	}
+	if enabled == 0 {
+		return "Mouse Vanish disabled"
+	}
+	const vk = 0x87 // VK_F24
+	for _, key := range []uintptr{0x10, 0x11, 0x12, 0x5b, 0x5c, vk} {
+		state, _, _ := cursorKeyState.Call(key)
+		if state&0x8000 != 0 {
+			return "modifier or F24 held"
+		}
+	}
+	thread := s.cursorWindowThread(s.hwnd)
+	if thread == 0 || thread != target.thread {
+		return "different or unavailable GUI thread"
+	}
+	scan, _, _ := cursorMapVirtualKey.Call(vk, 0)
+	if !s.cursorTargetStillCurrent(target) || s.cursorWindowThread(s.hwnd) != thread {
+		return "target changed"
+	}
+	ok, _, _ = postCursorThreadMessage.Call(uintptr(thread), 0x0100, vk, 1|(scan&0xff)<<16)
+	if ok == 0 {
+		return "message not queued"
+	}
+	return "message queued"
+}
+
+// One bounded startup operation. The private Terminal owns visibility and
+// cursor appearance. No retries, delays, global input or ongoing management.
+func (s *session) initializeStartupCursor() string {
 	if runtime.GOARCH != "amd64" {
 		return "unsupported cursor ABI"
 	}
 	wait, _, _ := loadCursor.Call(0, cursorIDCWait)
 	starting, _, _ := loadCursor.Call(0, cursorIDCStart)
-	if wait == 0 && starting == 0 {
-		return "system busy cursors unavailable"
-	}
-	return attemptStartupCursorRefresh(
-		func() (startupCursorTarget, string) {
-			return s.startupCursorSnapshot(wait, starting)
+	var outcomes string
+	result := attemptStartupCursorRefresh(
+		func() (startupCursorTarget, string) { return s.startupCursorSnapshotMode(wait, starting, true) },
+		func(target startupCursorTarget) bool {
+			return s.cursorClientHit(s.hwnd, target.point) && (target.hwnd == s.hwnd || s.cursorClientHit(target.hwnd, target.point))
 		},
 		func(target startupCursorTarget) bool {
-			// Root hit testing also excludes custom title-bar/resize chrome
-			// even if an underlying child reports HTCLIENT.
-			return s.cursorClientHit(s.hwnd, target.point) &&
-				(target.hwnd == s.hwnd || s.cursorClientHit(target.hwnd, target.point))
-		},
-		func(target startupCursorTarget) bool {
-			if s.cursorWindowThread(target.hwnd) != target.thread {
-				return false
-			}
-			front, _, _ := foreground.Call()
-			if front != s.hwnd {
-				return false
-			}
-			// HTCLIENT in LOWORD; WM_MOUSEMOVE in HIWORD is metadata only.
-			// PostMessage acknowledges queueing, not processing or success.
-			ok, _, _ := postCursorMessage.Call(target.hwnd, cursorWMSetCursor,
-				target.hwnd, cursorRefreshParam)
-			return ok != 0
+			outcomes = queueStartupCursorActions(cursorIsBusy(cursorShowing, target.cursor, wait, starting),
+				func() string { return s.hideStartupCursor(target) },
+				func() string {
+					if !s.cursorTargetStillCurrent(target) {
+						return "target changed"
+					}
+					ok, _, _ := postCursorMessage.Call(target.hwnd, cursorWMSetCursor, target.hwnd, cursorRefreshParam)
+					if ok == 0 {
+						return "message not queued"
+					}
+					return "message queued"
+				})
+			return true // individual queue outcomes are reported separately
 		},
 	)
+	if outcomes != "" {
+		return outcomes
+	}
+	return result
 }

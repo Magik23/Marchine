@@ -142,3 +142,19 @@ func TestStartupCursorAttempt(t *testing.T) {
 		})
 	}
 }
+
+func TestStartupCursorIndependentActions(t *testing.T) {
+	for _, hideResult := range []string{"message queued", "message not queued", "Mouse Vanish disabled", "preference unavailable", "modifier or F24 held", "different or unavailable GUI thread"} {
+		for _, busy := range []bool{false, true} {
+			calls := ""
+			got := queueStartupCursorActions(busy, func() string { calls += "H"; return hideResult }, func() string { calls += "R"; return "message queued" })
+			wantCalls, wantRefresh := "H", "not busy"
+			if busy {
+				wantCalls, wantRefresh = "HR", "message queued"
+			}
+			if calls != wantCalls || got != "hide: "+hideResult+"; refresh: "+wantRefresh {
+				t.Fatalf("busy=%t hide=%q: calls=%q result=%q", busy, hideResult, calls, got)
+			}
+		}
+	}
+}

@@ -317,7 +317,7 @@ func Open(marker string) func() {
 		}
 	}
 	s.title(" ")
-	s.log("Startup cursor refresh: %s", s.refreshStartupCursor())
+	s.log("Startup cursor initialization: %s", s.initializeStartupCursor())
 	return func() {
 		mu.Lock()
 		defer mu.Unlock()
