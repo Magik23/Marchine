@@ -1,5 +1,7 @@
 # Marchine HELP, User Guide and About
 
+Shortcut examples in this document are built-in defaults. The in-app HELP and USER GUIDE show effective bindings; see the [User Guide](../internal/ui/USERGUIDE.md#configuration-and-troubleshooting) for optional configuration.
+
 HELP is Marchine's searchable, continuously scrolling shortcut reference.
 USER GUIDE is a separate offline reading view backed by the single embedded
 [User Guide](../internal/ui/USERGUIDE.md). ABOUT contains project information,

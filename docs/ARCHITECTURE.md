@@ -44,7 +44,7 @@ Import commits selected new entries in one atomic configuration save. Removing o
 
 A `.desktop` item is invoked through `gio launch`, retaining its original path. Because that command can quickly hand off to another process, Marchine avoids forcibly reclaiming focus as soon as the `gio` process returns. These shortcuts depend on the host's GIO utility and their external launch targets.
 
-Keyboard/controller shortcut hints are rendered centrally by `internal/ui/shortcut_hints.go`, using the active theme's accent, text and muted colors.
+`internal/ui/bindings.go` owns embedded keyboard and controller gesture assignments, context scopes, action identifiers, effective resolution, validation, reference-file generation and labels. Keyboard input resolves once into typed action identities; controller normalization, consumed chords, repeat and focus safeguards remain in the native gamepad transport. Existing semantic handlers receive action identities, not simulated physical keyboard shortcuts. `shortcut_hints.go` renders the resolved labels in the active theme. HELP and embedded guide references also query the effective registry. Application defaults remain embedded; only `keybindings.example.toml` is generated/refreshed automatically. The optional sibling `keybindings.toml` is never written by Marchine; invalid files fail atomically to embedded defaults with an actionable HELP warning.
 
 ## Unified PLAYLISTS and durable game identity
 

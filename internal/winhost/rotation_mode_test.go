@@ -30,3 +30,15 @@ func TestRotationMode(t *testing.T) {
 		t.Fatal("invalid mode accepted")
 	}
 }
+
+func TestCenteredWindowPosition(t *testing.T) {
+	for _, work := range [][4]int32{{0, 0, 1080, 1880}, {-1080, 0, 0, 1880}, {0, -1080, 1920, -40}} {
+		x, y, ok := centeredWindowPosition(work, [4]int32{10, 20, 810, 620})
+		if !ok || x != work[0]+(work[2]-work[0]-800)/2 || y != work[1]+(work[3]-work[1]-600)/2 {
+			t.Fatalf("incorrect center %v: %d %d %v", work, x, y, ok)
+		}
+	}
+	if _, _, ok := centeredWindowPosition([4]int32{0, 0, 1080, 1880}, [4]int32{0, 0, 1200, 600}); ok {
+		t.Fatal("oversized window must remain native-managed")
+	}
+}

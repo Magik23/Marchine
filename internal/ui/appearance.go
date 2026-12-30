@@ -81,7 +81,7 @@ func canvasFor(theme, background string) string {
 func (m Model) hasBackgroundSetting() bool {
 	return false
 }
-func (m *Model) cycleBackground() {
+func (m *Model) cycleBackground() tea.Cmd {
 	index := 0
 	for i, name := range backgroundNames {
 		if name == m.cfg.WindowsBackground {
@@ -89,17 +89,19 @@ func (m *Model) cycleBackground() {
 			break
 		}
 	}
-	m.applyBackground(backgroundNames[(index+1)%len(backgroundNames)])
+	return m.applyBackground(backgroundNames[(index+1)%len(backgroundNames)])
 }
 
-func (m *Model) applyBackground(next string) {
+func (m *Model) applyBackground(next string) tea.Cmd {
 	before := m.cfg.WindowsBackground
 	m.cfg.WindowsBackground = next
-	m.status = "BACKGROUND · " + backgroundLabel(next)
+	m.status = "READY"
 	if !m.demo {
 		if err := config.Save(m.configPath, m.cfg); err != nil {
 			m.cfg.WindowsBackground = before
 			m.status = "BACKGROUND SAVE FAILED: " + err.Error()
+			return nil
 		}
 	}
+	return m.showTemporaryNotice("BACKGROUND · " + backgroundLabel(next))
 }

@@ -2,6 +2,7 @@ package ui
 
 import (
 	_ "embed"
+	"regexp"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -15,9 +16,30 @@ var guideMarkdown string
 
 type guideChapter struct{ title, body string }
 
-func guideChapters() []guideChapter {
+var guideBindingPattern = regexp.MustCompile("`([^`]+)`<!--(kb|pad):([a-z_,]+)-->")
+
+// Online Markdown displays the documented defaults; the offline guide
+// substitutes the effective action references before wrapping or indexing.
+func (m Model) guideChapters() []guideChapter {
+	markdown := guideBindingPattern.ReplaceAllStringFunc(guideMarkdown, func(token string) string {
+		parts := guideBindingPattern.FindStringSubmatch(token)
+		ids := []actionID{}
+		for _, id := range strings.Split(parts[3], ",") {
+			ids = append(ids, actionID(id))
+		}
+		var label string
+		if parts[2] == "kb" {
+			label = m.kRef(ids...)
+		} else {
+			label = m.pRef(ids...)
+		}
+		if label == "" {
+			return parts[1]
+		}
+		return label
+	})
 	var chapters []guideChapter
-	for _, line := range strings.Split(guideMarkdown, "\n") {
+	for _, line := range strings.Split(markdown, "\n") {
 		line = strings.TrimSuffix(line, "\r")
 		if strings.HasPrefix(line, "## ") {
 			chapters = append(chapters, guideChapter{title: strings.TrimPrefix(line, "## ")})
@@ -54,11 +76,11 @@ func referenceReadingWidth(width int) int {
 }
 
 // Index zero is the complete guide; individual chapters start at one.
-func completeGuideLines(width int) ([]string, []int) {
+func (m Model) completeGuideLines(width int) ([]string, []int) {
 	width = referenceReadingWidth(width)
 	var lines []string
 	var starts []int
-	for _, c := range guideChapters() {
+	for _, c := range m.guideChapters() {
 		if len(lines) > 0 {
 			lines = append(lines, "", "")
 		}
@@ -72,7 +94,7 @@ func completeGuideLines(width int) ([]string, []int) {
 
 func (m Model) guideLines(width int) []string {
 	width = referenceReadingWidth(width)
-	chapters := guideChapters()
+	chapters := m.guideChapters()
 	if !m.guideReading {
 		titles := []string{"READ COMPLETE GUIDE"}
 		for _, c := range chapters {
@@ -88,7 +110,7 @@ func (m Model) guideLines(width int) []string {
 		return append([]string{titles[0], "", lipgloss.NewStyle().Foreground(m.theme.Accent).Render(trim("CHAPTERS", width)), ""}, titles[1:]...)
 	}
 	if m.guideChapter == 0 {
-		lines, _ := completeGuideLines(width)
+		lines, _ := m.completeGuideLines(width)
 		return lines
 	}
 	c := chapters[min(max(0, m.guideChapter-1), len(chapters)-1)]
@@ -122,32 +144,33 @@ func (m Model) guideRestoreOffset(anchor int) int {
 	return infoPageStart(len(lines), len(lines), max(1, h-9))
 }
 
-func (m Model) updateGuide(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+func (m Model) updateGuide(input keyInput) (tea.Model, tea.Cmd) {
+	msg := m.routeKey(input, bindGuide)
 	w, h := m.guideGeometry()
 	capacity := max(1, h-9)
 	if !m.guideReading {
 		capacity = max(1, h-7)
 	}
-	count := len(guideChapters()) + 1
-	switch msg.String() {
-	case "esc", "f2", "g", "G":
+	count := len(m.guideChapters()) + 1
+	switch msg.id {
+	case "back", "open_guide":
 		if !msg.Key().IsRepeat {
 			m.closeOverlay()
 		}
-	case "q":
+	case "quit":
 		return m.requestExit()
-	case "enter":
+	case "confirm":
 		if !msg.Key().IsRepeat {
 			m.guideReading = !m.guideReading
 			m.guideOffset = 0
 		}
-	case "left", "right":
+	case "navigate_left", "navigate_right":
 		delta := 1
-		if msg.String() == "left" {
+		if msg.id == "navigate_left" {
 			delta = -1
 		}
 		if m.guideReading && m.guideChapter == 0 {
-			lines, starts := completeGuideLines(w - 6)
+			lines, starts := m.completeGuideLines(w - 6)
 			current := infoPageStart(m.guideOffset, len(lines), capacity)
 			target := current
 			if delta > 0 {
@@ -174,18 +197,18 @@ func (m Model) updateGuide(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.guideChapter = min(max(lower, m.guideChapter+delta), count-1)
 			m.guideOffset = 0
 		}
-	case "up", "down", "k", "j", "pgup", "pgdown", "home", "end":
+	case "navigate_up", "navigate_down", "page_up", "page_down", "first", "last":
 		delta := 1
-		switch msg.String() {
-		case "up", "k":
+		switch msg.id {
+		case "navigate_up":
 			delta = -1
-		case "pgup":
+		case "page_up":
 			delta = -capacity
-		case "pgdown":
+		case "page_down":
 			delta = capacity
-		case "home":
+		case "first":
 			delta = -1000000
-		case "end":
+		case "last":
 			delta = 1000000
 		}
 		if m.guideReading {
@@ -200,17 +223,17 @@ func (m Model) updateGuide(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 func (m Model) updateGuideController(action gamepad.Action) (tea.Model, tea.Cmd) {
 	switch action {
 	case gamepad.ActionGuide, gamepad.ActionBack:
-		return m.updateGuide(specialKey(tea.KeyEscape))
+		return m.updateGuide(actionKey("back"))
 	case gamepad.ActionConfirm:
-		return m.updateGuide(specialKey(tea.KeyEnter))
+		return m.updateGuide(actionKey("confirm"))
 	case gamepad.ActionUp:
-		return m.updateGuide(specialKey(tea.KeyUp))
+		return m.updateGuide(actionKey("navigate_up"))
 	case gamepad.ActionDown:
-		return m.updateGuide(specialKey(tea.KeyDown))
+		return m.updateGuide(actionKey("navigate_down"))
 	case gamepad.ActionLeft, gamepad.ActionPreviousLetter:
-		return m.updateGuide(specialKey(tea.KeyLeft))
+		return m.updateGuide(actionKey("navigate_left"))
 	case gamepad.ActionRight, gamepad.ActionNextLetter:
-		return m.updateGuide(specialKey(tea.KeyRight))
+		return m.updateGuide(actionKey("navigate_right"))
 	}
 	return m, nil
 }
@@ -221,9 +244,9 @@ func (m Model) renderGuideFooter() string {
 		action = "CHAPTERS"
 	}
 	if !m.guideReading {
-		return m.pickHints([]shortcutHint{{"↑↓", "SELECT"}, {"ENTER", action}, {"ESC", "BACK"}}, []shortcutHint{{"↑↓", "SELECT"}, {"A", action}, {"B", "BACK"}})
+		return m.pickHints([]shortcutHint{{m.directionLabel(false), "SELECT"}, {m.acceptLabel(), action}, {m.backLabel(), "BACK"}}, []shortcutHint{{m.directionLabel(false), "SELECT"}, {m.pLabel("confirm"), action}, {m.pLabel("back"), "BACK"}})
 	}
-	return m.pickHints([]shortcutHint{{"↑↓", "SCROLL"}, {"←→", "CHAPTER"}, {"ENTER", action}, {"ESC", "BACK"}}, []shortcutHint{{"↑↓", "SCROLL"}, {"←→", "CHAPTER"}, {"A", action}, {"B", "BACK"}})
+	return m.pickHints([]shortcutHint{{m.directionLabel(false), "SCROLL"}, {m.directionLabel(true), "CHAPTER"}, {m.acceptLabel(), action}, {m.backLabel(), "BACK"}}, []shortcutHint{{m.directionLabel(false), "SCROLL"}, {m.directionLabel(true), "CHAPTER"}, {m.pLabel("confirm"), action}, {m.pLabel("back"), "BACK"}})
 }
 
 func (m Model) renderGuide(width, height int) string {
@@ -234,7 +257,7 @@ func (m Model) renderGuide(width, height int) string {
 	if m.guideReading {
 		title = "READ COMPLETE GUIDE"
 		if m.guideChapter > 0 {
-			title = guideChapters()[m.guideChapter-1].title
+			title = m.guideChapters()[m.guideChapter-1].title
 		}
 	} else {
 		capacity = max(1, height-7)

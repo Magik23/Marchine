@@ -21,7 +21,9 @@ func TestWindowsCanvasMatchAndFixed(t *testing.T) {
 func TestBackgroundCyclesPersistsAndDoesNotChangeTheme(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	m := NewModel(config.Default(), path, false, false)
-	m.cycleBackground()
+	if cmd := m.cycleBackground(); cmd == nil || m.themeNotice != "BACKGROUND · " + backgroundLabel("black") {
+		t.Fatal("background change must schedule shared notice")
+	}
 	cfg, err := config.Load(path)
 	if err != nil || cfg.WindowsBackground != "black" || cfg.Theme != "violet" {
 		t.Fatalf("%+v %v", cfg, err)

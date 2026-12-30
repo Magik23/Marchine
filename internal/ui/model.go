@@ -6,10 +6,12 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/magik23/marchine/internal/config"
+	"github.com/magik23/marchine/internal/gamepad"
 	"github.com/magik23/marchine/internal/library"
 	"github.com/magik23/marchine/internal/mame"
 )
@@ -143,10 +145,10 @@ type Model struct {
 	playlistRemoveID      string
 
 	categoryCursor      int
-	guideHelpAnchor infoAnchor
-	guideChapter int
-	guideOffset int
-	guideReading bool
+	guideHelpAnchor     infoAnchor
+	guideChapter        int
+	guideOffset         int
+	guideReading        bool
 	infoHelpPage        int
 	infoSearching       bool
 	infoQuery           string
@@ -167,6 +169,11 @@ type Model struct {
 	themeSaveFailed     bool
 	appearanceGroup     int
 	appearanceCursor    [2]int
+
+	bindingSet                    *bindingRegistry
+	bindingWarning                string
+	volumeKeyDirection            int
+	volumeKeyStart, volumeKeyLast time.Time
 }
 
 func NewModel(cfg config.Config, configPath string, forceRescan, demo bool) Model {
@@ -343,7 +350,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.rotating = false
 		switch {
 		case msg.Err == nil:
-			m.status = "DISPLAY ROTATED"
+			m.status = "READY"
+			cmd := m.showTemporaryNotice("DISPLAY ROTATED")
+			return m, cmd
 		case errors.Is(msg.Err, exec.ErrNotFound):
 			m.status = platformRotateUnavailable()
 		default:
@@ -367,355 +376,392 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Native && !acceptNativeGamepad() {
 			return m, nil
 		}
-		return m.updateGamepad(msg.Action)
+		action := m.bindings().controllerAction(m.controllerScope(), msg.Action)
+		if action == gamepad.ActionNone {
+			return m, nil
+		}
+		return m.updateGamepad(action)
 
+	case tea.BlurMsg:
+		m.volumeKeyDirection = 0
+		return m, nil
+	case tea.KeyReleaseMsg:
+		if m.bindings().volumeRelease(msg.String()) {
+			m.volumeKeyDirection = 0
+		}
+		return m, nil
 	case tea.KeyPressMsg:
-		if msg.String() == "esc" && msg.Key().IsRepeat {
-			return m, nil
-		}
-		if m.exitPending {
-			if msg.Key().IsRepeat {
-				return m, nil
-			}
-			return m.updateExit(msg)
-		}
-		if m.launching || m.rotating {
-			return m, nil
-		}
-		// Foot uses Ctrl+Shift+C/V for clipboard operations. Ignore Ctrl+C
-		// throughout Marchine rather than interpreting it as Quit. Handle it
-		// before screen dispatch, including when the terminal is too small.
-		if msg.String() == "ctrl+c" {
-			if (m.screen == screenSetup && m.setupEditing) ||
-				(m.screen == screenGameEditor && m.gameEditing) ||
-				(m.screen == screenGameImportPath) ||
-				(m.screen == screenLibrary && m.searchMode) {
-				m.status = "PASTE WITH CTRL+SHIFT+V"
-			}
-			return m, nil
-		}
+		return m.dispatchKeyboard(m.routeKey(msg, m.bindingScope()))
+	case routedKey:
+		return m.dispatchKeyboard(msg)
+	}
+	return m, nil
+}
 
-		if runtime.GOOS == "windows" && msg.String() == "ctrl+r" && !m.confirmationPending() {
-			return m.requestRotation()
+func (m Model) dispatchKeyboard(msg routedKey) (tea.Model, tea.Cmd) {
+	if runtime.GOOS == "windows" && (msg.id == "volume_up" || msg.id == "volume_down") {
+		direction := 1
+		if msg.id == "volume_down" {
+			direction = -1
 		}
-
-		if (msg.String() == "f" || msg.String() == "F") && m.activeText() == nil && !m.confirmationPending() && !m.launching && !m.rotating {
-			if msg.Key().IsRepeat {
-				return m, nil
-			}
-			return m.toggleFooterHints()
+		now := time.Now()
+		if !msg.Key().IsRepeat || m.volumeKeyDirection != direction || now.Sub(m.volumeKeyLast) > 750*time.Millisecond {
+			m.volumeKeyStart = now
 		}
-		if m.confirmationPending() && (msg.Key().IsRepeat || (m.width > 0 && m.height > 0 && terminalTooSmall(m.width, m.height))) {
+		m.volumeKeyDirection, m.volumeKeyLast = direction, now
+		step := direction
+		if now.Sub(m.volumeKeyStart) >= 1500*time.Millisecond {
+			step *= 5
+		}
+		return m.adjustVolume(step)
+	}
+	m.volumeKeyDirection = 0
+	if (msg.id == "back" || msg.id == "text_cancel" || msg.id == "confirm_no") && msg.Key().IsRepeat {
+		return m, nil
+	}
+	if m.exitPending {
+		if msg.Key().IsRepeat {
 			return m, nil
 		}
+		return m.updateExit(msg)
+	}
+	if m.launching || m.rotating {
+		return m, nil
+	}
+	// Foot uses Ctrl+Shift+C/V for clipboard operations. Ignore Ctrl+C
+	// throughout Marchine rather than interpreting it as Quit. Handle it
+	// before screen dispatch, including when the terminal is too small.
+	if msg.id == "ignore_copy" {
+		if (m.screen == screenSetup && m.setupEditing) ||
+			(m.screen == screenGameEditor && m.gameEditing) ||
+			(m.screen == screenGameImportPath) ||
+			(m.screen == screenLibrary && m.searchMode) {
+			m.status = "PASTE WITH CTRL+SHIFT+V"
+		}
+		return m, nil
+	}
 
-		// Removal from a playlist is a deliberate two-step action. Never remove
-		// underlying ROMs or launchers, and don't let unrelated keys act while pending.
-		if m.screen == screenLibrary && m.source == library.SourcePlaylists && m.playlistRemovePending {
-			switch msg.String() {
-			case "y", "Y":
-				m.removePlaylistSelected()
-				m.playlistRemovePending = false
-				m.playlistRemoveID = ""
-			case "n", "N", "esc":
-				m.playlistRemovePending = false
-				m.playlistRemoveID = ""
-				m.status = "READY"
-			}
+	if runtime.GOOS == "windows" && msg.id == "rotate_display" && !m.confirmationPending() {
+		return m.requestRotation()
+	}
+
+	if msg.id == "toggle_hints" && m.activeText() == nil && !m.confirmationPending() && !m.launching && !m.rotating {
+		if msg.Key().IsRepeat {
 			return m, nil
 		}
+		return m.toggleFooterHints()
+	}
+	if m.confirmationPending() && (msg.Key().IsRepeat || (m.width > 0 && m.height > 0 && terminalTooSmall(m.width, m.height))) {
+		return m, nil
+	}
 
-		// Keyboard index navigation must match controller preview/confirm/cancel.
-		if m.letterJump != "" && m.screen == screenLibrary && !m.searchMode {
-			switch msg.String() {
-			case "[":
-				m.cycleJumpLetter(-1)
-				return m, nil
-			case "]":
-				m.cycleJumpLetter(1)
-				return m, nil
-			case "enter":
-				m.confirmJumpLetter()
-				return m, nil
-			case "esc":
-				m.cancelJumpLetter()
-				return m, nil
-			default:
-				m.letterJump = ""
-				m.status = "READY"
-			}
+	// Removal from a playlist is a deliberate two-step action. Never remove
+	// underlying ROMs or launchers, and don't let unrelated keys act while pending.
+	if m.screen == screenLibrary && m.source == library.SourcePlaylists && m.playlistRemovePending {
+		switch msg.id {
+		case "confirm_yes":
+			cmd := m.removePlaylistSelected()
+			m.playlistRemovePending = false
+			m.playlistRemoveID = ""
+			return m, cmd
+		case "confirm_no":
+			m.playlistRemovePending = false
+			m.playlistRemoveID = ""
+			m.status = "READY"
 		}
+		return m, nil
+	}
 
-		// Match CLIAMP-style responsive behavior: while the terminal is below
-		// Marchine's minimum usable geometry, hide the app and ignore launcher
-		// actions. Resizing restores the exact previous state.
-		if m.width > 0 && m.height > 0 && terminalTooSmall(m.width, m.height) {
-			switch msg.String() {
-			case "q":
-				if m.activeText() == nil && !m.confirmationPending() {
-					return m.requestExit()
-				}
-			}
+	// Keyboard index navigation must match controller preview/confirm/cancel.
+	if m.letterJump != "" && m.screen == screenLibrary && !m.searchMode {
+		switch msg.id {
+		case "previous_letter":
+			m.cycleJumpLetter(-1)
 			return m, nil
-		}
-
-		if msg.String() == "f2" || msg.String() == "g" || msg.String() == "G" {
-			if m.screen == screenGuide {
-				return m.updateGuide(msg)
-			}
-			if m.canOpenGuide() && !msg.Key().IsRepeat {
-				m.openGuide()
-				return m, nil
-			}
-		}
-		// F1 is safe during text entry; I remains literal text or Import.
-		if m.contextualHelpActive() && !m.infoSearching && !m.virtualSearch {
-			if key := msg.String(); key == "f1" || key == "ctrl+k" || key == "i" || key == "I" {
-				if !msg.Key().IsRepeat {
-					m.closeOverlay()
-				}
-				return m, nil
-			}
-		}
-		if m.canOpenContextualHelp() && (msg.String() == "f1" || msg.String() == "ctrl+k" || (m.contextualHelpUsesI() && (msg.String() == "i" || msg.String() == "I"))) {
-			if !msg.Key().IsRepeat {
-				m.openInfo()
-			}
+		case "next_letter":
+			m.cycleJumpLetter(1)
 			return m, nil
+		case "confirm":
+			cmd := m.confirmJumpLetter()
+			return m, cmd
+		case "back":
+			m.cancelJumpLetter()
+			return m, nil
+		default:
+			m.letterJump = ""
+			m.status = "READY"
 		}
-		// HELP from GUIDE returns to the existing reference (including its
-		// filter/anchor), or opens contextual HELP above the suspended operation.
-		if m.screen == screenGuide && (msg.String() == "f1" || msg.String() == "ctrl+k" || msg.String() == "i" || msg.String() == "I") && !msg.Key().IsRepeat {
-			if len(m.overlayHistory) > 0 {
-				parent := m.overlayHistory[len(m.overlayHistory)-1]
-				if parent == screenInfo {
-					m.closeOverlay()
-					return m, nil
-				}
-				probe := m
-				probe.screen = parent
-				if probe.canOpenContextualHelp() {
-					m.closeOverlay()
-					return m.Update(specialKey(tea.KeyF1))
-				}
+	}
+
+	// Match CLIAMP-style responsive behavior: while the terminal is below
+	// Marchine's minimum usable geometry, hide the app and ignore launcher
+	// actions. Resizing restores the exact previous state.
+	if m.width > 0 && m.height > 0 && terminalTooSmall(m.width, m.height) {
+		switch msg.id {
+		case "quit":
+			if m.activeText() == nil && !m.confirmationPending() {
+				return m.requestExit()
 			}
 		}
-		if m.canThemeShortcut() {
-			var target screenMode
-			switch msg.String() {
-			case "f1", "i", "I", "ctrl+k":
-				target = screenInfo
-			case "f3", "s", "S":
-				target = screenSetup
-			case "f4", "a", "A":
-				target = screenAppearance
-			case "f9", "o", "O", "ctrl+g":
-				target = screenCredits
-			}
-			if target != screenLibrary {
-				if msg.Key().IsRepeat {
-					return m, nil
-				}
-				m.switchSection(target)
-				return m, nil
-			}
-		}
-		if m.canCycleTheme() {
-			switch msg.String() {
-			case "t", "ctrl+t":
-				cmd := m.cycleTheme()
-				return m, cmd
-			case "T", "shift+t":
-				cmd := m.stepTheme(-1)
-				return m, cmd
-			}
-		}
+		return m, nil
+	}
+
+	if msg.id == "open_guide" {
 		if m.screen == screenGuide {
 			return m.updateGuide(msg)
 		}
-		if m.screen == screenAppearance {
-			return m.updateAppearance(msg)
+		if m.canOpenGuide() && !msg.Key().IsRepeat {
+			m.openGuide()
+			return m, nil
 		}
-		if m.screen == screenPlaylists {
-			return m.updatePlaylists(msg)
-		}
-		if m.screen == screenPlaylistName {
-			return m.updatePlaylistName(msg)
-		}
-		if m.screen == screenPlaylistSave {
-			return m.updatePlaylistSave(msg)
-		}
-		if m.screen == screenCategories {
-			return m.updateCategories(msg)
-		}
-		if m.screen == screenGamePicker {
-			return m.updateGamePicker(msg)
-		}
-		if m.screen == screenGameEditor {
-			return m.updateGameEditor(msg)
-		}
-		if m.screen == screenGameImportPath {
-			return m.updateGameImportPath(msg)
-		}
-		if m.screen == screenGameImportPreview {
-			return m.updateGameImportPreview(msg)
-		}
-		if m.screen == screenInfo {
-			return m.updateInfo(msg)
-		}
-		if m.screen == screenCredits {
-			return m.updateCredits(msg)
-		}
-		if m.screen == screenSetup {
-			if m.setupEditing {
-				return m.updateSetupEdit(msg)
+	}
+	// F1 is safe during text entry; I remains literal text or Import.
+	if m.contextualHelpActive() && !m.infoSearching && !m.virtualSearch {
+		if key := msg.id; key == "open_help" || key == "contextual_help" {
+			if !msg.Key().IsRepeat {
+				m.closeOverlay()
 			}
-			return m.updateSetup(msg)
+			return m, nil
 		}
-		if m.searchMode {
-			return m.updateSearch(msg)
+	}
+	if m.canOpenContextualHelp() && (msg.id == "open_help" || msg.id == "contextual_help") {
+		if !msg.Key().IsRepeat {
+			m.openInfo()
 		}
-
-		key := msg.String()
-		switch key {
-		case "q":
-			return m.requestExit()
-		case "tab":
-			m.toggleSource()
-		case "p", "P":
-			m.openPlaylistSave()
-		case "d", "D":
-			if m.source == library.SourcePlaylists && m.playlistIndex >= 0 && !m.playlistRemovePending {
-				if game, ok := m.selected(); ok {
-					m.playlistRemoveID = game.ID
-					m.playlistRemovePending = true
-					m.confirmYes = false
-					m.status = "CONFIRM PLAYLIST ITEM REMOVAL"
-				}
+		return m, nil
+	}
+	// HELP from GUIDE returns to the existing reference (including its
+	// filter/anchor), or opens contextual HELP above the suspended operation.
+	if m.screen == screenGuide && (msg.id == "open_help" || msg.id == "contextual_help") && !msg.Key().IsRepeat {
+		if len(m.overlayHistory) > 0 {
+			parent := m.overlayHistory[len(m.overlayHistory)-1]
+			if parent == screenInfo {
+				m.closeOverlay()
+				return m, nil
 			}
-
-		case "c":
-			if m.source == library.SourceArcade {
-				m.openCategories()
+			probe := m
+			probe.screen = parent
+			if probe.canOpenContextualHelp() {
+				m.closeOverlay()
+				return m.Update(actionKey("open_help"))
 			}
-		case "up", "k":
-			m.moveCursor(-1)
-		case "down", "j":
-			m.moveCursor(1)
-		case "[":
-			m.cycleJumpLetter(-1)
-		case "]":
-			m.cycleJumpLetter(1)
-		case "pgup":
-			m.moveCursor(-m.pageSize())
-		case "pgdown":
-			m.moveCursor(m.pageSize())
-		case "home":
-			m.cursor = 0
-		case "end":
-			if n := len(m.filtered()); n > 0 {
-				m.cursor = n - 1
+		}
+	}
+	if m.canThemeShortcut() {
+		var target screenMode
+		switch msg.id {
+		case "open_help", "contextual_help":
+			target = screenInfo
+		case "open_setup":
+			target = screenSetup
+		case "open_appearance":
+			target = screenAppearance
+		case "open_about":
+			target = screenCredits
+		}
+		if target != screenLibrary {
+			if msg.Key().IsRepeat {
+				return m, nil
 			}
-		case "/":
-			m.beginLibrarySearch()
-		case "esc":
-			if m.search != "" {
-				m.search = ""
-				m.cursor = 0
-			} else if m.source == library.SourcePlaylists && m.playlistIndex >= 0 {
-				m.screen = screenPlaylists
-				m.clearPlaylistResume()
-				m.search = ""
-				m.cursor = 0
-				m.letterJump = ""
-				m.status = "PLAYLISTS"
-			} else {
-				return m.requestExit()
-			}
-		case "h", "H":
-			cmd := m.toggleHideNonArcade()
+			m.switchSection(target)
+			return m, nil
+		}
+	}
+	if m.canCycleTheme() {
+		switch msg.id {
+		case "next_theme":
+			cmd := m.cycleTheme()
 			return m, cmd
-		case "r", "R":
-			if m.demo {
-				m.status = "DEMO MODE · REFRESH DISABLED"
+		case "previous_theme":
+			cmd := m.stepTheme(-1)
+			return m, cmd
+		}
+	}
+	if m.screen == screenGuide {
+		return m.updateGuide(msg)
+	}
+	if m.screen == screenAppearance {
+		return m.updateAppearance(msg)
+	}
+	if m.screen == screenPlaylists {
+		return m.updatePlaylists(msg)
+	}
+	if m.screen == screenPlaylistName {
+		return m.updatePlaylistName(msg)
+	}
+	if m.screen == screenPlaylistSave {
+		return m.updatePlaylistSave(msg)
+	}
+	if m.screen == screenCategories {
+		return m.updateCategories(msg)
+	}
+	if m.screen == screenGamePicker {
+		return m.updateGamePicker(msg)
+	}
+	if m.screen == screenGameEditor {
+		return m.updateGameEditor(msg)
+	}
+	if m.screen == screenGameImportPath {
+		return m.updateGameImportPath(msg)
+	}
+	if m.screen == screenGameImportPreview {
+		return m.updateGameImportPreview(msg)
+	}
+	if m.screen == screenInfo {
+		return m.updateInfo(msg)
+	}
+	if m.screen == screenCredits {
+		return m.updateCredits(msg)
+	}
+	if m.screen == screenSetup {
+		if m.setupEditing {
+			return m.updateSetupEdit(msg)
+		}
+		return m.updateSetup(msg)
+	}
+	if m.searchMode {
+		return m.updateSearch(msg)
+	}
+
+	key := msg.id
+	switch key {
+	case "quit":
+		return m.requestExit()
+	case "cycle_source":
+		m.toggleSource()
+	case "save_to_playlist":
+		m.openPlaylistSave()
+	case "remove_playlist_item":
+		if m.source == library.SourcePlaylists && m.playlistIndex >= 0 && !m.playlistRemovePending {
+			if game, ok := m.selected(); ok {
+				m.playlistRemoveID = game.ID
+				m.playlistRemovePending = true
+				m.confirmYes = false
+				m.status = "CONFIRM PLAYLIST ITEM REMOVAL"
+			}
+		}
+
+	case "categories":
+		if m.source == library.SourceArcade {
+			m.openCategories()
+		}
+	case "navigate_up":
+		m.moveCursor(-1)
+	case "navigate_down":
+		m.moveCursor(1)
+	case "previous_letter":
+		m.cycleJumpLetter(-1)
+	case "next_letter":
+		m.cycleJumpLetter(1)
+	case "page_up":
+		m.moveCursor(-m.pageSize())
+	case "page_down":
+		m.moveCursor(m.pageSize())
+	case "first":
+		m.cursor = 0
+	case "last":
+		if n := len(m.filtered()); n > 0 {
+			m.cursor = n - 1
+		}
+	case "search":
+		m.beginLibrarySearch()
+	case "back":
+		if m.search != "" {
+			m.search = ""
+			m.cursor = 0
+		} else if m.source == library.SourcePlaylists && m.playlistIndex >= 0 {
+			m.screen = screenPlaylists
+			m.clearPlaylistResume()
+			m.search = ""
+			m.cursor = 0
+			m.letterJump = ""
+			m.status = "PLAYLISTS"
+		} else {
+			return m.requestExit()
+		}
+	case "hide_non_arcade":
+		cmd := m.toggleHideNonArcade()
+		return m, cmd
+	case "refresh_arcade":
+		if m.demo {
+			m.status = "DEMO MODE · REFRESH DISABLED"
+			return m, nil
+		}
+		if m.loading {
+			m.status = "ARCADE REFRESH ALREADY IN PROGRESS"
+			return m, nil
+		}
+		if m.cfg.Arcade.Enabled {
+			m.loading = true
+			m.status = "REFRESHING ARCADE LIBRARY…"
+			return m, m.loadArcadeCmd(true)
+		}
+	case "confirm":
+		if runtime.GOOS == "windows" && m.launching {
+			return m, nil
+		}
+		if g, ok := m.selected(); ok {
+			if g.Command == "" {
+				m.status = "GAME UNAVAILABLE · " + g.Name
 				return m, nil
 			}
-			if m.loading {
-				m.status = "ARCADE REFRESH ALREADY IN PROGRESS"
-				return m, nil
-			}
-			if m.cfg.Arcade.Enabled {
-				m.loading = true
-				m.status = "REFRESHING ARCADE LIBRARY…"
-				return m, m.loadArcadeCmd(true)
-			}
-		case "enter":
-			if runtime.GOOS == "windows" && m.launching {
-				return m, nil
-			}
-			if g, ok := m.selected(); ok {
-				if g.Command == "" {
-					m.status = "GAME UNAVAILABLE · " + g.Name
-					return m, nil
-				}
-				m.status = "LAUNCHING · " + strings.ToUpper(g.Name)
+			m.status = "LAUNCHING · " + strings.ToUpper(g.Name)
 
-				m.launching = true
-				SetGamepadSuspended(true)
+			m.launching = true
+			SetGamepadSuspended(true)
 
-				name := g.Name
-				restoreFullscreen := marchineHyprlandFullscreen()
+			name := g.Name
+			restoreFullscreen := marchineHyprlandFullscreen()
 
-				if g.Source != library.SourceArcade && platformLaunchHandoff(g.Command) {
-					command, args, workingDir := g.Command, append([]string(nil), g.Args...), g.WorkingDir
-					return m, func() tea.Msg {
-						return launchFinishedMsg{
-							Name: name, Err: launchPlatformHandoff(command, args, workingDir),
-							RestoreFullscreen: restoreFullscreen, DesktopHandoff: true,
-						}
+			if g.Source != library.SourceArcade && platformLaunchHandoff(g.Command) {
+				command, args, workingDir := g.Command, append([]string(nil), g.Args...), g.WorkingDir
+				return m, func() tea.Msg {
+					return launchFinishedMsg{
+						Name: name, Err: launchPlatformHandoff(command, args, workingDir),
+						RestoreFullscreen: restoreFullscreen, DesktopHandoff: true,
 					}
 				}
+			}
 
-				// Arcade/MAME is graphical, so keep Marchine's terminal UI alive
-				// behind the game instead of handing the terminal over to MAME.
-				if g.Source == library.SourceArcade || runtime.GOOS == "windows" {
-					command := g.Command
-					args := append([]string(nil), g.Args...)
-					workingDir := g.WorkingDir
+			// Arcade/MAME is graphical, so keep Marchine's terminal UI alive
+			// behind the game instead of handing the terminal over to MAME.
+			if g.Source == library.SourceArcade || runtime.GOOS == "windows" {
+				command := g.Command
+				args := append([]string(nil), g.Args...)
+				workingDir := g.WorkingDir
 
-					return m, func() tea.Msg {
-						cmd := exec.Command(command, args...)
-						if workingDir != "" {
-							cmd.Dir = workingDir
-						}
-						configureGameProcess(cmd)
-
-						err := cmd.Run()
-
-						return launchFinishedMsg{
-							Name:              name,
-							Err:               err,
-							RestoreFullscreen: restoreFullscreen,
-						}
+				return m, func() tea.Msg {
+					cmd := exec.Command(command, args...)
+					if workingDir != "" {
+						cmd.Dir = workingDir
 					}
-				}
+					configureGameProcess(cmd)
 
-				// Generic GAMES entries keep the existing terminal-handoff behavior.
-				cmd := exec.Command(g.Command, g.Args...)
-				if g.WorkingDir != "" {
-					cmd.Dir = g.WorkingDir
-				}
+					err := cmd.Run()
 
-				desktopHandoff := isDesktopGameLaunch(g.Command, g.Args)
-				return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
 					return launchFinishedMsg{
 						Name:              name,
 						Err:               err,
 						RestoreFullscreen: restoreFullscreen,
-						DesktopHandoff:    desktopHandoff,
 					}
-				})
+				}
 			}
+
+			// Generic GAMES entries keep the existing terminal-handoff behavior.
+			cmd := exec.Command(g.Command, g.Args...)
+			if g.WorkingDir != "" {
+				cmd.Dir = g.WorkingDir
+			}
+
+			desktopHandoff := isDesktopGameLaunch(g.Command, g.Args)
+			return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
+				return launchFinishedMsg{
+					Name:              name,
+					Err:               err,
+					RestoreFullscreen: restoreFullscreen,
+					DesktopHandoff:    desktopHandoff,
+				}
+			})
 		}
 	}
 	return m, nil
@@ -816,7 +862,8 @@ func (m *Model) openCategories() {
 	m.status = "CATEGORIES"
 }
 
-func (m Model) updateCategories(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+func (m Model) updateCategories(input keyInput) (tea.Model, tea.Cmd) {
+	msg := m.routeKey(input, bindCategories)
 	filters := m.filters()
 	if len(filters) == 0 {
 		m.screen = screenLibrary
@@ -825,30 +872,30 @@ func (m Model) updateCategories(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 
 	m.categoryCursor = min(max(0, m.categoryCursor), len(filters)-1)
-	switch msg.String() {
-	case "q":
+	switch msg.id {
+	case "quit":
 		return m.requestExit()
-	case "esc", "c":
+	case "back", "categories":
 		m.screen = screenLibrary
 		m.status = "READY"
-	case "h", "H":
+	case "hide_non_arcade":
 		cmd := m.toggleHideNonArcade()
 		return m, cmd
-	case "up", "k":
+	case "navigate_up":
 		m.categoryCursor--
 		if m.categoryCursor < 0 {
 			m.categoryCursor = len(filters) - 1
 		}
-	case "down", "j":
+	case "navigate_down":
 		m.categoryCursor++
 		if m.categoryCursor >= len(filters) {
 			m.categoryCursor = 0
 		}
-	case "home":
+	case "first":
 		m.categoryCursor = 0
-	case "end":
+	case "last":
 		m.categoryCursor = len(filters) - 1
-	case "enter":
+	case "confirm":
 		choice := filters[m.categoryCursor]
 		var cmd tea.Cmd
 		changed := (choice == filterAll && m.cfg.Arcade.HideJunk) ||
@@ -968,10 +1015,6 @@ func (m Model) canOpenContextualHelp() bool {
 	return false
 }
 
-func (m Model) contextualHelpUsesI() bool {
-	return m.screen == screenGamePicker || (m.screen == screenGameEditor && !m.gameEditing) || m.screen == screenPlaylistSave
-}
-
 func (m *Model) openInfo() {
 	if m.screen != screenInfo && m.canOpenContextualHelp() {
 		m.suspendTextEdit()
@@ -987,30 +1030,31 @@ func (m *Model) openInfo() {
 	}
 }
 
-func (m Model) updateInfo(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+func (m Model) updateInfo(input keyInput) (tea.Model, tea.Cmd) {
+	msg := m.routeKey(input, m.bindingScope())
 	if m.infoSearching {
 		return m.updateInfoSearch(msg)
 	}
-	switch msg.String() {
-	case "q":
+	switch msg.id {
+	case "quit":
 		return m.requestExit()
-	case "up", "k":
+	case "navigate_up":
 		m.infoHelpPage--
-	case "down", "j":
+	case "navigate_down":
 		m.infoHelpPage++
-	case "left", "pgup":
+	case "navigate_left", "page_up":
 		w, h := m.infoGeometry()
 		m.infoHelpPage -= m.infoCapacity(w, h)
-	case "right", "pgdown":
+	case "navigate_right", "page_down":
 		w, h := m.infoGeometry()
 		m.infoHelpPage += m.infoCapacity(w, h)
-	case "home":
+	case "first":
 		m.infoHelpPage = 0
-	case "end":
+	case "last":
 		m.infoHelpPage = int(^uint(0) >> 1)
-	case "/":
+	case "search":
 		m.beginInfoSearch()
-	case "esc":
+	case "back":
 		if m.infoQuery != "" {
 			m.infoQuery = ""
 			m.infoHelpPage = 0
@@ -1031,11 +1075,12 @@ func (m *Model) openCredits() {
 	m.searchMode = false
 }
 
-func (m Model) updateCredits(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "q":
+func (m Model) updateCredits(input keyInput) (tea.Model, tea.Cmd) {
+	msg := m.routeKey(input, bindCredits)
+	switch msg.id {
+	case "quit":
 		return m.requestExit()
-	case "esc":
+	case "back":
 		m.closeOverlay()
 		m.status = "READY"
 	}
@@ -1058,22 +1103,23 @@ func (m *Model) openSetup() {
 	m.status = "ARCADE SETUP"
 }
 
-func (m Model) updateSetup(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	key := msg.String()
+func (m Model) updateSetup(input keyInput) (tea.Model, tea.Cmd) {
+	msg := m.routeKey(input, bindSetup)
+	key := msg.id
 	switch key {
-	case "q":
+	case "quit":
 		return m.requestExit()
-	case "esc":
+	case "back":
 		m.screen = screenLibrary
 		if m.source == library.SourcePlaylists && m.playlistIndex < 0 {
 			m.screen = screenPlaylists
 		}
 		m.status = "READY"
-	case "up", "k", "shift+tab":
+	case "navigate_up", "previous_field":
 		m.setupField = (m.setupField - 1 + setupFieldCount) % setupFieldCount
-	case "down", "j", "tab":
+	case "navigate_down", "next_field":
 		m.setupField = (m.setupField + 1) % setupFieldCount
-	case "enter":
+	case "confirm":
 		switch m.setupField {
 		case setupFieldMAME, setupFieldROM:
 			m.setupEditing = true
@@ -1090,13 +1136,13 @@ func (m Model) updateSetup(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case setupFieldRemoveGame:
 			m.openGamePicker(setupFieldRemoveGame)
 		}
-	case "ctrl+s":
+	case "save_configuration":
 		if m.setupField >= setupFieldAddGame {
 			m.status = "SELECT ADD, EDIT OR REMOVE GAME"
 			return m, nil
 		}
 		return m.saveSetup()
-	case "r", "R":
+	case "refresh_arcade":
 		// Refresh uses the saved Arcade configuration; it never saves
 		// pending edits or reloads the manually configured Games list.
 		if m.setupField >= setupFieldAddGame {
@@ -1121,15 +1167,16 @@ func (m Model) updateSetup(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) updateSetupEdit(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	key := msg.String()
+func (m Model) updateSetupEdit(input keyInput) (tea.Model, tea.Cmd) {
+	msg := m.routeKey(input, bindSetupText)
+	key := msg.id
 	switch key {
-	case "esc":
+	case "text_cancel":
 		m.setupEditing = false
 		m.virtualSearch = false
 		m.setupBuffer = ""
 		return m, nil
-	case "enter", "ctrl+s":
+	case "text_accept", "save_configuration":
 		if m.setupField == setupFieldMAME {
 			m.setupMAME = strings.TrimSpace(m.setupBuffer)
 		} else {
@@ -1138,12 +1185,12 @@ func (m Model) updateSetupEdit(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.setupEditing = false
 		m.virtualSearch = false
 		m.setupBuffer = ""
-		if key == "ctrl+s" {
+		if key == "save_configuration" {
 			return m.saveSetup()
 		}
-		m.status = "FIELD UPDATED · CTRL+S TO SAVE"
+		m.status = "FIELD UPDATED · " + m.kLabel("save_configuration") + " TO SAVE"
 		if m.controllerHints {
-			m.status = "FIELD UPDATED · MENU TO SAVE"
+			m.status = "FIELD UPDATED · " + m.pLabel("save_configuration") + " TO SAVE"
 		}
 		return m, nil
 	default:
@@ -1242,11 +1289,12 @@ func (m Model) librarySearchOrigin() Model {
 	return m
 }
 
-func (m Model) updateSearch(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	key := msg.String()
+func (m Model) updateSearch(input keyInput) (tea.Model, tea.Cmd) {
+	msg := m.routeKey(input, bindSearchText)
+	key := msg.id
 	switch key {
-	case "esc", "enter":
-		if key == "esc" {
+	case "text_cancel", "text_accept":
+		if key == "text_cancel" {
 			m = m.librarySearchOrigin()
 		}
 		m.virtualSearch = false

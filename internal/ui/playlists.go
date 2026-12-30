@@ -135,7 +135,7 @@ func (m Model) playlistGames() []library.Game {
 	return out
 }
 
-func (m *Model) savePlaylists(next config.Config, success string) bool {
+func (m *Model) savePlaylists(next config.Config) bool {
 	if m.demo {
 		m.status = "PLAYLIST EDIT DISABLED IN DEMO MODE"
 		return false
@@ -145,55 +145,64 @@ func (m *Model) savePlaylists(next config.Config, success string) bool {
 		return false
 	}
 	m.cfg = next
-	m.status = success
+	m.status = "READY"
 	return true
 }
 
-func (m Model) updatePlaylists(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+func (m Model) updatePlaylists(input keyInput) (tea.Model, tea.Cmd) {
+	var msg routedKey
+	if m.playlistDeletePending {
+		msg = m.routeKey(input, bindConfirm)
+	} else {
+		msg = m.routeKey(input, bindPlaylists)
+	}
 	m.normalizePlaylistCursor()
-	key := msg.String()
+	key := msg.id
 	if m.playlistDeletePending {
 		if len(m.cfg.Playlists) == 0 {
 			m.playlistDeletePending = false
 			return m, nil
 		}
 		switch key {
-		case "y", "Y":
+		case "confirm_yes":
 			idx := m.playlistCursor
 			next := m.cfg
 			next.Playlists = append([]config.PlaylistConfig(nil), m.cfg.Playlists[:idx]...)
 			next.Playlists = append(next.Playlists, m.cfg.Playlists[idx+1:]...)
-			if m.savePlaylists(next, "PLAYLIST DELETED") {
+			if m.savePlaylists(next) {
 				m.normalizePlaylistCursor()
+				m.playlistDeletePending = false
+				cmd := m.showTemporaryNotice("PLAYLIST DELETED")
+				return m, cmd
 			}
 			m.playlistDeletePending = false
-		case "n", "N", "esc":
+		case "confirm_no":
 			m.playlistDeletePending = false
 		}
 		return m, nil
 	}
 	switch key {
-	case "q":
+	case "quit":
 		return m.requestExit()
-	case "tab":
+	case "cycle_source":
 		m.toggleSource()
-	case "esc":
+	case "back":
 		return m.requestExit()
-	case "up", "k", "shift+tab":
+	case "navigate_up", "previous_field":
 		if len(m.cfg.Playlists) > 0 {
 			m.playlistCursor = (m.playlistCursor - 1 + len(m.cfg.Playlists)) % len(m.cfg.Playlists)
 		}
-	case "down", "j":
+	case "navigate_down":
 		if len(m.cfg.Playlists) > 0 {
 			m.playlistCursor = (m.playlistCursor + 1) % len(m.cfg.Playlists)
 		}
-	case "home":
+	case "first":
 		m.playlistCursor = 0
-	case "end":
+	case "last":
 		if len(m.cfg.Playlists) > 0 {
 			m.playlistCursor = len(m.cfg.Playlists) - 1
 		}
-	case "enter":
+	case "confirm":
 		if len(m.cfg.Playlists) == 0 {
 			m.beginPlaylistName(-1)
 		} else {
@@ -202,13 +211,13 @@ func (m Model) updatePlaylists(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.screen = screenLibrary
 			m.status = "PLAYLIST · " + m.cfg.Playlists[m.playlistIndex].Name
 		}
-	case "n", "N":
+	case "new_playlist":
 		m.beginPlaylistName(-1)
-	case "r", "R":
+	case "rename_playlist":
 		if len(m.cfg.Playlists) > 0 {
 			m.beginPlaylistName(m.playlistCursor)
 		}
-	case "d", "D":
+	case "delete_playlist":
 		if len(m.cfg.Playlists) > 0 {
 			m.playlistDeletePending = true
 			m.confirmYes = false
@@ -234,16 +243,17 @@ func (m *Model) beginPlaylistName(idx int) {
 	m.status = "PLAYLIST NAME"
 }
 
-func (m Model) updatePlaylistName(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "esc":
+func (m Model) updatePlaylistName(input keyInput) (tea.Model, tea.Cmd) {
+	msg := m.routeKey(input, bindPlaylistText)
+	switch msg.id {
+	case "text_cancel":
 		if m.virtualSearch {
 			m.cancelVirtualDraft(&m.playlistName)
 			return m, nil
 		}
 		m.screen = screenPlaylists
 		m.status = "READY"
-	case "enter":
+	case "text_accept":
 		name := strings.TrimSpace(m.playlistName)
 		if name == "" {
 			m.status = "PLAYLIST NAME IS REQUIRED"
@@ -269,12 +279,14 @@ func (m Model) updatePlaylistName(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.status = "PLAYLIST NO LONGER EXISTS"
 			return m, nil
 		}
-		if m.savePlaylists(next, "PLAYLIST SAVED · "+name) {
+		if m.savePlaylists(next) {
 			if m.playlistEditIndex < 0 {
 				m.playlistCursor = len(m.cfg.Playlists) - 1
 			}
 			m.screen = screenPlaylists
 			m.virtualSearch = false
+			cmd := m.showTemporaryNotice("PLAYLIST SAVED · " + name)
+			return m, cmd
 		}
 	default:
 		m.editText(&m.playlistName, msg, 0)
@@ -282,28 +294,29 @@ func (m Model) updatePlaylistName(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) updatePlaylistSave(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+func (m Model) updatePlaylistSave(input keyInput) (tea.Model, tea.Cmd) {
+	msg := m.routeKey(input, bindPlaylistSave)
 	if len(m.cfg.Playlists) == 0 {
 		m.screen = screenLibrary
 		m.status = "CREATE A PLAYLIST IN PLAYLISTS FIRST"
 		return m, nil
 	}
 	m.normalizePlaylistCursor()
-	switch msg.String() {
-	case "q":
+	switch msg.id {
+	case "quit":
 		return m.requestExit()
-	case "esc":
+	case "back":
 		m.screen = screenLibrary
 		m.status = "READY"
-	case "up", "k", "shift+tab":
+	case "navigate_up", "previous_field":
 		m.playlistCursor = (m.playlistCursor - 1 + len(m.cfg.Playlists)) % len(m.cfg.Playlists)
-	case "down", "j", "tab":
+	case "navigate_down", "next_field":
 		m.playlistCursor = (m.playlistCursor + 1) % len(m.cfg.Playlists)
-	case "home":
+	case "first":
 		m.playlistCursor = 0
-	case "end":
+	case "last":
 		m.playlistCursor = len(m.cfg.Playlists) - 1
-	case "enter":
+	case "confirm":
 		idx := m.playlistCursor
 		game := m.playlistSaveGame
 		for _, item := range m.cfg.Playlists[idx].Items {
@@ -315,8 +328,10 @@ func (m Model) updatePlaylistSave(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		next := m.cfg
 		next.Playlists = append([]config.PlaylistConfig(nil), m.cfg.Playlists...)
 		next.Playlists[idx].Items = append(append([]config.PlaylistItem(nil), next.Playlists[idx].Items...), config.PlaylistItem{ID: game.ID, Name: game.Name})
-		if m.savePlaylists(next, "SAVED TO · "+m.cfg.Playlists[idx].Name) {
+		if m.savePlaylists(next) {
 			m.screen = screenLibrary
+			cmd := m.showTemporaryNotice("SAVED TO · " + m.cfg.Playlists[idx].Name)
+			return m, cmd
 		}
 	}
 	return m, nil
@@ -342,13 +357,13 @@ func (m Model) renderPlaylistRemoval(background string, w, h int) string {
 	return centerOverlay(background, box, w, h)
 }
 
-func (m *Model) removePlaylistSelected() {
+func (m *Model) removePlaylistSelected() tea.Cmd {
 	if m.playlistIndex < 0 || m.playlistIndex >= len(m.cfg.Playlists) {
-		return
+		return nil
 	}
 	id := m.playlistRemoveID
 	if id == "" {
-		return
+		return nil
 	}
 	name := m.playlistRemovalName()
 	next := m.cfg
@@ -360,9 +375,11 @@ func (m *Model) removePlaylistSelected() {
 			next.Playlists[m.playlistIndex].Items = append(next.Playlists[m.playlistIndex].Items, item)
 		}
 	}
-	if m.savePlaylists(next, "REMOVED FROM PLAYLIST · "+name) {
+	if m.savePlaylists(next) {
 		m.normalizeCursor()
+		return m.showTemporaryNotice("REMOVED FROM PLAYLIST · " + name)
 	}
+	return nil
 }
 
 // Playlist manager and its nested dialogs use the same full-width framed
@@ -388,9 +405,9 @@ func (m Model) renderPlaylistPanel(width, height int, title string, rows []strin
 		b.WriteString("\n\n")
 	}
 	if len(rows) == 0 && m.screen == screenPlaylists {
-		label := "NO PLAYLISTS YET · PRESS N TO CREATE ONE"
+		label := "NO PLAYLISTS YET · PRESS " + m.kLabel("new_playlist") + " TO CREATE ONE"
 		if m.controllerHints {
-			label = "NO PLAYLISTS YET · PRESS Y TO CREATE ONE"
+			label = "NO PLAYLISTS YET · PRESS " + m.pLabel("new_playlist") + " TO CREATE ONE"
 		}
 		b.WriteString(muted.Render(trim(label, innerW)))
 	}
@@ -482,26 +499,26 @@ func (m Model) renderPlaylistFooter(width int) string {
 		}
 		if len(m.cfg.Playlists) == 0 {
 			return m.pickHints(
-				[]shortcutHint{{"ENTER", "NEW"}, {"TAB", "SOURCE"}, {"I", "HELP"}, {"Q", "QUIT"}},
-				[]shortcutHint{{"A", "NEW"}, {"VIEW", "SOURCE"}, {"X", "HELP"}, {"VIEW+MENU", "QUIT"}},
+				[]shortcutHint{{m.acceptLabel(), "NEW"}, {m.kLabel("cycle_source"), "SOURCE"}, {m.kLabel("open_help"), "HELP"}, {m.kLabel("quit"), "QUIT"}},
+				[]shortcutHint{{m.pLabel("confirm"), "NEW"}, {m.pLabel("cycle_source"), "SOURCE"}, {m.helpPadLabel(), "HELP"}, {m.pLabel("quit"), "QUIT"}},
 			)
 		}
 		if m.controllerHints {
-			return m.renderShortcutHints(shortcutHint{"A", "OPEN"}, shortcutHint{"Y", "NEW"}, shortcutHint{"RB", "RENAME"}, shortcutHint{"LB", "DELETE"}, shortcutHint{"VIEW", "SOURCE"}, shortcutHint{"X", "HELP"}, shortcutHint{"VIEW+MENU", "QUIT"})
+			return m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "OPEN"}, shortcutHint{m.pLabel("new_playlist"), "NEW"}, shortcutHint{m.pLabel("rename_playlist"), "RENAME"}, shortcutHint{m.pLabel("delete_playlist"), "DELETE"}, shortcutHint{m.pLabel("cycle_source"), "SOURCE"}, shortcutHint{m.helpPadLabel(), "HELP"}, shortcutHint{m.pLabel("quit"), "QUIT"})
 		}
 		return m.renderShortcutHintsFit(width,
-			[]shortcutHint{{"ENTER", "OPEN"}, {"N", "NEW"}, {"R", "RENAME"}, {"D", "DELETE"}, {"TAB", "SOURCE"}, {"I", "HELP"}, {"Q", "QUIT"}},
+			[]shortcutHint{{m.acceptLabel(), "OPEN"}, {m.kLabel("new_playlist"), "NEW"}, {m.kLabel("rename_playlist"), "RENAME"}, {m.kLabel("delete_playlist"), "DELETE"}, {m.kLabel("cycle_source"), "SOURCE"}, {m.kLabel("open_help"), "HELP"}, {m.kLabel("quit"), "QUIT"}},
 		)
 	case screenPlaylistName:
 		if m.virtualSearch {
 			return m.renderVirtualSearchFooter()
 		}
 		if m.controllerHints {
-			return m.renderShortcutHints(shortcutHint{"A", "KEYBOARD"}, shortcutHint{"MENU", "SAVE"}, shortcutHint{"B", "CANCEL"}, shortcutHint{"X", "HELP"})
+			return m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "KEYBOARD"}, shortcutHint{"MENU", "SAVE"}, shortcutHint{m.pLabel("back"), "CANCEL"}, shortcutHint{m.helpPadLabel(), "HELP"})
 		}
-		return m.renderShortcutHints(shortcutHint{"ENTER", "SAVE"}, shortcutHint{"ESC", "CANCEL"}, shortcutHint{"CTRL+K", "HELP"})
+		return m.renderShortcutHints(shortcutHint{m.acceptLabel(), "SAVE"}, shortcutHint{m.backLabel(), "CANCEL"}, shortcutHint{m.kLabel("contextual_help"), "HELP"})
 	case screenPlaylistSave:
-		return m.pickHints([]shortcutHint{{"ENTER", "ADD"}, {"ESC", "CANCEL"}, {"I", "HELP"}}, []shortcutHint{{"A", "ADD"}, {"B", "CANCEL"}, {"X", "HELP"}})
+		return m.pickHints([]shortcutHint{{m.acceptLabel(), "ADD"}, {m.backLabel(), "CANCEL"}, {m.kLabel("open_help"), "HELP"}}, []shortcutHint{{m.pLabel("confirm"), "ADD"}, {m.pLabel("back"), "CANCEL"}, {m.helpPadLabel(), "HELP"}})
 	}
 	return ""
 }

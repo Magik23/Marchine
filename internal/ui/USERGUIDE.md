@@ -8,69 +8,77 @@ Marchine is a terminal-native game launcher. ARCADE indexes MAME games, GAMES la
 
 Install Marchine using the package or build instructions in the repository README. Marchine does not supply commercial games or ROMs. Install MAME separately if you want to use ARCADE.
 
-Open SETUP with S or F3. Configure your emulator executable and ROM path, or select ADD GAMES to configure installed games. Return to the library, select a title and press Enter or controller A.
+Open SETUP with `S / F3`<!--kb:open_setup-->. Configure your emulator executable and ROM path, or select ADD GAMES to configure installed games. Return to the library, select a title and press `Enter`<!--kb:confirm--> or controller `A`<!--pad:confirm-->.
 
 ## Navigation and controls
 
-Use Up/Down or the controller D-pad or left stick to navigate. Tab or View switches sources. Enter/A selects or launches; Esc/B returns. Q or View+Menu requests exit. Confirm destructive operations deliberately; NO is selected by default.
+Use `Up / Down / J / K`<!--kb:navigate_up,navigate_down--> or the controller D-pad or left stick to navigate. `Tab`<!--kb:cycle_source--> or `View`<!--pad:cycle_source--> switches sources. `Enter`<!--kb:confirm--> / controller `A`<!--pad:confirm--> selects or launches; `Esc`<!--kb:back--> / `B`<!--pad:back--> returns. `Q`<!--kb:quit--> or `View+Menu`<!--pad:quit--> requests exit. Confirm destructive operations deliberately; NO is selected by default.
 
-I/F1 or controller X opens HELP, the searchable shortcut reference. G or F2 opens this guide from ordinary screens, including HELP. On Windows, hold View and tap Y; on Linux, press A in HELP. Ctrl+K or F1 opens contextual Help during editing. Select READ COMPLETE GUIDE to scroll through the entire manual, or select an individual chapter. Enter/A switches between the directory and reading; Left/Right selects a chapter in the directory, jumps between chapter headings in the complete guide or switches individual chapters. Esc/B or G/F2 returns to the originating screen. When entered from HELP, I/F1 or X also returns to its existing filter and reading position.
+`I / F1`<!--kb:open_help--> or controller `X`<!--pad:open_help--> opens HELP, the searchable shortcut reference. `G / F2`<!--kb:open_guide--> opens this guide from ordinary screens, including HELP. Controller guide: `View+Y on Windows; A in HELP on Linux`<!--pad:open_guide-->. `Ctrl+K / F1`<!--kb:contextual_help--> opens contextual Help during editing. Select READ COMPLETE GUIDE to scroll through the entire manual, or select an individual chapter. Confirm switches between the directory and reading; `Left / Right`<!--kb:navigate_left,navigate_right--> selects a chapter in the directory, jumps between chapter headings in the complete guide or switches individual chapters. Back or the guide shortcut returns to the originating screen. When entered from HELP, its shortcut also returns to the existing filter and reading position.
 
-F switches keyboard/controller footer hints; on Windows LT does the same outside text entry. HELP separates the keyboard reference from the controller reference and lists platform-specific controls. Active text entry and confirmation dialogs take priority over ordinary shortcuts. Ordinary HELP, SETUP, APPEARANCE and ABOUT (O/F9/Ctrl+G, Windows View+B or Linux Menu) switch directly between sections. Nested form operations keep their drafts: open contextual HELP, then GUIDE, and return before switching sections.
+`F`<!--kb:toggle_hints--> switches keyboard/controller footer hints; on Windows `LT`<!--pad:toggle_hints--> does the same outside text entry. HELP separates keyboard and controller references and lists platform-specific controls. Active text entry and confirmation dialogs take priority over ordinary shortcuts. Ordinary HELP, SETUP, APPEARANCE and ABOUT (`O / F9 / Ctrl+G`<!--kb:open_about-->, controller `View+B on Windows; Menu on Linux`<!--pad:open_about-->) switch directly between sections. Nested form operations keep their drafts: open contextual HELP, then GUIDE, and return before switching sections.
 
 ## ARCADE — MAME
 
-In SETUP, enter the MAME executable and primary ROM directory. Ctrl+S saves Arcade settings. On Windows, controller Menu saves both paths; Y requests refresh. R refreshes the Arcade index using saved settings, not unsaved drafts.
+In SETUP, enter the MAME executable and primary ROM directory. `Ctrl+S`<!--kb:save_configuration--> saves Arcade settings. Controller `Menu`<!--pad:save_configuration--> saves both paths; `Y`<!--pad:refresh_arcade--> requests refresh. `R`<!--kb:refresh_arcade--> refreshes the Arcade index using saved settings, not unsaved drafts.
 
 An empty primary ROM path enables automatic detection through MAME settings and supported common locations. Additional explicit ROM paths can be configured in TOML. Saving launch paths does not itself rebuild the index.
 
-Marchine caches Arcade metadata for fast startup. Refresh when the ROM collection or metadata changes. Select a game and launch it with Enter/A. Marchine does not replace MAME's own video, audio or input configuration.
+Marchine caches Arcade metadata for fast startup. Refresh when the ROM collection or metadata changes. Select a game and launch it with `Enter`<!--kb:confirm--> or controller `A`<!--pad:confirm-->. Marchine does not replace MAME's own video, audio or input configuration.
 
 ## GAMES — installed games
 
-SETUP > ADD GAMES opens the import workflow. Ctrl+N or controller Menu opens manual entry from the import path screen (Menu with the controller keyboard closed). Cancel manual entry to return to the import path.
+SETUP > ADD GAMES opens the import workflow. `Ctrl+N`<!--kb:manual_game--> or controller `Menu`<!--pad:manual_game--> opens manual entry from the import path screen (controller keyboard closed). Cancel manual entry to return to the import path.
 
 Manual entries contain a display name, executable, optional arguments and optional working directory. Use an installed executable or a command on PATH. Quote arguments containing spaces. Marchine passes arguments directly, without shell operators or redirection. For a compatibility runner, specify the runner as executable and the game path as an argument.
 
-Enter edits or applies a field; Ctrl+S saves the game. Controller A opens a field keyboard, Menu applies it, and Menu outside field editing saves the game. Esc/B cancels the current operation. EDIT GAME preserves the entry's identity. REMOVE GAME removes launcher entries, not files on disk.
+`Enter`<!--kb:confirm--> edits a field; the fixed text-entry Enter applies it, and `Ctrl+S`<!--kb:save_configuration--> saves the game. Controller `A`<!--pad:confirm--> opens a field keyboard, `Menu`<!--pad:text_apply--> applies it, and `Menu`<!--pad:save_configuration--> outside field editing saves the game. `Esc`<!--kb:back--> / `B`<!--pad:back--> cancels the current operation outside text entry. EDIT GAME preserves the entry's identity. REMOVE GAME removes launcher entries, not files on disk.
 
 ## Importing games and Steam
 
 Enter an executable path, directory or glob in ADD GAMES. Append /** to a directory for recursive scanning. Preview candidates before importing. On Windows, type steam or enter a Steam library root or steamapps/common path. Windows .lnk and Steam .url shortcuts are supported. On Linux, supported .desktop launchers use gio launch.
 
-In the preview, Space/Enter or A on the controller toggles a candidate. Keyboard A/N or controller LB/RB selects all/none. I or Ctrl+S, or controller Menu, requests import. Confirm with keyboard Y or deliberate Right then controller A. Esc/B cancels. Imported entries appear in GAMES; no game files are moved.
+In the preview, `Space / Enter`<!--kb:toggle_candidate,confirm--> or `A`<!--pad:confirm--> on the controller toggles a candidate. Keyboard `A / N`<!--kb:select_all_candidates,select_no_candidates--> or controller `LB / RB`<!--pad:select_all_candidates,select_no_candidates--> selects all/none. `I / Ctrl+S`<!--kb:import_candidates--> or controller `Menu`<!--pad:import_candidates--> requests import. Confirm with keyboard Y or deliberate Right then controller A. Esc/B cancels the confirmation. Imported entries appear in GAMES; no game files are moved.
 
 ## PLAYLISTS — collections
 
-Switch to PLAYLISTS using Tab/View. Create a named collection, then return to ARCADE or GAMES and use P to save the selected game into a playlist. On Windows use LB outside an open playlist; consult HELP for the platform-specific save shortcut.
+Switch to PLAYLISTS using `Tab`<!--kb:cycle_source--> / `View`<!--pad:cycle_source-->. Create a named collection, then return to ARCADE or GAMES and use `P`<!--kb:save_to_playlist--> to save the selected game into a playlist. Controller: `LB on Windows; View+Y on Linux`<!--pad:save_to_playlist--> outside an open playlist.
 
-Open a collection with Enter/A and launch its entries as usual. Collections can mix Arcade and Games entries. Switching sources preserves the open collection during the session. Back closes the collection after clearing any active search filter.
+Open a collection with `Enter`<!--kb:confirm--> / `A`<!--pad:confirm--> and launch its entries as usual. Collections can mix Arcade and Games entries. Switching sources preserves the open collection during the session. Back closes the collection after clearing any active search filter.
 
-Use the playlist manager to rename or delete a collection. D removes a selected entry from an open playlist after confirmation; controller LB requests removal. Deleting a collection or removing an entry does not delete the underlying games.
+Use the playlist manager to create, rename or delete a collection with `N / R / D`<!--kb:new_playlist,rename_playlist,delete_playlist--> or controller `Y / RB / LB`<!--pad:new_playlist,rename_playlist,delete_playlist-->. `D`<!--kb:remove_playlist_item--> removes a selected entry from an open playlist after confirmation; controller `LB`<!--pad:remove_playlist_item--> requests removal. Deleting a collection or removing an entry does not delete the underlying games.
 
 ## Search and categories
 
-Press / in a library or HELP to search. Windows controller Y opens the virtual keyboard; Linux uses View+B. Search updates matches as you type. Enter applies; Esc cancels and restores the previous filter and position. After applying, Esc/B clears the filter before normal Back navigation.
+Press `/`<!--kb:search--> in a library or HELP to search. Controller `Y on Windows; View+B on Linux`<!--pad:search--> opens the virtual keyboard. Search updates matches as you type. Enter applies; Esc cancels and restores the previous filter and position. After applying, `Esc`<!--kb:back--> / `B`<!--pad:back--> clears the filter before normal Back navigation.
 
-C opens Arcade categories; on Windows use RT. ALL and ARCADE ONLY control the persistent Arcade scope; H toggles Hide Non-Arcade. Other categories respect that scope. Keyboard [/] or controller Left/Right in a library previews first-letter navigation; Enter/A confirms, Esc/B cancels.
+`C`<!--kb:categories--> opens Arcade categories; controller `RT on Windows; Y on Linux`<!--pad:categories-->. ALL and ARCADE ONLY control the persistent Arcade scope; `H`<!--kb:hide_non_arcade--> toggles Hide Non-Arcade. Other categories respect that scope. Keyboard `[ / ]`<!--kb:previous_letter,next_letter--> or controller Left/Right in a library previews first-letter navigation; `Enter`<!--kb:confirm--> / A confirms, `Esc`<!--kb:back--> / B cancels.
 
 ## Virtual keyboard
 
-The controller keyboard edits the same field used by physical typing. Its local controller hints are shown whenever it is open, regardless of the session hint mode. Navigate with the D-pad or left stick and press A to insert a character. X deletes, Y inserts space, LB switches case, RB switches symbols, LT/RT moves the insertion point. SPACE, DEL, CLEAR and APPLY are available in the action row. Menu applies; B cancels.
+The controller keyboard edits the same field used by physical typing. It appears centered in the terminal and displays local controller hints regardless of the session hint mode. Navigate with the D-pad or left stick and press A to insert a character. X deletes, Y inserts space, LB switches case, RB switches symbols, LT/RT moves the insertion point. SPACE, DEL, CLEAR and APPLY are available in the action row. Menu applies; B cancels. These controls are fixed.
 
 In form keyboards, View opens contextual HELP. Back resumes the draft and keyboard. Physical text editing supports arrow keys, Home/End and Ctrl+U to clear. Terminal clipboard shortcuts depend on the host.
 
 ## Appearance and display
 
-A or F4 opens Appearance. On Windows use View+RB; on Linux use View+LB. Left/Right or Tab/Shift+Tab switches between themes and backgrounds. Enter/A applies the selection. Match Theme restores the theme's recommended background. T or Ctrl+T cycles themes, Shift+T reverses; RB cycles outside contextual overrides.
+`A / F4`<!--kb:open_appearance--> opens Appearance. Controller: `View+RB on Windows; View+LB on Linux`<!--pad:open_appearance-->. `Left / Right / Tab / Shift+Tab`<!--kb:navigate_left,navigate_right,next_field,previous_field--> switches between themes and backgrounds. `Enter`<!--kb:confirm--> / A applies the selection. Match Theme restores the theme's recommended background. `T / Ctrl+T`<!--kb:next_theme--> cycles themes, `Shift+T`<!--kb:previous_theme--> reverses; controller `RB`<!--pad:next_theme--> cycles outside contextual overrides.
 
-On Windows, Ctrl+F, F11 or View+LT toggles native fullscreen. Ctrl+R or View+RT rotates the focused display. Ctrl+plus/minus adjusts terminal font size; View+X/A adjusts it with the controller. Ctrl+0 resets terminal zoom where supported. Zoom is session-local. If the viewport becomes too small, reduce font size or enlarge the window.
+On Windows, Ctrl+F, F11 or View+LT toggles native fullscreen (fixed host controls). `Ctrl+R`<!--kb:rotate_display--> or View+RT rotates the focused display. Ctrl+plus/minus adjusts terminal font size; View+X/A adjusts it with the controller. Ctrl+0 resets terminal zoom where supported. Zoom is session-local. On Windows, `Ctrl+Up / Ctrl+Down`<!--kb:volume_up,volume_down--> or View+D-pad Up/Down adjusts system master volume in 1% steps; holding the controller chord accelerates to 5% steps. A temporary notice shows the actual volume. Volume shortcuts work while Marchine is focused, not inside external games. If the viewport becomes too small, reduce font size or enlarge the window.
 
 Linux display rotation uses the optional Hypr Rotate utility; see HELP for the current mapping. Linux window management and fullscreen behavior depend on the terminal and compositor.
 
 ## Configuration and troubleshooting
 
-Keep a backup of your configuration and playlists before moving installations. Linux normally stores configuration under ~/.config/marchine. Windows development installations use the Marchine-dev directory under LOCALAPPDATA; use the paths shown in SETUP for the active installation.
+Keep a backup of your configuration and playlists before moving installations. Linux normally stores configuration under ~/.config/marchine. Windows development installations use %LOCALAPPDATA%\Marchine-dev\config; use the path shown in SETUP for the active installation. With --config, binding files live alongside the selected config.toml.
+
+No binding file is required. Marchine maintains keybindings.example.toml, a reference generated from its built-in default registry. It is regenerated if missing and refreshed when the defaults change. Do not edit the example itself.
+
+For optional customization, copy the example to keybindings.toml in the same directory, or create a minimal override file. Under [keyboard], use a quoted array for each action, e.g. open_guide = ["f6", "g"]. Under [controller], assign one supported gesture per action. The generated example identifies configurable actions and their defaults. Omitted actions inherit defaults; an explicit assignment replaces the action's aliases. Use lower-case key names and shift+letter for uppercase.
+
+A conflict with an inherited default in an overlapping context, unknown action, unsupported input, invalid TOML or empty binding rejects the entire override file. Marchine uses defaults and reports the problem in HELP. Text-entry and destructive confirmation controls, controller directions/confirm/back, accelerated controller volume, and native terminal-owned controls remain protected. Ordinary section HELP and text-safe contextual HELP have separate scopes; use Ctrl or function keys for text-context operations.
+
+Restart Marchine to apply edits. Remove an individual assignment to restore its default; rename or remove keybindings.toml to restore all defaults. Marchine never creates, edits or overwrites this optional user-owned file, including during updates. There is no in-app editor or reset command.
 
 If Arcade games are missing, verify the emulator and ROM paths, save settings, then refresh. If a native game fails to launch, check the executable, arguments and working directory. If import finds nothing, verify the path and supported file types. Removing entries does not uninstall games.
 

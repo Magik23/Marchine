@@ -224,3 +224,6 @@ func TestSharedReferenceWidth(t *testing.T) {
 	}
 	t.Fatal("Help search field not found")
 }
+
+func guideChapters() []guideChapter                  { return (Model{}).guideChapters() }
+func completeGuideLines(width int) ([]string, []int) { return (Model{}).completeGuideLines(width) }

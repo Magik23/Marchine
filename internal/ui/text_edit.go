@@ -4,7 +4,6 @@
 package ui
 
 import (
-	"runtime"
 	"strings"
 	"unicode"
 
@@ -62,40 +61,40 @@ func (m *Model) insertText(field *string, value string, limit int) {
 
 // Return true only for mutations, so live search does not reset its selection
 // when the user merely moves the insertion point.
-func (m *Model) editText(field *string, msg tea.KeyPressMsg, limit int) bool {
+func (m *Model) editText(field *string, msg keyInput, limit int) bool {
 	runes := []rune(*field)
 	m.editCursor = min(max(0, m.editCursor), len(runes))
 	i := len(runes) - m.editCursor
-	switch msg.String() {
-	case "left":
+	switch m.routeKey(msg, bindText).id {
+	case "text_left":
 		m.editCursor = min(len(runes), m.editCursor+1)
-	case "right":
+	case "text_right":
 		m.editCursor = max(0, m.editCursor-1)
-	case "home":
+	case "text_start":
 		m.editCursor = len(runes)
-	case "end":
+	case "text_end":
 		m.editCursor = 0
-	case "backspace":
+	case "text_delete_before":
 		if i > 0 {
 			*field = string(runes[:i-1]) + string(runes[i:])
 			return true
 		}
-	case "delete":
+	case "text_delete_after":
 		if i < len(runes) {
 			*field = string(runes[:i]) + string(runes[i+1:])
 			m.editCursor--
 			return true
 		}
-	case "ctrl+u":
+	case "text_clear":
 		*field = ""
 		m.editCursor = 0
 		return true
-	case "up", "down", "pgup", "pgdown":
+	case "text_ignore_navigation":
 		// The text owns focus; never navigate underlying results.
 	default:
-		if msg.Text != "" {
+		if msg.Key().Text != "" {
 			before := *field
-			m.insertText(field, msg.Text, limit)
+			m.insertText(field, msg.Key().Text, limit)
 			return before != *field
 		}
 	}
@@ -194,9 +193,9 @@ func (m Model) confirmationPending() bool {
 // only after explicitly selecting YES; B cancels without moving the target.
 func (m Model) confirmationHints() string {
 	if !m.controllerHints {
-		return m.renderShortcutHints(shortcutHint{"Y", "YES"}, shortcutHint{"N", "NO"}, shortcutHint{"ESC", "CANCEL"})
+		return m.renderShortcutHints(shortcutHint{m.kLabel("confirm_yes"), "YES"}, shortcutHint{m.kLabel("confirm_no"), "NO"}, shortcutHint{"ESC", "CANCEL"})
 	}
-	return m.renderShortcutHints(shortcutHint{"←→", "CHOOSE"}, shortcutHint{"A", "CONFIRM"}, shortcutHint{"B", "CANCEL"})
+	return m.renderShortcutHints(shortcutHint{m.directionLabel(true), "CHOOSE"}, shortcutHint{m.pLabel("confirm"), "CONFIRM"}, shortcutHint{m.pLabel("back"), "CANCEL"})
 }
 
 func (m Model) confirmationChoices() string {
@@ -207,56 +206,4 @@ func (m Model) confirmationChoices() string {
 		no = compactSelection(m.theme, no)
 	}
 	return strings.Join([]string{no, yes}, "    ")
-}
-
-func controllerSetupKey() string {
-	if runtime.GOOS == "windows" {
-		return "VIEW+LB"
-	}
-	return "" // Linux has no standalone controller Setup chord yet.
-}
-
-func controllerCategoryKey() string {
-	if runtime.GOOS == "windows" {
-		return "RT"
-	}
-	return "Y"
-}
-func controllerPlaylistSaveKey() string {
-	if runtime.GOOS == "windows" {
-		return "LB"
-	}
-	return "VIEW+Y"
-}
-func controllerSearchKey() string {
-	if runtime.GOOS == "windows" {
-		return "Y"
-	}
-	return "VIEW+B"
-}
-func controllerAboutKey() string {
-	if runtime.GOOS == "windows" {
-		return "VIEW+B"
-	}
-	return "MENU"
-}
-func controllerGuideKey() string {
-	if runtime.GOOS == "windows" {
-		return "VIEW+Y"
-	}
-	return "A"
-}
-
-func controllerAppearanceKey() string {
-	if runtime.GOOS == "windows" {
-		return "View+RB"
-	}
-	return "View+LB"
-}
-
-func controllerRotationKey() string {
-	if runtime.GOOS == "windows" {
-		return "View+RT"
-	}
-	return "View+RB"
 }

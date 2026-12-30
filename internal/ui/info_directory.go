@@ -24,12 +24,12 @@ func (m Model) infoDirectory() []infoEntry {
 	triggerKey := "LT / RT"
 	triggerHelp := "Prev / Next Letter (HELP: page; Guide: chapters)"
 	if runtime.GOOS == "windows" {
-		triggerKey = "LT"
+		triggerKey = m.pRef("toggle_hints")
 		triggerHelp = "Switch footer hints (outside text and confirmations)"
 	}
-	scopeKey, scopeHelp := "LB / RB", "Hide Non-Arcade / Next theme (except contextual actions)"
+	scopeKey, scopeHelp := m.pRef("hide_non_arcade", "next_theme"), "Hide Non-Arcade / Next theme (except contextual actions)"
 	if runtime.GOOS == "windows" {
-		scopeKey, scopeHelp = "RB", "Next theme (except contextual actions)"
+		scopeKey, scopeHelp = m.pRef("next_theme"), "Next theme (except contextual actions)"
 	}
 	rotationHelp := "Hypr Rotate (if installed)"
 	guideHelp := "Open guide from HELP"
@@ -39,122 +39,123 @@ func (m Model) infoDirectory() []infoEntry {
 	}
 	entries := []infoEntry{
 		{"DISPLAY", "Ctrl+ + / = / - / 0", "Font larger (+ or =) / smaller (-) / reset (0); terminal", "zoom"},
-		{"DISPLAY", "T / Ctrl+T", "Next theme", "appearance palette color colour"},
-		{"DISPLAY", "A / F4", "Appearance: select theme or background", "palette color"},
-		{"DISPLAY", "↑ / ↓ / J / K", "Appearance: navigate choices; Enter applies", "theme background navigation"},
-		{"DISPLAY", "← / → / Tab / Shift+Tab", "Appearance: switch columns", "theme background navigation"},
-		{"DISPLAY", "Shift+T", "Previous theme", "appearance palette color colour"},
+		{"DISPLAY", m.kRef("next_theme"), "Next theme", "appearance palette color colour"},
+		{"DISPLAY", m.kRef("open_appearance"), "Appearance: select theme or background", "palette color"},
+		{"DISPLAY", m.kRef("navigate_up", "navigate_down"), "Appearance: navigate choices; confirm applies", "theme background navigation"},
+		{"DISPLAY", m.kRef("navigate_left", "navigate_right", "next_field", "previous_field"), "Appearance: switch columns", "theme background navigation"},
+		{"DISPLAY", m.kRef("previous_theme"), "Previous theme", "appearance palette color colour"},
 	}
 	if privateAppearance() {
 		entries = append(entries, infoEntry{"DISPLAY", "Ctrl+F / F11", "Toggle native fullscreen", "window display controller"})
 	}
 	if runtime.GOOS == "windows" {
-		entries = append(entries, infoEntry{"DISPLAY", "Ctrl+R", "Rotate focused display", "portrait tate"})
+		entries = append(entries, infoEntry{"DISPLAY", m.kRef("rotate_display"), "Rotate focused display", "portrait tate"}, infoEntry{"DISPLAY", m.kRef("volume_up", "volume_down"), "System volume up / down; hold to repeat", "audio sound"})
 	}
 	entries = append(entries, []infoEntry{
-		{"BASIC NAVIGATION", "↑ / ↓ / J / K", "Navigate lists", "arrows move"},
-		{"BASIC NAVIGATION", "Enter", "Launch / Open / Apply", "select confirm play"},
-		{"BASIC NAVIGATION", "Esc", "Back / Cancel / clear filter / exit at root", "escape"},
-		{"BASIC NAVIGATION", "Home / End", "Beginning / End of list (where supported)", ""},
-		{"BASIC NAVIGATION", "PgUp / PgDn", "Page navigation (library, HELP, import)", ""},
-		{"BASIC NAVIGATION", "/", "Search directly in library or HELP", "find filter keyboard shortcuts commands"},
-		{"BASIC NAVIGATION", "[ / ]", "Prev / Next Letter; Enter confirms, Esc cancels", "index jump"},
-		{"BASIC NAVIGATION", "Tab", "Arcade / Games / Playlists; Appearance: switch columns", "source switch"},
-		{"BASIC NAVIGATION", "P", "Save to Playlist", "collection"},
-		{"BASIC NAVIGATION", "C", "Open / close Categories (ARCADE)", "genre filter"},
-		{"BASIC NAVIGATION", "R", "Refresh Arcade Library", "reindex scan"},
-		{"BASIC NAVIGATION", "S / F3", "Setup (section shortcut)", "configuration"},
-		{"BASIC NAVIGATION", "F", "Switch keyboard / controller footer hints for this session", "footer display shortcuts"},
-		{"BASIC NAVIGATION", "H", "Hide Non-Arcade (library, categories)", "filter"},
-		{"BASIC NAVIGATION", "I / F1", "Help", "help shortcuts directory"},
-		{"BASIC NAVIGATION", "Ctrl+K / F1", "Help (also during form editing/import); Back resumes draft", "draft text import playlist"},
-		{"BASIC NAVIGATION", "O / F9 / Ctrl+G", "About (section shortcut)", "license"},
-		{"BASIC NAVIGATION", "Ctrl+C", "Ignored; not Quit", "copy"},
-		{"BASIC NAVIGATION", "Q", "Quit (confirmation: Y or select Yes)", "exit"},
-		{"BASIC NAVIGATION", "← / → / ↑ / ↓ / Tab / Shift+Tab", "Exit prompt: select NO / YES; Enter accepts, N or Esc cancels", "exit confirmation"},
+		{"BASIC NAVIGATION", m.kRef("navigate_up", "navigate_down"), "Navigate lists", "arrows move"},
+		{"BASIC NAVIGATION", m.kRef("confirm"), "Launch / Open / Apply", "select confirm play"},
+		{"BASIC NAVIGATION", m.kRef("back"), "Back / Cancel / clear filter / exit at root", "escape"},
+		{"BASIC NAVIGATION", m.kRef("first", "last"), "Beginning / End of list (where supported)", ""},
+		{"BASIC NAVIGATION", m.kRef("page_up", "page_down"), "Page navigation (library, HELP, import)", ""},
+		{"BASIC NAVIGATION", m.kRef("search"), "Search directly in library or HELP", "find filter keyboard shortcuts commands"},
+		{"BASIC NAVIGATION", m.kRef("previous_letter", "next_letter"), "Prev / Next Letter; confirm accepts, Back cancels", "index jump"},
+		{"BASIC NAVIGATION", m.kRef("cycle_source"), "Arcade / Games / Playlists; Appearance: switch columns", "source switch"},
+		{"BASIC NAVIGATION", m.kRef("save_to_playlist"), "Save to Playlist", "collection"},
+		{"BASIC NAVIGATION", m.kRef("categories"), "Open / close Categories (ARCADE)", "genre filter"},
+		{"BASIC NAVIGATION", m.kRef("refresh_arcade"), "Refresh Arcade Library", "reindex scan"},
+		{"BASIC NAVIGATION", m.kRef("open_setup"), "Setup (section shortcut)", "configuration"},
+		{"BASIC NAVIGATION", m.kRef("toggle_hints"), "Switch keyboard / controller footer hints for this session", "footer display shortcuts"},
+		{"BASIC NAVIGATION", m.kRef("hide_non_arcade"), "Hide Non-Arcade (library, categories)", "filter"},
+		{"BASIC NAVIGATION", m.kRef("open_help"), "Help", "help shortcuts directory"},
+		{"BASIC NAVIGATION", m.kRef("contextual_help"), "Help (also during form editing/import); Back resumes draft", "draft text import playlist"},
+		{"BASIC NAVIGATION", m.kRef("open_about"), "About (section shortcut)", "license"},
+		{"BASIC NAVIGATION", m.kRef("ignore_copy"), "Ignored; not Quit", "copy"},
+		{"BASIC NAVIGATION", m.kRef("quit"), "Quit (confirmation: Y or select Yes)", "exit"},
+		{"BASIC NAVIGATION", m.kRef("exit_no", "exit_yes", "exit_toggle"), "Exit prompt: select NO / YES; Enter accepts, N or Esc cancels", "exit confirmation"},
 		{"BASIC NAVIGATION", "", "Ordinary section shortcuts share a source return point. During a nested operation, contextual HELP and GUIDE preserve the operation; return before switching sections.", "back navigation draft"},
-		{"HELP DIRECTORY", "↑ / ↓ / J / K", "Scroll reference", ""},
-		{"HELP DIRECTORY", "← / → / PgUp / PgDn", "Browse reference; Home / End first / last", ""},
-		{"HELP DIRECTORY", "/", "Search shortcuts, action names and descriptions", "find"},
-		{"HELP DIRECTORY", "Enter / Esc", "Apply filter / Cancel: restore previous filter and position", ""},
-		{"TEXT ENTRY", "← / → / Home / End", "Move the text insertion point", "cursor caret"},
-		{"TEXT ENTRY", "Backspace / Delete", "Delete before / after cursor", "erase"},
-		{"TEXT ENTRY", "Ctrl+U", "Clear search or text buffer; apply empty search to reset filter", "erase"},
+		{"HELP DIRECTORY", m.kRef("navigate_up", "navigate_down"), "Scroll reference", ""},
+		{"HELP DIRECTORY", m.kRef("navigate_left", "navigate_right", "page_up", "page_down"), "Browse reference; first / last list actions", ""},
+		{"HELP DIRECTORY", m.kRef("search"), "Search shortcuts, action names and descriptions", "find"},
+		{"HELP DIRECTORY", m.kRef("text_accept", "text_cancel"), "Apply filter / Cancel: restore previous filter and position", ""},
+		{"TEXT ENTRY", m.kRef("text_left", "text_right", "text_start", "text_end"), "Move the text insertion point", "cursor caret"},
+		{"TEXT ENTRY", m.kRef("text_delete_before", "text_delete_after"), "Delete before / after cursor", "erase"},
+		{"TEXT ENTRY", m.kRef("text_clear"), "Clear search or text buffer; apply empty search to reset filter", "erase"},
 		{"TEXT ENTRY", "Ctrl+Shift+V / Ctrl+Shift+C", "Paste / copy selection (terminal, where supported)", "clipboard"},
-		{"TEXT ENTRY", "Enter / Esc", "Apply search / cancel and restore previous filter", ""},
-		{"TEXT ENTRY", "Ctrl+K / F1", "Open contextual Help from a form keyboard", "resume"},
-		{"PLAYLISTS", "↑ / ↓ / J / K / Home / End", "Navigate playlist manager or save picker", ""},
-		{"PLAYLISTS", "Shift+Tab / Tab", "Previous row in manager / switch source; save picker: previous / next row", ""},
-		{"PLAYLISTS", "N / R / D", "New / Rename / Delete playlist (overview)", "collection"},
-		{"PLAYLISTS", "D", "Remove selected game from open playlist", "delete"},
-		{"PLAYLISTS", "Y / N / Esc", "Confirm / cancel delete or removal", ""},
-		{"PLAYLISTS", "Enter / Esc", "Open / Back; Save picker: add / cancel", ""},
-		{"SETUP & GAME EDITOR", "↑ / ↓ / J / K / Tab / Shift+Tab", "Select field; Enter edits", ""},
-		{"SETUP & GAME EDITOR", "Home / End", "First / last game in Edit or Remove Game picker", ""},
-		{"SETUP & GAME EDITOR", "Ctrl+S", "Save configuration or game", ""},
-		{"SETUP & GAME EDITOR", "R", "Rescan Arcade library using saved paths", ""},
+		{"TEXT ENTRY", m.kRef("text_accept", "text_cancel"), "Apply search / cancel and restore previous filter", ""},
+		{"TEXT ENTRY", m.kRef("contextual_help"), "Open contextual Help from a form keyboard", "resume"},
+		{"PLAYLISTS", m.kRef("navigate_up", "navigate_down", "first", "last"), "Navigate playlist manager or save picker", ""},
+		{"PLAYLISTS", m.kRef("previous_field", "next_field", "cycle_source"), "Previous row in manager / switch source; save picker: previous / next row", ""},
+		{"PLAYLISTS", m.kRef("new_playlist", "rename_playlist", "delete_playlist"), "New / Rename / Delete playlist (overview)", "collection"},
+		{"PLAYLISTS", m.kRef("remove_playlist_item"), "Remove selected game from open playlist", "delete"},
+		{"PLAYLISTS", m.kRef("confirm_yes", "confirm_no"), "Confirm / cancel delete or removal", ""},
+		{"PLAYLISTS", m.kRef("confirm", "back"), "Open / Back; Save picker: add / cancel", ""},
+		{"SETUP & GAME EDITOR", m.kRef("navigate_up", "navigate_down", "next_field", "previous_field"), "Select field; confirm edits", ""},
+		{"SETUP & GAME EDITOR", m.kRef("first", "last"), "First / last game in Edit or Remove Game picker", ""},
+		{"SETUP & GAME EDITOR", m.kRef("save_configuration"), "Save configuration or game", ""},
+		{"SETUP & GAME EDITOR", m.kRef("refresh_arcade"), "Rescan Arcade library using saved paths", ""},
 		{"SETUP & GAME EDITOR", "", "Save an empty primary ROM path to restore MAME auto-detection.", "rompath directory auto-detect"},
-		{"SETUP & GAME EDITOR", "Enter / Esc", "Accept / cancel text edit", ""},
-		{"SETUP & GAME EDITOR", "A", "Remove all games (Remove Game list)", "delete"},
-		{"SETUP & GAME EDITOR", "Y / N / Esc", "Confirm / cancel removal", ""},
-		{"IMPORT GAMES", "Ctrl+N", "Manual game entry from import path", "add"},
-		{"IMPORT GAMES", "Enter / Esc", "Preview import / Back", ""},
-		{"IMPORT GAMES", "↑ / ↓ / J / K / Tab / Shift+Tab", "Navigate preview", ""},
-		{"IMPORT GAMES", "Home / End / PgUp / PgDn", "First / last candidate; page navigation", ""},
-		{"IMPORT GAMES", "Space / Enter", "Toggle selected candidate", ""},
-		{"IMPORT GAMES", "A / N", "Select all / none", ""},
-		{"IMPORT GAMES", "I / Ctrl+S", "Request import confirmation", ""},
-		{"IMPORT GAMES", "Y / N / Esc", "Confirm / cancel import", ""},
-		{"USER GUIDE", "G / F2", "Open or close the offline guide; Back returns to the originating screen", "manual documentation chapters"},
-		{"USER GUIDE", "↑ / ↓ / J / K", "Select chapter or scroll reading", ""},
-		{"USER GUIDE", "← / →", "Select chapter in directory; in reading mode, switch chapters or jump headings", ""},
-		{"USER GUIDE", "PgUp / PgDn / Home / End", "Page navigation or beginning / end", ""},
-		{"USER GUIDE", "Enter / Esc", "Read / return to directory (Enter); return to origin (Esc)", ""},
+		{"SETUP & GAME EDITOR", m.kRef("text_accept", "text_cancel"), "Accept / cancel text edit", ""},
+		{"SETUP & GAME EDITOR", m.kRef("remove_all_games"), "Remove all games (Remove Game list)", "delete"},
+		{"SETUP & GAME EDITOR", m.kRef("confirm_yes", "confirm_no"), "Confirm / cancel removal", ""},
+		{"IMPORT GAMES", m.kRef("manual_game"), "Manual game entry from import path", "add"},
+		{"IMPORT GAMES", m.kRef("text_accept", "text_cancel"), "Preview import / Back", ""},
+		{"IMPORT GAMES", m.kRef("navigate_up", "navigate_down", "next_field", "previous_field"), "Navigate preview", ""},
+		{"IMPORT GAMES", m.kRef("first", "last", "page_up", "page_down"), "First / last candidate; page navigation", ""},
+		{"IMPORT GAMES", m.kRef("toggle_candidate", "confirm"), "Toggle selected candidate", ""},
+		{"IMPORT GAMES", m.kRef("select_all_candidates", "select_no_candidates"), "Select all / none", ""},
+		{"IMPORT GAMES", m.kRef("import_candidates"), "Request import confirmation", ""},
+		{"IMPORT GAMES", m.kRef("confirm_yes", "confirm_no"), "Confirm / cancel import", ""},
+		{"USER GUIDE", m.kRef("open_guide"), "Open or close the offline guide; Back returns to the originating screen", "manual documentation chapters"},
+		{"USER GUIDE", m.kRef("navigate_up", "navigate_down"), "Select chapter or scroll reading", ""},
+		{"USER GUIDE", m.kRef("navigate_left", "navigate_right"), "Select chapter in directory; in reading mode, switch chapters or jump headings", ""},
+		{"USER GUIDE", m.kRef("page_up", "page_down", "first", "last"), "Page navigation or beginning / end", ""},
+		{"USER GUIDE", m.kRef("confirm", "back"), "Read / return to directory; Back returns to origin", ""},
 	}...)
 	entries = append(entries, []infoEntry{
 		{"CONTROLLER — NAVIGATION", "D-Pad / LS ↑↓", "Navigate lists / scroll Help", ""},
 		{"CONTROLLER — NAVIGATION", "D-Pad / LS ←→", "Prev / Next Letter (HELP: page; Appearance: columns; Guide: chapters)", "index"},
-		{"CONTROLLER — NAVIGATION", "A", "Launch / apply / open / accept; confirm letter jump", ""},
-		{"CONTROLLER — NAVIGATION", "B", "Back / cancel / exit at root", ""},
-		{"CONTROLLER — NAVIGATION", "X", "Help (including contextual editing/import; not virtual keyboard)", "help shortcuts directory"},
-		{"CONTROLLER — NAVIGATION", controllerCategoryKey(), "Categories (ARCADE)", ""},
-		{"CONTROLLER — NAVIGATION", "View", "Arcade / Games / Playlists; Appearance: switch columns", "source switch"},
-		{"CONTROLLER — SECTIONS", controllerAboutKey(), "About", ""},
+		{"CONTROLLER — NAVIGATION", m.pRef("confirm"), "Launch / apply / open / accept; confirm letter jump", ""},
+		{"CONTROLLER — NAVIGATION", m.pRef("back"), "Back / cancel / exit at root", ""},
+		{"CONTROLLER — NAVIGATION", m.pRef("open_help"), "Help (ordinary and nested screens)", "help shortcuts directory"},
+		{"CONTROLLER — NAVIGATION", m.pRef("categories"), "Categories (ARCADE)", ""},
+		{"CONTROLLER — NAVIGATION", m.pRef("cycle_source"), "Arcade / Games / Playlists; Appearance: switch columns", "source switch"},
+		{"CONTROLLER — SECTIONS", m.pRef("open_about"), "About", ""},
 		{"CONTROLLER — LIBRARY", scopeKey, scopeHelp, "appearance"},
 
-		{"CONTROLLER — DISPLAY", "View + X / A", "Font Larger / Smaller", "zoom"},
-		{"CONTROLLER — LIBRARY", controllerPlaylistSaveKey(), "Save to Playlist", ""},
-		{"CONTROLLER — LIBRARY", "View + Menu", "Quit (confirmation)", "exit"},
+		{"CONTROLLER — DISPLAY", m.pRef("font_increase", "font_decrease"), "Font Larger / Smaller", "zoom"},
+		{"CONTROLLER — LIBRARY", m.pRef("save_to_playlist"), "Save to Playlist", ""},
+		{"CONTROLLER — LIBRARY", m.pRef("quit"), "Quit (confirmation)", "exit"},
 
-		{"CONTROLLER — LIBRARY", controllerSearchKey(), "Search library or HELP with virtual keyboard", "find filter text"},
+		{"CONTROLLER — LIBRARY", m.pRef("search"), "Search library or HELP with virtual keyboard", "find filter text"},
 
+		{"CONTROLLER — CONTEXTUAL ACTIONS", m.pRef("contextual_help"), "Help during physical form input", "resume"},
 		{"CONTROLLER — CONTEXTUAL ACTIONS", "Menu", "Manual entry (import path); import confirmation (preview); remove all (Remove Game list)", ""},
-		{"CONTROLLER — CONTEXTUAL ACTIONS", "A / B", "Open keyboard for editable form field / cancel", "text path"},
-		{"CONTROLLER — CONTEXTUAL ACTIONS", "Menu / Y", "Arcade Setup: save paths / refresh saved paths (path rows)", "configuration"},
-		{"CONTROLLER — CONTEXTUAL ACTIONS", "Menu", "Game editor: save game after applying fields", "configuration"},
-		{"CONTROLLER — CONTEXTUAL ACTIONS", "Y / RB / LB", "Playlist manager: create / rename / delete playlist", "collection"},
-		{"CONTROLLER — CONTEXTUAL ACTIONS", "LB", "Remove selected game from open playlist", "delete"},
+		{"CONTROLLER — CONTEXTUAL ACTIONS", m.pRef("confirm", "back"), "Open keyboard for editable form field / cancel", "text path"},
+		{"CONTROLLER — CONTEXTUAL ACTIONS", m.pRef("save_configuration", "refresh_arcade"), "Arcade Setup: save paths / refresh saved paths (path rows)", "configuration"},
+		{"CONTROLLER — CONTEXTUAL ACTIONS", m.pRef("save_configuration"), "Game editor: save game after applying fields", "configuration"},
+		{"CONTROLLER — CONTEXTUAL ACTIONS", m.pRef("new_playlist", "rename_playlist", "delete_playlist"), "Playlist manager: create / rename / delete playlist", "collection"},
+		{"CONTROLLER — CONTEXTUAL ACTIONS", m.pRef("remove_playlist_item"), "Remove selected game from open playlist", "delete"},
 		{"CONTROLLER — CONTEXTUAL ACTIONS", "D-Pad / LS ←→ / A / B", "Confirmations: choose NO / YES, A confirms YES, B cancels", "delete import safety"},
-		{"CONTROLLER — CONTEXTUAL ACTIONS", "A / LB / RB", "Import preview: toggle candidate / all / none", ""},
+		{"CONTROLLER — CONTEXTUAL ACTIONS", m.pRef("confirm", "select_all_candidates", "select_no_candidates"), "Import preview: toggle candidate / all / none", ""},
 		{"CONTROLLER — VIRTUAL KEYBOARD", "D-Pad / LS", "Move between keys", ""},
-		{"CONTROLLER — VIRTUAL KEYBOARD", "A", "Type character or activate highlighted action", ""},
-		{"CONTROLLER — VIRTUAL KEYBOARD", "X / Y", "Delete before cursor / insert space", ""},
-		{"CONTROLLER — VIRTUAL KEYBOARD", "LB / RB", "Switch case / toggle symbols and digits", "uppercase lowercase punctuation"},
-		{"CONTROLLER — VIRTUAL KEYBOARD", "LT / RT", "Move text cursor left / right", "caret"},
-		{"CONTROLLER — VIRTUAL KEYBOARD", "Menu", "Apply field or search; preview import path; save playlist name", ""},
-		{"CONTROLLER — VIRTUAL KEYBOARD", "View", "Open Help from a form keyboard; Back restores the draft and keyboard", "resume"},
-		{"CONTROLLER — VIRTUAL KEYBOARD", "B", "Cancel edit and restore previous state; Back again leaves form", ""},
+		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("virtual_type"), "Type character or activate highlighted action", ""},
+		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("virtual_delete", "virtual_space"), "Delete before cursor / insert space", ""},
+		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("virtual_case", "virtual_symbols"), "Switch case / toggle symbols and digits", "uppercase lowercase punctuation"},
+		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("text_caret_left", "text_caret_right"), "Move text cursor left / right", "caret"},
+		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("virtual_apply"), "Apply field or search; preview import path; save playlist name", ""},
+		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("virtual_help"), "Open Help from a form keyboard; Back restores the draft and keyboard", "resume"},
+		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("virtual_cancel"), "Cancel edit and restore previous state; Back again leaves form", ""},
 	}...)
 
 	entries = append(entries,
-		infoEntry{"CONTROLLER — DISPLAY", controllerRotationKey(), rotationHelp, "portrait tate"},
-		infoEntry{"CONTROLLER — SECTIONS", controllerAppearanceKey(), "Appearance", "theme"},
+		infoEntry{"CONTROLLER — DISPLAY", m.pRef("rotate_display"), rotationHelp, "portrait tate"},
+		infoEntry{"CONTROLLER — SECTIONS", m.pRef("open_appearance"), "Appearance", "theme"},
 		infoEntry{"CONTROLLER — NAVIGATION", triggerKey, triggerHelp, "footer setup index"},
 		infoEntry{"CONTROLLER — NAVIGATION", "", "Hold View first for chords. View/Menu/RB standalone fire on release.", "chord"},
-		infoEntry{"CONTROLLER — USER GUIDE", controllerGuideKey(), guideHelp, "manual documentation"},
+		infoEntry{"CONTROLLER — USER GUIDE", m.pRef("open_guide"), guideHelp, "manual documentation"},
 		infoEntry{"CONTROLLER — USER GUIDE", "D-Pad / LS ↑↓", "Select chapter or scroll reading", ""},
 		infoEntry{"CONTROLLER — USER GUIDE", "D-Pad / LS ←→", "Switch chapters or jump to chapter headings", ""},
-		infoEntry{"CONTROLLER — USER GUIDE", "A / B", "Read / return to directory (A); return to origin (B)", ""},
+		infoEntry{"CONTROLLER — USER GUIDE", m.pRef("confirm", "back"), "Read / return to directory (A); return to origin (B)", ""},
 		infoEntry{"CONTROLLER — CONTEXTUAL ACTIONS", "A / Menu / B", "Physical search: A or Menu applies; B cancels", "filter"},
 		infoEntry{"CONTROLLER — CONTEXTUAL ACTIONS", "LT / RT", "Physical search or form field: move text cursor", "caret"},
 		infoEntry{"CONTROLLER — CONTEXTUAL ACTIONS", "Menu", "Physical form field: apply (import path: manual game)", "field"},
@@ -162,11 +163,12 @@ func (m Model) infoDirectory() []infoEntry {
 	)
 	if runtime.GOOS == "windows" {
 		entries = append(entries,
-			infoEntry{"CONTROLLER — SECTIONS", controllerSetupKey(), "Setup", "configuration"},
-			infoEntry{"CONTROLLER — NAVIGATION", "Y / RT", "Close Arcade Categories (RT also opens them)", ""},
+			infoEntry{"CONTROLLER — DISPLAY", m.pRef("volume_up", "volume_down"), "System volume up / down; hold to accelerate", "audio sound"},
+			infoEntry{"CONTROLLER — SECTIONS", m.pRef("open_setup"), "Setup", "configuration"},
+			infoEntry{"CONTROLLER — NAVIGATION", m.pRef("close_categories", "categories"), "Close Arcade Categories (category binding also opens them)", ""},
 		)
 		if privateAppearance() {
-			entries = append(entries, infoEntry{"CONTROLLER — DISPLAY", "View+LT", "Toggle native fullscreen", "window"})
+			entries = append(entries, infoEntry{"CONTROLLER — DISPLAY", m.pRef("toggle_fullscreen"), "Toggle native fullscreen", "window"})
 		}
 	}
 	// Keep each controller subsection contiguous, preserving order within it.
@@ -184,6 +186,9 @@ func (m Model) infoDirectory() []infoEntry {
 		}
 	}
 	entries = ordered
+	if m.bindingWarning != "" {
+		entries = append([]infoEntry{{"KEYBINDINGS WARNING", "", m.bindingWarning, "configuration override defaults example recovery"}}, entries...)
+	}
 	return entries
 }
 
@@ -334,11 +339,12 @@ func (m *Model) finishInfoSearch(accept bool) {
 	m.infoPreviousQuery = ""
 }
 
-func (m Model) updateInfoSearch(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "esc":
+func (m Model) updateInfoSearch(input keyInput) (tea.Model, tea.Cmd) {
+	msg := m.routeKey(input, bindInfoText)
+	switch msg.id {
+	case "text_cancel":
 		m.finishInfoSearch(false)
-	case "enter":
+	case "text_accept":
 		m.finishInfoSearch(true)
 	default:
 		m.editText(&m.infoQuery, msg, 120)

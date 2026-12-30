@@ -37,18 +37,19 @@ func (m *Model) openGameImport() {
 	m.status = "IMPORT GAMES · ENTER PATH OR PATTERN"
 }
 
-func (m Model) updateGameImportPath(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "ctrl+n":
+func (m Model) updateGameImportPath(input keyInput) (tea.Model, tea.Cmd) {
+	msg := m.routeKey(input, bindImportText)
+	switch msg.id {
+	case "manual_game":
 		m.openGameEditor(-1)
-	case "esc":
+	case "text_cancel":
 		if m.virtualSearch {
 			m.cancelVirtualDraft(&m.importPattern)
 			return m, nil
 		}
 		m.screen = screenSetup
 		m.setupField = setupFieldAddGame
-	case "enter":
+	case "text_accept":
 		candidates, skipped, err := discoverImportCandidates(m.importPattern, m.cfg.Games)
 		if err != nil {
 			m.status = "IMPORT ERROR: " + err.Error()
@@ -71,13 +72,19 @@ func (m Model) updateGameImportPath(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) updateGameImportPreview(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+func (m Model) updateGameImportPreview(input keyInput) (tea.Model, tea.Cmd) {
+	var msg routedKey
 	if m.importConfirm {
-		switch msg.String() {
-		case "y", "Y":
+		msg = m.routeKey(input, bindConfirm)
+	} else {
+		msg = m.routeKey(input, bindImportPreview)
+	}
+	if m.importConfirm {
+		switch msg.id {
+		case "confirm_yes":
 			cmd := m.commitGameImport()
 			return m, cmd
-		case "n", "N", "esc":
+		case "confirm_no":
 			m.importConfirm = false
 		}
 		return m, nil
@@ -88,39 +95,39 @@ func (m Model) updateGameImportPreview(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 		m.screen = screenGameImportPath
 		return m, nil
 	}
-	switch msg.String() {
-	case "q":
+	switch msg.id {
+	case "quit":
 		return m.requestExit()
-	case "esc":
+	case "back":
 		m.screen = screenGameImportPath
-		m.status = "IMPORT PATH · ENTER TO PREVIEW"
-	case "up", "k", "shift+tab":
+		m.status = "IMPORT PATH · " + m.kLabel("text_accept") + " TO PREVIEW"
+	case "navigate_up", "previous_field":
 		m.importCursor = (m.importCursor - 1 + n) % n
-	case "down", "j", "tab":
+	case "navigate_down", "next_field":
 		m.importCursor = (m.importCursor + 1) % n
-	case "home":
+	case "first":
 		m.importCursor = 0
-	case "end":
+	case "last":
 		m.importCursor = n - 1
-	case "pgup":
+	case "page_up":
 		m.importCursor = max(0, m.importCursor-max(1, m.importRowsVisible()))
-	case "pgdown":
+	case "page_down":
 		m.importCursor = min(n-1, m.importCursor+max(1, m.importRowsVisible()))
-	case "space", " ", "enter":
+	case "toggle_candidate", "confirm":
 		if !m.importCandidates[m.importCursor].duplicate {
 			m.importCandidates[m.importCursor].selected = !m.importCandidates[m.importCursor].selected
 		}
-	case "a":
+	case "select_all_candidates":
 		for i := range m.importCandidates {
 			if !m.importCandidates[i].duplicate {
 				m.importCandidates[i].selected = true
 			}
 		}
-	case "n":
+	case "select_no_candidates":
 		for i := range m.importCandidates {
 			m.importCandidates[i].selected = false
 		}
-	case "i", "ctrl+s":
+	case "import_candidates":
 		if m.importSelectedCount() == 0 {
 			m.status = "IMPORT: NO GAMES SELECTED"
 		} else if m.demo {
@@ -252,14 +259,14 @@ func (m Model) renderGameImport(width, height int) string {
 		b.WriteString(muted.Render("Recursive results start unselected; choose only trusted game launchers."))
 		b.WriteString("\n\n")
 		if !m.virtualSearch && !m.controllerHints {
-			b.WriteString(m.renderShortcutHints(shortcutHint{"Enter", "previews matches"}, shortcutHint{"Esc", "returns to Setup"}))
+			b.WriteString(m.renderShortcutHints(shortcutHint{displayKey(strings.ToLower(m.acceptLabel())), "previews matches"}, shortcutHint{displayKey(strings.ToLower(m.backLabel())), "returns to Setup"}))
 		}
 		b.WriteString("\n\n\n")
 		if !m.virtualSearch {
 			if m.controllerHints {
-				b.WriteString(muted.Render("Menu: manually configure a game"))
+				b.WriteString(muted.Render(m.pRef("manual_game") + ": manually configure a game"))
 			} else {
-				b.WriteString(muted.Render("Ctrl+N: manually configure a game"))
+				b.WriteString(muted.Render(m.kRef("manual_game") + ": manually configure a game"))
 			}
 		}
 		if !m.virtualSearch && (strings.HasPrefix(m.status, "IMPORT ERROR") || strings.HasPrefix(m.status, "IMPORT: ")) {
@@ -311,9 +318,9 @@ func (m Model) renderGameImport(width, height int) string {
 			b.WriteString("\n")
 			b.WriteString(m.confirmationChoices() + "    " + m.confirmationHints())
 		} else if m.controllerHints {
-			b.WriteString(m.renderShortcutHints(shortcutHint{"A", "TOGGLE"}, shortcutHint{"LB", "ALL"}, shortcutHint{"RB", "NONE"}, shortcutHint{"MENU", "IMPORT"}))
+			b.WriteString(m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "TOGGLE"}, shortcutHint{m.pLabel("select_all_candidates"), "ALL"}, shortcutHint{m.pLabel("select_no_candidates"), "NONE"}, shortcutHint{m.pLabel("import_candidates"), "IMPORT"}))
 		} else {
-			b.WriteString(m.renderShortcutHints(shortcutHint{"SPACE/ENTER", "TOGGLE"}, shortcutHint{"A", "ALL"}, shortcutHint{"N", "NONE"}, shortcutHint{"I", "IMPORT"}))
+			b.WriteString(m.renderShortcutHints(shortcutHint{m.kLabel("toggle_candidate") + "/" + m.kLabel("confirm"), "TOGGLE"}, shortcutHint{m.kLabel("select_all_candidates"), "ALL"}, shortcutHint{m.kLabel("select_no_candidates"), "NONE"}, shortcutHint{m.kLabel("import_candidates"), "IMPORT"}))
 		}
 		if strings.HasPrefix(m.status, "IMPORT SAVE FAILED") || strings.HasPrefix(m.status, "IMPORT ID FAILED") || m.status == "IMPORT: NO GAMES SELECTED" || m.status == "IMPORT DISABLED IN DEMO MODE" || m.status == "IMPORT: NO NEW GAMES TO SAVE" {
 			b.WriteByte('\n')
@@ -330,22 +337,22 @@ func (m Model) renderGameImportFooter(width int) string {
 			return m.renderVirtualSearchFooter()
 		}
 		if m.controllerHints {
-			return m.renderShortcutHints(shortcutHint{"A", "KEYBOARD"}, shortcutHint{"MENU", "MANUAL GAME"}, shortcutHint{"B", "BACK"}, shortcutHint{"X", "HELP"})
+			return m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "KEYBOARD"}, shortcutHint{m.pLabel("manual_game"), "MANUAL GAME"}, shortcutHint{m.pLabel("back"), "BACK"}, shortcutHint{m.helpPadLabel(), "HELP"})
 		}
 		return m.renderShortcutHintsFit(width,
-			[]shortcutHint{{"ENTER", "PREVIEW"}, {"CTRL+N", "MANUAL GAME"}, {"CTRL+U", "CLEAR"}, {"ESC", "BACK"}, {"CTRL+K", "HELP"}},
-			[]shortcutHint{{"ENTER", "PREVIEW"}, {"CTRL+N", "MANUAL GAME"}, {"ESC", "BACK"}, {"CTRL+K", "HELP"}},
+			[]shortcutHint{{m.acceptLabel(), "PREVIEW"}, {m.kLabel("manual_game"), "MANUAL GAME"}, {m.kLabel("text_clear"), "CLEAR"}, {m.backLabel(), "BACK"}, {m.kLabel("contextual_help"), "HELP"}},
+			[]shortcutHint{{m.acceptLabel(), "PREVIEW"}, {m.kLabel("manual_game"), "MANUAL GAME"}, {m.backLabel(), "BACK"}, {m.kLabel("contextual_help"), "HELP"}},
 		)
 	}
 	if m.importConfirm {
 		return m.confirmationHints()
 	}
 	if m.controllerHints {
-		return m.renderShortcutHints(shortcutHint{"A", "TOGGLE"}, shortcutHint{"LB", "ALL"}, shortcutHint{"RB", "NONE"}, shortcutHint{"MENU", "IMPORT"}, shortcutHint{"B", "BACK"}, shortcutHint{"X", "HELP"})
+		return m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "TOGGLE"}, shortcutHint{m.pLabel("select_all_candidates"), "ALL"}, shortcutHint{m.pLabel("select_no_candidates"), "NONE"}, shortcutHint{m.pLabel("import_candidates"), "IMPORT"}, shortcutHint{m.pLabel("back"), "BACK"}, shortcutHint{m.helpPadLabel(), "HELP"})
 	}
 	return m.renderShortcutHintsFit(width,
-		[]shortcutHint{{"SPACE/ENTER", "TOGGLE"}, {"A", "ALL"}, {"N", "NONE"}, {"I / CTRL+S", "IMPORT"}, {"ESC", "BACK"}, {"CTRL+K", "HELP"}},
-		[]shortcutHint{{"SPACE/ENTER", "TOGGLE"}, {"I / CTRL+S", "IMPORT"}, {"ESC", "BACK"}, {"CTRL+K", "HELP"}},
+		[]shortcutHint{{m.kLabel("toggle_candidate") + "/" + m.kLabel("confirm"), "TOGGLE"}, {m.kLabel("select_all_candidates"), "ALL"}, {m.kLabel("select_no_candidates"), "NONE"}, {strings.ToUpper(m.kRef("import_candidates")), "IMPORT"}, {m.backLabel(), "BACK"}, {m.kLabel("contextual_help"), "HELP"}},
+		[]shortcutHint{{m.kLabel("toggle_candidate") + "/" + m.kLabel("confirm"), "TOGGLE"}, {strings.ToUpper(m.kRef("import_candidates")), "IMPORT"}, {m.backLabel(), "BACK"}, {m.kLabel("contextual_help"), "HELP"}},
 	)
 }
 

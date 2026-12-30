@@ -33,3 +33,13 @@ func nextRotation(m rotationMode) (rotationMode, error) {
 	}
 	return m, nil
 }
+
+// Center only windows that fit the current work area. Native Terminal owns size.
+func centeredWindowPosition(work, rect [4]int32) (x, y int32, fits bool) {
+	w, h := rect[2]-rect[0], rect[3]-rect[1]
+	aw, ah := work[2]-work[0], work[3]-work[1]
+	if w <= 0 || h <= 0 || w > aw || h > ah {
+		return 0, 0, false
+	}
+	return work[0] + (aw-w)/2, work[1] + (ah-h)/2, true
+}

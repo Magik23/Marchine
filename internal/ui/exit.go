@@ -13,22 +13,23 @@ func (m Model) requestExit() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) updateExit(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "left", "up":
+func (m Model) updateExit(input keyInput) (tea.Model, tea.Cmd) {
+	msg := m.routeKey(input, bindExit)
+	switch msg.id {
+	case "exit_no":
 		m.exitYes = false
-	case "right", "down":
+	case "exit_yes":
 		m.exitYes = true
-	case "tab", "shift+tab":
+	case "exit_toggle":
 		m.exitYes = !m.exitYes
-	case "esc", "n", "N":
+	case "confirm_no":
 		m.exitPending = false
-	case "enter":
+	case "exit_accept":
 		if m.exitYes {
 			return m, tea.Quit
 		}
 		m.exitPending = false
-	case "y", "Y":
+	case "confirm_yes":
 		return m, tea.Quit
 	}
 	return m, nil
@@ -68,8 +69,12 @@ func overlayBelow(background, box string, w, h, minY int) string {
 }
 
 func overlayAt(background, box string, w, h, y int) string {
+	return overlayAtXY(background, box, w, h, (w-lipgloss.Width(box))/2, y)
+}
+
+func overlayAtXY(background, box string, w, h, x, y int) string {
 	base := lipgloss.NewLayer(background)
-	dialog := lipgloss.NewLayer(box).X((w - lipgloss.Width(box)) / 2).Y(y).Z(1)
+	dialog := lipgloss.NewLayer(box).X(x).Y(y).Z(1)
 	canvas := lipgloss.NewCanvas(w, h)
 	content := canvas.Compose(lipgloss.NewCompositor(base, dialog)).Render()
 	// Canvas.Render trims trailing whitespace; restore the viewport dimensions.

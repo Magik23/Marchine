@@ -279,3 +279,21 @@ func TestPlaylistSourceResume(t *testing.T) {
 		}
 	}
 }
+
+func TestPlaylistSuccessUsesTemporaryNotice(t *testing.T) {
+ m := playlistTestModel(t)
+ m.openPlaylistManager()
+ m.beginPlaylistName(-1)
+ m.playlistName = "Favorites"
+ next, cmd := m.updatePlaylistName(specialKey(tea.KeyEnter))
+ m = next.(Model)
+ if cmd == nil || m.themeNotice != "PLAYLIST SAVED · Favorites" || m.status != "READY" || len(m.cfg.Playlists) != 1 {
+  t.Fatal("playlist creation did not publish shared success notice")
+ }
+ m.playlistDeletePending = true
+ next, cmd = m.updatePlaylists(textKey("y"))
+ m = next.(Model)
+ if cmd == nil || m.themeNotice != "PLAYLIST DELETED" || m.playlistDeletePending || len(m.cfg.Playlists) != 0 {
+  t.Fatal("playlist deletion did not publish shared success notice")
+ }
+}

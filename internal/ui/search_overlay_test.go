@@ -73,9 +73,56 @@ func TestFloatingSearchKeepsArtwork(t *testing.T) {
 		draft.openVirtualSearch()
 		draft.search = "no matching game"
 		after := ansi.Strip(draft.viewWithTopGutter(top).Content)
+		// Compare the same filtered view without the keyboard. Only cells inside
+		// the actual keyboard rectangle may change in the artwork.
+		base := draft
+		base.virtualSearch = false
+		baseRows := strings.Split(ansi.Strip(base.viewWithTopGutter(top).Content), "\n")
+		afterRows := strings.Split(after, "\n")
+		boxRows := strings.Split(ansi.Strip(draft.renderVirtualKeyboardBox()), "\n")
+		boxX, boxY := -1, -1
+		for y, row := range afterRows {
+			if x := strings.Index(row, boxRows[0]); x >= 0 && y+len(boxRows) <= len(afterRows) {
+				cellX := lipgloss.Width(row[:x])
+				match := true
+				for j, boxRow := range boxRows {
+					if ansi.Cut(afterRows[y+j], cellX, cellX+lipgloss.Width(boxRow)) != boxRow {
+						match = false
+						break
+					}
+				}
+				if match {
+					boxX, boxY = cellX, y
+					break
+				}
+			}
+		}
+		if boxX < 0 {
+			t.Fatal("keyboard rectangle not found")
+		}
 		for _, line := range fightstickPlainLines() {
-			if !strings.Contains(before, line) || !strings.Contains(after, line) {
-				t.Fatal("floating search removed artwork outside overlay")
+			if !strings.Contains(before, line) {
+				t.Fatal("baseline artwork missing")
+			}
+			found := false
+			for y, row := range baseRows {
+				if x := strings.Index(row, line); x >= 0 {
+					found = true
+					start := lipgloss.Width(row[:x])
+					end := start + lipgloss.Width(line)
+					for cell := start; cell < end; cell++ {
+						if y >= boxY && y < boxY+len(boxRows) && cell >= boxX && cell < boxX+lipgloss.Width(boxRows[0]) {
+							continue
+						}
+						if ansi.Cut(row, cell, cell+1) != ansi.Cut(afterRows[y], cell, cell+1) {
+							t.Fatalf("artwork changed outside keyboard at %d,%d", cell, y)
+						}
+					}
+					break
+				}
+			}
+			if !found {
+				t.Fatal("filtered baseline artwork missing")
 			}
 		}
 		if !strings.Contains(after, "no matching game▌") || !strings.Contains(after, "MENU APPLY") || strings.Contains(after, "A Type") {
@@ -232,5 +279,43 @@ func TestFixedSearchIndicatorsAndHelpFooter(t *testing.T) {
 	}
 	if !strings.HasPrefix(ansi.Strip(m.renderInfoFooter(122)), "↑↓ SCROLL") {
 		t.Fatal("Help must advertise scrolling first")
+	}
+}
+
+// Centering supersedes the artwork-targeted placement rule. Verify the whole
+// opaque box and preserve every cell outside its rectangle in the body.
+func TestVirtualKeyboardCenteredAcrossViews(t *testing.T) {
+	for _, dim := range [][2]int{{80, 34}, {124, 48}, {220, 65}, {80, 100}} {
+		for _, top := range []int{0, 1} {
+			for _, screen := range []screenMode{screenLibrary, screenInfo, screenSetup, screenGameEditor, screenGameImportPath, screenPlaylistName} {
+				m := NewModel(config.Default(), "", false, true)
+				m.width, m.height, m.screen = dim[0], dim[1], screen
+				switch screen {
+				case screenLibrary, screenInfo:
+					if !m.openVirtualSearch() {
+						t.Fatal("search unavailable")
+					}
+				case screenSetup:
+					m.setupEditing = true
+					m.openVirtualText()
+				case screenGameEditor:
+					m.gameEditing = true
+					m.openVirtualText()
+				default:
+					m.openVirtualText()
+				}
+				if !m.virtualSearch {
+					t.Fatalf("no keyboard: %v screen %v", dim, screen)
+				}
+				box := strings.Split(ansi.Strip(m.renderVirtualKeyboardBox()), "\n")
+				x, y := (dim[0]-lipgloss.Width(box[0]))/2, (dim[1]-len(box))/2
+				rows := strings.Split(ansi.Strip(m.viewWithTopGutter(top).Content), "\n")
+				for i, line := range box {
+					if ansi.Cut(rows[y+i], x, x+lipgloss.Width(line)) != line {
+						t.Fatalf("not centered at %v top=%d screen=%d row=%d", dim, top, screen, i)
+					}
+				}
+			}
+		}
 	}
 }

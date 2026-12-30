@@ -99,7 +99,11 @@ func (m Model) canCycleTheme() bool {
 // Use a currently empty separator row above the footer. Neither the artwork,
 // status messages nor the footer itself move as the notice appears/expires.
 func (m Model) renderThemeNotice(content string, w, footerHeight int) string {
-	if m.themeNotice == "" || m.exitPending {
+	notice := m.themeNotice
+	if notice == "" && m.bindingWarning != "" {
+		notice = "KEYBINDINGS WARNING · SEE HELP"
+	}
+	if notice == "" || m.exitPending {
 		return content
 	}
 	rows := strings.Split(content, "\n")
@@ -110,10 +114,14 @@ func (m Model) renderThemeNotice(content string, w, footerHeight int) string {
 		end--
 	}
 	row := end - footerHeight
+	// Prefer the first empty row below the body, leaving a gap above hints.
+	for row > 0 && strings.TrimSpace(ansi.Strip(rows[row])) == "" && strings.TrimSpace(ansi.Strip(rows[row-1])) == "" {
+		row--
+	}
 	if row < 0 || row >= len(rows) || strings.TrimSpace(ansi.Strip(rows[row])) != "" {
 		return content
 	}
-	label := lipgloss.NewStyle().Foreground(m.theme.Accent2).Render(trim(m.themeNotice, w-4))
+	label := lipgloss.NewStyle().Foreground(m.theme.Accent2).Render(trim(notice, w-4))
 	rows[row] = strings.Repeat(" ", max(1, w-2-lipgloss.Width(label))) + label + "  "
 	return strings.Join(rows, "\n")
 }
@@ -141,29 +149,31 @@ func (m *Model) openAppearance() {
 	}
 }
 
-func (m Model) updateAppearance(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+func (m Model) updateAppearance(input keyInput) (tea.Model, tea.Cmd) {
+	msg := m.routeKey(input, bindAppearance)
 	group := m.appearanceGroup
 	count := len(themeOrder)
 	if group == 1 {
 		count = len(backgroundNames)
 	}
-	switch msg.String() {
-	case "esc":
+	switch msg.id {
+	case "back":
 		m.closeOverlay()
-	case "q":
+	case "quit":
 		return m.requestExit()
-	case "left", "right", "tab", "shift+tab":
+	case "navigate_left", "navigate_right", "next_field", "previous_field":
 		m.appearanceGroup = 1 - group
-	case "up", "k":
+	case "navigate_up":
 		m.appearanceCursor[group] = (m.appearanceCursor[group] + count - 1) % count
-	case "down", "j":
+	case "navigate_down":
 		m.appearanceCursor[group] = (m.appearanceCursor[group] + 1) % count
-	case "enter":
+	case "confirm":
 		if group == 0 {
 			cmd := m.applyTheme(themeOrder[m.appearanceCursor[0]])
 			return m, cmd
 		}
-		m.applyBackground(backgroundNames[m.appearanceCursor[1]])
+		cmd := m.applyBackground(backgroundNames[m.appearanceCursor[1]])
+		return m, cmd
 	}
 	return m, nil
 }

@@ -102,7 +102,13 @@ func (m *Model) openGameEditor(index int) {
 	m.status = "READY"
 }
 
-func (m Model) updateGamePicker(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+func (m Model) updateGamePicker(input keyInput) (tea.Model, tea.Cmd) {
+	var msg routedKey
+	if m.gameDeletePending {
+		msg = m.routeKey(input, bindConfirm)
+	} else {
+		msg = m.routeKey(input, bindGamePicker)
+	}
 	rows := m.configuredGames()
 	if len(rows) == 0 {
 		m.screen = screenSetup
@@ -112,10 +118,10 @@ func (m Model) updateGamePicker(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.gamePickerCursor >= len(rows) {
 		m.gamePickerCursor = len(rows) - 1
 	}
-	key := msg.String()
+	key := msg.id
 	if m.gameDeletePending {
 		switch key {
-		case "y", "Y":
+		case "confirm_yes":
 			if m.gameDeleteAllPending {
 				cmd := m.removeAllConfiguredGames()
 				return m, cmd
@@ -123,7 +129,7 @@ func (m Model) updateGamePicker(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				cmd := m.removeConfiguredGame(rows[m.gamePickerCursor].index)
 				return m, cmd
 			}
-		case "n", "N", "esc":
+		case "confirm_no":
 			m.gameDeletePending = false
 			m.gameDeleteAllPending = false
 		}
@@ -131,20 +137,20 @@ func (m Model) updateGamePicker(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 
 	switch key {
-	case "q":
+	case "quit":
 		return m.requestExit()
-	case "esc":
+	case "back":
 		m.screen = screenSetup
 		m.status = "READY"
-	case "up", "k", "shift+tab":
+	case "navigate_up", "previous_field":
 		m.gamePickerCursor = (m.gamePickerCursor - 1 + len(rows)) % len(rows)
-	case "down", "j", "tab":
+	case "navigate_down", "next_field":
 		m.gamePickerCursor = (m.gamePickerCursor + 1) % len(rows)
-	case "home":
+	case "first":
 		m.gamePickerCursor = 0
-	case "end":
+	case "last":
 		m.gamePickerCursor = len(rows) - 1
-	case "enter":
+	case "confirm":
 		if m.gamePickerAction == setupFieldEditGame {
 			m.openGameEditor(rows[m.gamePickerCursor].index)
 		} else {
@@ -153,7 +159,7 @@ func (m Model) updateGamePicker(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.gameDeleteAllPending = false
 			m.status = ""
 		}
-	case "a", "A", "shift+a":
+	case "remove_all_games":
 		if m.gamePickerAction == setupFieldRemoveGame {
 			m.gameDeletePending = true
 			m.confirmYes = false
@@ -178,15 +184,21 @@ func (m Model) gameFieldValue(field int) string {
 	return ""
 }
 
-func (m Model) updateGameEditor(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	key := msg.String()
+func (m Model) updateGameEditor(input keyInput) (tea.Model, tea.Cmd) {
+	var msg routedKey
+	if m.gameEditing {
+		msg = m.routeKey(input, bindGameText)
+	} else {
+		msg = m.routeKey(input, bindGameEditor)
+	}
+	key := msg.id
 	if m.gameEditing {
 		switch key {
-		case "esc":
+		case "text_cancel":
 			m.gameEditing = false
 			m.virtualSearch = false
 			m.gameBuffer = ""
-		case "enter", "ctrl+s":
+		case "text_accept", "save_configuration":
 			value := strings.TrimSpace(m.gameBuffer)
 			switch m.gameField {
 			case gameFieldName:
@@ -206,15 +218,15 @@ func (m Model) updateGameEditor(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.gameEditing = false
 			m.virtualSearch = false
 			m.gameBuffer = ""
-			if key == "ctrl+s" {
+			if key == "save_configuration" {
 				// Save the just-edited value too, without requiring Enter first.
 				cmd := m.saveConfiguredGame()
 				return m, cmd
 			} else {
 				m.gameField = (m.gameField + 1) % gameFieldCount
-				m.status = "FIELD UPDATED · CTRL+S TO SAVE GAME"
+				m.status = "FIELD UPDATED · " + m.kLabel("save_configuration") + " TO SAVE GAME"
 				if m.controllerHints {
-					m.status = "FIELD UPDATED · MENU TO SAVE GAME"
+					m.status = "FIELD UPDATED · " + m.pLabel("save_configuration") + " TO SAVE GAME"
 				}
 			}
 		default:
@@ -224,30 +236,30 @@ func (m Model) updateGameEditor(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 
 	switch key {
-	case "q":
+	case "quit":
 		return m.requestExit()
-	case "esc":
+	case "back":
 		if m.gameIndex >= 0 {
 			m.screen = screenGamePicker
 		} else if m.gameAddFromImport {
 			m.screen = screenGameImportPath
 			m.editCursor = m.importEditCursor
 			m.gameAddFromImport = false
-			m.status = "IMPORT PATH · ENTER TO PREVIEW"
+			m.status = "IMPORT PATH · " + m.kLabel("text_accept") + " TO PREVIEW"
 			return m, nil
 		} else {
 			m.screen = screenSetup
 		}
 		m.status = "GAME EDIT CANCELLED"
-	case "up", "k", "shift+tab":
+	case "navigate_up", "previous_field":
 		m.gameField = (m.gameField - 1 + gameFieldCount) % gameFieldCount
-	case "down", "j", "tab":
+	case "navigate_down", "next_field":
 		m.gameField = (m.gameField + 1) % gameFieldCount
-	case "enter":
+	case "confirm":
 		m.gameEditing = true
 		m.editCursor = 0
 		m.gameBuffer = m.gameFieldValue(m.gameField)
-	case "ctrl+s":
+	case "save_configuration":
 		cmd := m.saveConfiguredGame()
 		return m, cmd
 	}
@@ -549,7 +561,7 @@ func (m Model) renderGameEditor(width, height int) string {
 		}
 	}
 	if m.gameEditing && !m.virtualSearch && !m.controllerHints {
-		b.WriteString(m.renderShortcutHints(shortcutHint{"Enter", "applies"}, shortcutHint{"Ctrl+S", "saves"}, shortcutHint{"Ctrl+Shift+V", "pastes"}, shortcutHint{"Esc", "cancels"}))
+		b.WriteString(m.renderShortcutHints(shortcutHint{displayKey(strings.ToLower(m.acceptLabel())), "applies"}, shortcutHint{m.kLabel("save_configuration"), "saves"}, shortcutHint{"Ctrl+Shift+V", "pastes"}, shortcutHint{displayKey(strings.ToLower(m.backLabel())), "cancels"}))
 	}
 	if !m.virtualSearch && strings.HasPrefix(m.status, "GAME ") {
 		b.WriteByte('\n')
@@ -565,16 +577,16 @@ func (m Model) renderGamePickerFooter(width int) string {
 	}
 	if m.controllerHints {
 		if m.gamePickerAction == setupFieldRemoveGame {
-			return m.renderShortcutHints(shortcutHint{"A", "REMOVE"}, shortcutHint{"MENU", "REMOVE ALL"}, shortcutHint{"B", "BACK"}, shortcutHint{"X", "HELP"})
+			return m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "REMOVE"}, shortcutHint{m.pLabel("remove_all_games"), "REMOVE ALL"}, shortcutHint{m.pLabel("back"), "BACK"}, shortcutHint{m.helpPadLabel(), "HELP"})
 		}
-		return m.renderShortcutHints(shortcutHint{"A", "EDIT"}, shortcutHint{"B", "BACK"}, shortcutHint{"X", "HELP"})
+		return m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "EDIT"}, shortcutHint{m.pLabel("back"), "BACK"}, shortcutHint{m.helpPadLabel(), "HELP"})
 	}
 	if m.gamePickerAction == setupFieldRemoveGame {
 		return m.renderShortcutHintsFit(width,
-			[]shortcutHint{{"ENTER", "REMOVE"}, {"A", "REMOVE ALL"}, {"ESC", "BACK"}, {"I", "HELP"}},
+			[]shortcutHint{{m.acceptLabel(), "REMOVE"}, {m.kLabel("remove_all_games"), "REMOVE ALL"}, {m.backLabel(), "BACK"}, {m.kLabel("open_help"), "HELP"}},
 		)
 	}
-	return m.renderShortcutHints(shortcutHint{"ENTER", "EDIT"}, shortcutHint{"ESC", "BACK"}, shortcutHint{"I", "HELP"})
+	return m.renderShortcutHints(shortcutHint{m.acceptLabel(), "EDIT"}, shortcutHint{m.backLabel(), "BACK"}, shortcutHint{m.kLabel("open_help"), "HELP"})
 }
 
 func (m Model) renderGameEditorFooter(width int) string {
@@ -583,17 +595,17 @@ func (m Model) renderGameEditorFooter(width int) string {
 	}
 	if m.controllerHints {
 		if m.gameEditing {
-			return m.renderShortcutHints(shortcutHint{"A", "KEYBOARD"}, shortcutHint{"MENU", "APPLY"}, shortcutHint{"B", "CANCEL"}, shortcutHint{"X", "HELP"})
+			return m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "KEYBOARD"}, shortcutHint{"MENU", "APPLY"}, shortcutHint{m.pLabel("back"), "CANCEL"}, shortcutHint{m.helpPadLabel(), "HELP"})
 		}
-		return m.renderShortcutHints(shortcutHint{"A", "EDIT"}, shortcutHint{"MENU", "SAVE GAME"}, shortcutHint{"B", "CANCEL"}, shortcutHint{"X", "HELP"})
+		return m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "EDIT"}, shortcutHint{m.pLabel("save_configuration"), "SAVE GAME"}, shortcutHint{m.pLabel("back"), "CANCEL"}, shortcutHint{m.helpPadLabel(), "HELP"})
 	}
 	if m.gameEditing {
 		return m.renderShortcutHintsFit(width,
-			[]shortcutHint{{"ENTER", "APPLY"}, {"CTRL+S", "SAVE"}, {"CTRL+SHIFT+V", "PASTE"}, {"ESC", "CANCEL"}, {"CTRL+K", "HELP"}},
-			[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "CANCEL"}, {"CTRL+K", "HELP"}},
+			[]shortcutHint{{m.acceptLabel(), "APPLY"}, {m.kLabel("save_configuration"), "SAVE"}, {"CTRL+SHIFT+V", "PASTE"}, {m.backLabel(), "CANCEL"}, {m.kLabel("contextual_help"), "HELP"}},
+			[]shortcutHint{{m.acceptLabel(), "APPLY"}, {m.backLabel(), "CANCEL"}, {m.kLabel("contextual_help"), "HELP"}},
 		)
 	}
 	return m.renderShortcutHintsFit(width,
-		[]shortcutHint{{"ENTER", "EDIT"}, {"CTRL+S", "SAVE GAME"}, {"ESC", "CANCEL"}, {"I", "HELP"}},
+		[]shortcutHint{{m.acceptLabel(), "EDIT"}, {m.kLabel("save_configuration"), "SAVE GAME"}, {m.backLabel(), "CANCEL"}, {m.kLabel("open_help"), "HELP"}},
 	)
 }

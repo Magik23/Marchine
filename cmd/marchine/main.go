@@ -83,6 +83,7 @@ func main() {
 
 	model := ui.NewModel(cfg, path, *rescan, *demo)
 	model.Version = version
+	model.LoadKeybindings()
 	p := tea.NewProgram(model)
 
 	stopGamepads := startGamepads(p)

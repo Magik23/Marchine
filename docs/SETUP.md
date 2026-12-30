@@ -1,5 +1,7 @@
 # Marchine Setup
 
+Shortcut examples in this document are built-in defaults. The in-app HELP and USER GUIDE show effective bindings; see the [User Guide](../internal/ui/USERGUIDE.md#configuration-and-troubleshooting) for optional configuration.
+
 Press `S` to open Setup. **ARCADE comes first, followed by GAMES**, matching the launcher source bar.
 
 ## ARCADE Setup

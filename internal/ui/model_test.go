@@ -399,38 +399,18 @@ func TestLibraryViewKeepsSingleCellOuterGutter(t *testing.T) {
 	}
 }
 
-func TestCreditASCIIIsHighInCreditsScreen(t *testing.T) {
-	cfg := config.Default()
-	m := NewModel(cfg, "", false, true)
-	credits := m.renderCredits(160, 48)
-	plain := ansiEscape.ReplaceAllString(credits, "")
-	lines := strings.Split(plain, "\n")
-	creditLine := -1
-	artLine := -1
-	signature := creditArtSignature(t)
-	for i, line := range lines {
-		if creditLine < 0 && strings.Contains(line, "ABOUT") {
-			creditLine = i
+func TestCreditsTextWithoutRedundantArt(t *testing.T) {
+	m := NewModel(config.Default(), "", false, true)
+	for _, width := range []int{78, 160, 240} {
+		plain := ansiEscape.ReplaceAllString(m.renderCredits(width, 48), "")
+		for _, label := range []string{"ABOUT", "MARCHINE — Game Machinery.", "Albenoir Studio", "GNU GPLv3", "CREDITS", "CatVer 0.289"} {
+			if !strings.Contains(plain, label) {
+				t.Fatalf("missing %s at width %d", label, width)
+			}
 		}
-		if artLine < 0 && strings.Contains(line, signature) {
-			artLine = i
+		if strings.Contains(plain, creditArtSignature(t)) {
+			t.Fatal("redundant ABOUT art rendered")
 		}
-	}
-	if creditLine < 0 || artLine < 0 {
-		t.Fatalf("missing credits heading/current art: credit=%d art=%d signature=%q", creditLine, artLine, signature)
-	}
-	if artLine-creditLine > 4 {
-		t.Fatalf("credit ASCII still sits too low: heading line=%d art line=%d", creditLine, artLine)
-	}
-}
-
-func TestCreditsUsesCurrentEmbeddedASCIIAsset(t *testing.T) {
-	art := creditsBBSArt()
-	if strings.TrimSpace(art) == "" {
-		t.Fatal("embedded credit artwork is empty")
-	}
-	if !strings.Contains(art, creditArtSignature(t)) {
-		t.Fatal("embedded credit artwork lost its current signature")
 	}
 }
 
@@ -444,20 +424,6 @@ func TestHeaderUsesBrowseSelectLaunch(t *testing.T) {
 	if strings.Contains(header, "PRESERVE") || strings.Contains(header, "EXECUTE") {
 		t.Fatalf("header kept obsolete slogan: %q", header)
 	}
-}
-
-func TestWideCreditsPlaceASCIIBesideCopy(t *testing.T) {
-	cfg := config.Default()
-	m := NewModel(cfg, "", false, true)
-	credits := ansiEscape.ReplaceAllString(m.renderCredits(160, 48), "")
-	lines := strings.Split(credits, "\n")
-	signature := creditArtSignature(t)
-	for _, line := range lines {
-		if strings.Contains(line, "MARCHINE — Game Machinery.") && strings.Contains(line, signature) {
-			return
-		}
-	}
-	t.Fatalf("wide CREDITS did not place current credit ASCII beside credit copy")
 }
 
 func TestFrontFooterQuitIsLastItem(t *testing.T) {
@@ -1162,10 +1128,19 @@ func TestKeyboardIndexConfirmAndCancel(t *testing.T) {
 	if m.letterJump == "" {
 		t.Fatal("keyboard [ should open letter preview")
 	}
+	target := m.letterJump
 	next, cmd = m.Update(specialKey(tea.KeyEnter))
 	m = next.(Model)
-	if cmd != nil || m.letterJump != "" {
-		t.Fatal("keyboard Enter should confirm preview, not launch game")
+	if cmd == nil || m.letterJump != "" || m.launching || m.themeNotice != "JUMPED TO · "+target {
+		t.Fatal("keyboard Enter should confirm preview and schedule a notice, not launch game")
+	}
+	msg, ok := cmd().(themeNoticeExpiredMsg)
+	if !ok || msg.id != m.themeNoticeID {
+		t.Fatal("keyboard Enter must return the matching notice expiry command")
+	}
+	next, _ = m.Update(msg)
+	if next.(Model).themeNotice != "" {
+		t.Fatal("letter jump notice must expire")
 	}
 }
 
@@ -1298,7 +1273,7 @@ func TestControllerRotationExecutesInstalledUtility(t *testing.T) {
 		t.Fatalf("rotation command: %#v", result)
 	}
 	updated, followup := updated.(Model).Update(result)
-	if followup != nil || updated.(Model).status != "DISPLAY ROTATED" {
+	if followup == nil || updated.(Model).themeNotice != "DISPLAY ROTATED" {
 		t.Fatalf("successful rotation status: %#v", updated)
 	}
 	if _, err := os.Stat(marker); err != nil {

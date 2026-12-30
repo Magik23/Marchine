@@ -190,7 +190,7 @@ func TestThemeNoticeUsesSeparatorWithoutChangingFooter(t *testing.T) {
 		for footer >= 0 && strings.TrimSpace(base[footer]) == "" {
 			footer--
 		}
-		if len(view) != len(base) || footer < 1 || !strings.Contains(view[footer-1], "THEME: MARCHINE") ||
+		if len(view) != len(base) || footer < 2 || !strings.Contains(strings.Join(view[:footer-1], "\n"), "THEME: MARCHINE") || strings.TrimSpace(view[footer-1]) != "" ||
 			view[footer] != base[footer] {
 			t.Fatalf("theme notice did not use the reserved row at top=%d", top)
 		}

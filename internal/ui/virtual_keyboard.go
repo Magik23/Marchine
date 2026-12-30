@@ -8,7 +8,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/magik23/marchine/internal/gamepad"
 )
@@ -143,17 +142,17 @@ func (m Model) renderVirtualKeyboardBox() string {
 
 func (m Model) renderVirtualSearchFooter() string {
 	hints := []shortcutHint{
-		shortcutHint{"A", "TYPE"}, shortcutHint{"X", "DEL"}, shortcutHint{"Y", "SPACE"},
-		shortcutHint{"LB", "CASE"}, shortcutHint{"RB", "SYMBOLS"}, shortcutHint{"LT/RT", "CURSOR"},
-		shortcutHint{"MENU", "APPLY"}, shortcutHint{"B", "BACK"},
+		shortcutHint{m.pLabel("virtual_type"), "TYPE"}, shortcutHint{m.pLabel("virtual_delete"), "DEL"}, shortcutHint{m.pLabel("virtual_space"), "SPACE"},
+		shortcutHint{m.pLabel("virtual_case"), "CASE"}, shortcutHint{m.pLabel("virtual_symbols"), "SYMBOLS"}, shortcutHint{m.pLabel("text_caret_left") + "/" + m.pLabel("text_caret_right"), "CURSOR"},
+		shortcutHint{m.pLabel("virtual_apply"), "APPLY"}, shortcutHint{m.pLabel("virtual_cancel"), "BACK"},
 	}
 	if m.canOpenContextualHelp() {
-		hints = append(hints, shortcutHint{"VIEW", "HELP"})
+		hints = append(hints, shortcutHint{m.pLabel("virtual_help"), "HELP"})
 	}
 	return m.renderShortcutHints(hints...)
 }
 
-func (m Model) virtualTextKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+func (m Model) virtualTextKey(key routedKey) (tea.Model, tea.Cmd) {
 	if m.activeText() != nil {
 		return m.Update(key)
 	}
@@ -201,15 +200,15 @@ func (m Model) updateVirtualSearch(action gamepad.Action) (tea.Model, tea.Cmd) {
 	case gamepad.ActionConfirm:
 		switch key := keys[m.virtualKey]; key {
 		case "APPLY":
-			return m.virtualTextKey(specialKey(tea.KeyEnter))
+			return m.virtualTextKey(actionKey("text_accept"))
 		case "SPACE":
-			return m.virtualTextKey(textKey(" "))
+			return m.virtualTextKey(routedKey{raw: tea.Key{Text: " "}})
 		case "DEL":
-			return m.virtualTextKey(specialKey(tea.KeyBackspace))
+			return m.virtualTextKey(actionKey("text_delete_before"))
 		case "CLEAR":
-			return m.virtualTextKey(ctrlKey('u'))
+			return m.virtualTextKey(actionKey("text_clear"))
 		default:
-			return m.virtualTextKey(textKey(m.virtualLabel(key)))
+			return m.virtualTextKey(routedKey{raw: tea.Key{Text: m.virtualLabel(key)}})
 		}
 	case gamepad.ActionHideNonArcade: // LB: case
 		m.virtualUpper = !m.virtualUpper
@@ -219,22 +218,22 @@ func (m Model) updateVirtualSearch(action gamepad.Action) (tea.Model, tea.Cmd) {
 		m.virtualKey = 0
 		return m, nil
 	case gamepad.ActionToggleHints, gamepad.ActionPreviousLetter: // LT: caret
-		return m.virtualTextKey(specialKey(tea.KeyLeft))
+		return m.virtualTextKey(actionKey("text_left"))
 	case gamepad.ActionNextLetter: // RT: caret
-		return m.virtualTextKey(specialKey(tea.KeyRight))
+		return m.virtualTextKey(actionKey("text_right"))
 	case gamepad.ActionInfo: // X
-		return m.virtualTextKey(specialKey(tea.KeyBackspace))
+		return m.virtualTextKey(actionKey("text_delete_before"))
 	case gamepad.ActionCategories: // Y
-		return m.virtualTextKey(textKey(" "))
+		return m.virtualTextKey(routedKey{raw: tea.Key{Text: " "}})
 	case gamepad.ActionMenu:
-		return m.virtualTextKey(specialKey(tea.KeyEnter))
+		return m.virtualTextKey(actionKey("text_accept"))
 	case gamepad.ActionView:
 		if m.canOpenContextualHelp() {
-			return m.Update(specialKey(tea.KeyF1))
+			return m.Update(actionKey("contextual_help"))
 		}
 		return m, nil
 	case gamepad.ActionBack, gamepad.ActionSearch:
-		return m.virtualTextKey(specialKey(tea.KeyEscape))
+		return m.virtualTextKey(actionKey("text_cancel"))
 	default:
 		return m, nil
 	}
@@ -245,58 +244,33 @@ func (m Model) updateVirtualSearch(action gamepad.Action) (tea.Model, tea.Cmd) {
 func (m Model) updateControllerPhysicalSearch(action gamepad.Action) (tea.Model, tea.Cmd) {
 	switch action {
 	case gamepad.ActionConfirm, gamepad.ActionMenu:
-		return m.virtualTextKey(specialKey(tea.KeyEnter))
+		return m.virtualTextKey(actionKey("text_accept"))
 	case gamepad.ActionToggleHints, gamepad.ActionPreviousLetter:
-		return m.virtualTextKey(specialKey(tea.KeyLeft))
+		return m.virtualTextKey(actionKey("text_left"))
 	case gamepad.ActionNextLetter:
-		return m.virtualTextKey(specialKey(tea.KeyRight))
+		return m.virtualTextKey(actionKey("text_right"))
 	case gamepad.ActionBack:
-		return m.virtualTextKey(specialKey(tea.KeyEscape))
+		return m.virtualTextKey(actionKey("text_cancel"))
 	}
 	return m, nil
 }
 
 func (m Model) renderPhysicalSearchFooter() string {
 	return m.pickHints(
-		[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "CANCEL"}, {"CTRL+U", "CLEAR"}},
-		[]shortcutHint{{controllerSearchKey(), "KEYBOARD"}, {"A", "APPLY"}, {"B", "CANCEL"}},
+		[]shortcutHint{{m.acceptLabel(), "APPLY"}, {m.backLabel(), "CANCEL"}, {m.kLabel("text_clear"), "CLEAR"}},
+		[]shortcutHint{{m.pLabel("search"), "KEYBOARD"}, {m.pLabel("confirm"), "APPLY"}, {m.pLabel("back"), "CANCEL"}},
 	)
 }
 
-func (m Model) overlayTextKeyboard(content string, w, h, top, firstBody, footerHeight int) string {
+// The virtual keyboard intentionally takes focus at the center of the viewport.
+// Keeping its location predictable is more important than preserving a field or
+// artwork beneath the opaque rectangle. Never paint over the navigation footer.
+func (m Model) overlayTextKeyboard(content string, w, h, top, footerHeight int) string {
 	box := m.renderVirtualKeyboardBox()
-	boxHeight := lipgloss.Height(box)
-	// The framed viewport has one bottom gutter. Linux also reserves a top gutter.
-	footerStart := h - 1 - footerHeight
-	if top != 0 {
-		footerStart--
-	}
-	fieldRow := -1
-	rows := strings.Split(content, "\n")
-	for i := firstBody; i < min(len(rows), footerStart); i++ {
-		if strings.Contains(ansi.Strip(rows[i]), "▌") {
-			fieldRow = i
-			break
-		}
-	}
-	if fieldRow < 0 {
-		// Never cover an unidentified field or a footer.
+	bw, bh := lipgloss.Width(box), lipgloss.Height(box)
+	y := (h - bh) / 2
+	if bw > w || bh > h || y < top || y+bh > h-1-footerHeight {
 		return content
 	}
-	gap := 1
-	if m.searchMode || m.infoSearching {
-		gap = 2 // preserve the bottom border of the fixed search field
-	}
-	minY := fieldRow + gap
-	maxY := footerStart - boxHeight
-	if minY <= maxY {
-		y := min(max(minY, (h-boxHeight)/2), maxY)
-		return overlayAt(content, box, w, h, y)
-	}
-	// For a lower form field, use the space above it rather than hiding it.
-	// Leave its label visible directly above the editable value.
-	if fieldRow-1-boxHeight >= firstBody {
-		return overlayAt(content, box, w, h, fieldRow-1-boxHeight)
-	}
-	return content
+	return centerOverlay(content, box, w, h)
 }

@@ -170,3 +170,45 @@ func TestXInputRemappedChords(t *testing.T) {
 		}
 	}
 }
+
+func TestXInputVolumeHoldAndRelease(t *testing.T) {
+	var p xinputPad
+	var got []Action
+	now := time.Unix(100, 0)
+	sample := func(buttons uint16, ms int, accept bool) {
+		p.sample(xinputState{Buttons: buttons}, now.Add(time.Duration(ms)*time.Millisecond), accept, func(a Action) { got = append(got, a) })
+	}
+	sample(0, 0, true)
+	sample(0x20, 10, true)
+	sample(0x21, 20, true)
+	sample(0x21, 419, true)
+	sample(0x21, 420, true)
+	sample(0x21, 1520, true)
+	sample(1, 1530, true) // release View first: no source switch or navigation
+	sample(1, 2000, true)
+	sample(0, 2010, true)
+	sample(2, 2020, true)
+	sample(0, 2030, true)
+	sample(0x22, 2040, true)
+	sample(0x22, 2500, false)
+	sample(0x22, 3000, true)
+	sample(0, 3010, true)
+	want := []Action{ActionVolumeUp, ActionVolumeUp, ActionVolumeFastUp, ActionDown, ActionVolumeDown}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+}
+
+func TestXInputVolumeOpposingDirectionsAndStick(t *testing.T) {
+	var p xinputPad
+	var got []Action
+	now := time.Unix(100, 0)
+	emit := func(a Action) { got = append(got, a) }
+	for _, s := range []xinputState{{}, {Buttons: 0x20}, {Buttons: 0x23}, {Buttons: 0x20}, {}, {Buttons: 0x20, LY: 20000}, {}} {
+		p.sample(s, now, true, emit)
+		now = now.Add(20 * time.Millisecond)
+	}
+	if want := []Action{ActionUp, ActionView}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+}

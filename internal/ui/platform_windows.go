@@ -55,12 +55,7 @@ func importExampleSecondary() string {
 	return `C:\Games\**  ·  C:\Games\*.exe  ·  .lnk / Steam .url shortcuts`
 }
 func mamePathHint() string { return `mame.exe or C:\MAME\mame.exe` }
-func rotationHelp() string {
-	return "Ctrl+R / View+RT: Rotate focused display.\nRuntime only; Windows Display settings for recovery."
-}
-func controllerFontHint(line func(string, string) string) string {
-	return line("View + X / A", "Font Larger / Smaller")
-}
+
 func fontRecoveryHint() string {
 	return "Need at least %d × %d.\nReduce font: Ctrl+- or View+A.\nOr enlarge the window."
 }
@@ -79,5 +74,7 @@ func executableHint() string { return `C:\Games\Example\Game.exe` }
 func nativeFontZoom(increase bool) (bool, error) { return true, winhost.ZoomFont(increase) }
 
 func platformRotateDisplay() error { return winhost.RotateDisplay() }
+
+func platformAdjustVolume(delta int) (int, error) { return winhost.AdjustVolume(delta) }
 
 func nativeToggleFullscreen() error { return winhost.ToggleFullscreen() }

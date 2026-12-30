@@ -112,7 +112,7 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 		bodyH := availableBodyHeight(contentHeight, top, 12, header, tabs, footer)
 		parts = []string{header, tabs, m.renderGameImport(contentWidth, bodyH), footer}
 	case screenAppearance:
-		footer := finishFooter(m.pickHints([]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "BACK"}, {"I", "HELP"}}, []shortcutHint{{"A", "APPLY"}, {"B", "BACK"}, {"X", "HELP"}}))
+		footer := finishFooter(m.pickHints([]shortcutHint{{m.acceptLabel(), "APPLY"}, {m.backLabel(), "BACK"}, {m.kLabel("open_help"), "HELP"}}, []shortcutHint{{m.pLabel("confirm"), "APPLY"}, {m.pLabel("back"), "BACK"}, {m.helpPadLabel(), "HELP"}}))
 		bodyH := availableBodyHeight(contentHeight, top, 12, header, tabs, footer)
 		parts = []string{header, tabs, m.renderAppearance(contentWidth, bodyH), footer}
 	case screenGuide:
@@ -165,16 +165,13 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 	}
 
 	if m.virtualSearch && m.activeText() != nil {
-		// Search retains its existing field position. Form editors use the
-		// actual rendered field row; the overlay never covers that row or the footer.
-		firstBody := top + lipgloss.Height(header) + lipgloss.Height(tabs)
-		content = m.overlayTextKeyboard(content, w, h, top, firstBody, lipgloss.Height(parts[len(parts)-1]))
+		content = m.overlayTextKeyboard(content, w, h, top, lipgloss.Height(parts[len(parts)-1]))
 	}
 	if m.exitPending {
 		content = m.renderExit(content, w, h)
 	} else if m.screen == screenLibrary && m.playlistRemovePending {
 		content = m.renderPlaylistRemoval(content, w, h)
-	} else if !m.searchMode && !m.infoSearching && !m.virtualSearch {
+	} else if !m.confirmationPending() && !m.searchMode && !m.infoSearching && !m.virtualSearch {
 		content = m.renderThemeNotice(content, w, lipgloss.Height(parts[len(parts)-1]))
 	}
 	v := tea.NewView(content)
@@ -705,15 +702,15 @@ func (m Model) renderCategoryBox(height int) string {
 
 func (m Model) renderCategoriesFooter(width int) string {
 	if m.controllerHints {
-		hints := []shortcutHint{{"A", "APPLY"}, {"B", "BACK"}}
-		if key := controllerSetupKey(); key != "" {
+		hints := []shortcutHint{{m.pLabel("confirm"), "APPLY"}, {m.pLabel("back"), "BACK"}}
+		if key := m.pLabel("open_setup"); key != "" {
 			hints = append(hints, shortcutHint{key, "SETUP"})
 		}
-		return m.renderShortcutHints(append(hints, shortcutHint{"X", "HELP"})...)
+		return m.renderShortcutHints(append(hints, shortcutHint{m.helpPadLabel(), "HELP"})...)
 	}
 	return m.renderShortcutHintsFit(width,
-		[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "BACK"}, {"S", "SETUP"}, {"I", "HELP"}},
-		[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "BACK"}, {"I", "HELP"}},
+		[]shortcutHint{{m.acceptLabel(), "APPLY"}, {m.backLabel(), "BACK"}, {m.kLabel("open_setup"), "SETUP"}, {m.kLabel("open_help"), "HELP"}},
+		[]shortcutHint{{m.acceptLabel(), "APPLY"}, {m.backLabel(), "BACK"}, {m.kLabel("open_help"), "HELP"}},
 	)
 }
 
@@ -915,7 +912,7 @@ func (m Model) renderListItems(width, height int, items []library.Game) string {
 			if m.source == library.SourcePlaylists {
 				empty = "PLAYLIST EMPTY · USE P IN ARCADE OR GAMES"
 				if m.controllerHints {
-					empty = "PLAYLIST EMPTY · USE " + controllerPlaylistSaveKey() + " IN ARCADE OR GAMES"
+					empty = "PLAYLIST EMPTY · USE " + m.pLabel("save_to_playlist") + " IN ARCADE OR GAMES"
 				}
 			}
 			b.WriteString(
@@ -1025,37 +1022,37 @@ func (m Model) renderFooter(width int) string {
 	}
 
 	if m.controllerHints {
-		full := []shortcutHint{{"A", "PLAY"}}
+		full := []shortcutHint{{m.pLabel("confirm"), "PLAY"}}
 		if m.source == library.SourceArcade {
-			full = append(full, shortcutHint{controllerCategoryKey(), "CATEGORIES"})
+			full = append(full, shortcutHint{m.pLabel("categories"), "CATEGORIES"})
 		}
-		full = append(full, shortcutHint{controllerSearchKey(), "SEARCH"})
+		full = append(full, shortcutHint{m.pLabel("search"), "SEARCH"})
 		if m.source == library.SourcePlaylists {
-			full = append(full, shortcutHint{"LB", "REMOVE"}, shortcutHint{"B", m.libraryBackLabel()})
+			full = append(full, shortcutHint{m.pLabel("remove_playlist_item"), "REMOVE"}, shortcutHint{m.pLabel("back"), m.libraryBackLabel()})
 		}
-		full = append(full, shortcutHint{"VIEW", "SOURCE"})
-		if key := controllerSetupKey(); m.source != library.SourcePlaylists && key != "" {
+		full = append(full, shortcutHint{m.pLabel("cycle_source"), "SOURCE"})
+		if key := m.pLabel("open_setup"); m.source != library.SourcePlaylists && key != "" {
 			full = append(full, shortcutHint{key, "SETUP"})
 		}
-		full = append(full, shortcutHint{"X", "HELP"}, shortcutHint{"VIEW+MENU", "QUIT"})
+		full = append(full, shortcutHint{m.helpPadLabel(), "HELP"}, shortcutHint{m.pLabel("quit"), "QUIT"})
 		return m.renderShortcutHints(full...)
 	}
 
 	// Screen-specific actions first, then source navigation, then global
 	// INFO/QUIT. Keep this order across all three library sources.
-	full := []shortcutHint{{"ENTER", "PLAY"}}
+	full := []shortcutHint{{m.acceptLabel(), "PLAY"}}
 	if m.source == library.SourceArcade {
-		full = append(full, shortcutHint{"C", "CATEGORIES"})
+		full = append(full, shortcutHint{m.kLabel("categories"), "CATEGORIES"})
 	}
-	full = append(full, shortcutHint{"/", "SEARCH"})
+	full = append(full, shortcutHint{m.kLabel("search"), "SEARCH"})
 	if m.source == library.SourcePlaylists {
-		full = append(full, shortcutHint{"D", "REMOVE"}, shortcutHint{"ESC", m.libraryBackLabel()})
+		full = append(full, shortcutHint{m.kLabel("remove_playlist_item"), "REMOVE"}, shortcutHint{m.backLabel(), m.libraryBackLabel()})
 	}
-	full = append(full, shortcutHint{"TAB", "SOURCE"})
+	full = append(full, shortcutHint{m.kLabel("cycle_source"), "SOURCE"})
 	if m.source != library.SourcePlaylists {
-		full = append(full, shortcutHint{"S", "SETUP"})
+		full = append(full, shortcutHint{m.kLabel("open_setup"), "SETUP"})
 	}
-	full = append(full, shortcutHint{"I", "HELP"}, shortcutHint{"Q", "QUIT"})
+	full = append(full, shortcutHint{m.kLabel("open_help"), "HELP"}, shortcutHint{m.kLabel("quit"), "QUIT"})
 	return m.renderShortcutHints(full...)
 }
 
@@ -1325,25 +1322,25 @@ func (m Model) renderSetupFooter(width int) string {
 	}
 	if m.controllerHints {
 		if m.setupEditing {
-			return m.renderShortcutHints(shortcutHint{"A", "KEYBOARD"}, shortcutHint{"MENU", "APPLY"}, shortcutHint{"B", "CANCEL"}, shortcutHint{"X", "HELP"})
+			return m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "KEYBOARD"}, shortcutHint{"MENU", "APPLY"}, shortcutHint{m.pLabel("back"), "CANCEL"}, shortcutHint{m.helpPadLabel(), "HELP"})
 		}
 		if m.setupField >= setupFieldAddGame {
-			return m.renderShortcutHints(shortcutHint{"A", "SELECT"}, shortcutHint{"B", "BACK"}, shortcutHint{"X", "HELP"})
+			return m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "SELECT"}, shortcutHint{m.pLabel("back"), "BACK"}, shortcutHint{m.helpPadLabel(), "HELP"})
 		}
-		return m.renderShortcutHints(shortcutHint{"A", "EDIT"}, shortcutHint{"MENU", "SAVE"}, shortcutHint{"Y", "REFRESH"}, shortcutHint{"B", "BACK"}, shortcutHint{"X", "HELP"})
+		return m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "EDIT"}, shortcutHint{m.pLabel("save_configuration"), "SAVE"}, shortcutHint{m.pLabel("refresh_arcade"), "REFRESH"}, shortcutHint{m.pLabel("back"), "BACK"}, shortcutHint{m.helpPadLabel(), "HELP"})
 	}
 	if m.setupEditing {
 		return m.renderShortcutHintsFit(width,
-			[]shortcutHint{{"ENTER", "APPLY"}, {"CTRL+S", "SAVE"}, {"CTRL+SHIFT+V", "PASTE"}, {"ESC", "CANCEL"}, {"CTRL+K", "HELP"}},
-			[]shortcutHint{{"ENTER", "APPLY"}, {"ESC", "CANCEL"}, {"CTRL+K", "HELP"}},
+			[]shortcutHint{{m.acceptLabel(), "APPLY"}, {m.kLabel("save_configuration"), "SAVE"}, {"CTRL+SHIFT+V", "PASTE"}, {m.backLabel(), "CANCEL"}, {m.kLabel("contextual_help"), "HELP"}},
+			[]shortcutHint{{m.acceptLabel(), "APPLY"}, {m.backLabel(), "CANCEL"}, {m.kLabel("contextual_help"), "HELP"}},
 		)
 	}
 	if m.setupField >= setupFieldAddGame {
 		return m.renderShortcutHints(
-			shortcutHint{"ENTER", "SELECT"}, shortcutHint{"ESC", "BACK"}, shortcutHint{"I", "HELP"},
+			shortcutHint{m.acceptLabel(), "SELECT"}, shortcutHint{m.backLabel(), "BACK"}, shortcutHint{m.kLabel("open_help"), "HELP"},
 		)
 	}
-	return m.renderShortcutHints(shortcutHint{"ENTER", "EDIT"}, shortcutHint{"CTRL+S", "SAVE"}, shortcutHint{"R", "REFRESH"}, shortcutHint{"ESC", "BACK"}, shortcutHint{"I", "HELP"})
+	return m.renderShortcutHints(shortcutHint{m.acceptLabel(), "EDIT"}, shortcutHint{m.kLabel("save_configuration"), "SAVE"}, shortcutHint{m.kLabel("refresh_arcade"), "REFRESH"}, shortcutHint{m.backLabel(), "BACK"}, shortcutHint{m.kLabel("open_help"), "HELP"})
 }
 
 func (m Model) renderInfoFooter(width int) string {
@@ -1355,27 +1352,27 @@ func (m Model) renderInfoFooter(width int) string {
 		if m.infoSearching {
 			return m.renderPhysicalSearchFooter()
 		}
-		hints := []shortcutHint{{"↑↓", "SCROLL"}, {controllerSearchKey(), "SEARCH"}, {"B", back}}
-		if controllerGuideKey() != "" {
-			hints = append(hints, shortcutHint{controllerGuideKey(), "GUIDE"})
+		hints := []shortcutHint{{m.directionLabel(false), "SCROLL"}, {m.pLabel("search"), "SEARCH"}, {m.pLabel("back"), back}}
+		if m.pLabel("open_guide") != "" {
+			hints = append(hints, shortcutHint{m.pLabel("open_guide"), "GUIDE"})
 		}
 		if !m.contextualHelpActive() {
-			if key := controllerSetupKey(); key != "" {
+			if key := m.pLabel("open_setup"); key != "" {
 				hints = append(hints, shortcutHint{key, "SETUP"})
 			}
-			hints = append(hints, shortcutHint{controllerAboutKey(), "ABOUT"})
+			hints = append(hints, shortcutHint{m.pLabel("open_about"), "ABOUT"})
 		}
 		return m.renderShortcutHints(hints...)
 	}
 	if m.infoSearching {
-		return m.renderShortcutHints(shortcutHint{"ENTER", "DONE"}, shortcutHint{"ESC", "CANCEL"}, shortcutHint{"CTRL+U", "CLEAR"})
+		return m.renderShortcutHints(shortcutHint{m.acceptLabel(), "DONE"}, shortcutHint{m.backLabel(), "CANCEL"}, shortcutHint{m.kLabel("text_clear"), "CLEAR"})
 	}
 	if m.contextualHelpActive() {
-		return m.renderShortcutHints(shortcutHint{"↑↓", "SCROLL"}, shortcutHint{"/", "SEARCH"}, shortcutHint{"G", "GUIDE"}, shortcutHint{"ESC", back})
+		return m.renderShortcutHints(shortcutHint{m.directionLabel(false), "SCROLL"}, shortcutHint{m.kLabel("search"), "SEARCH"}, shortcutHint{m.kLabel("open_guide"), "GUIDE"}, shortcutHint{m.backLabel(), back})
 	}
 	return m.renderShortcutHints(
-		shortcutHint{"↑↓", "SCROLL"}, shortcutHint{"/", "SEARCH"}, shortcutHint{"G", "GUIDE"}, shortcutHint{"ESC", back},
-		shortcutHint{"S", "SETUP"}, shortcutHint{"O", "ABOUT"},
+		shortcutHint{m.directionLabel(false), "SCROLL"}, shortcutHint{m.kLabel("search"), "SEARCH"}, shortcutHint{m.kLabel("open_guide"), "GUIDE"}, shortcutHint{m.backLabel(), back},
+		shortcutHint{m.kLabel("open_setup"), "SETUP"}, shortcutHint{m.kLabel("open_about"), "ABOUT"},
 	)
 }
 
@@ -1392,9 +1389,6 @@ func (m Model) renderCredits(width, height int) string {
 	accent := lipgloss.NewStyle().
 		Foreground(t.Accent).
 		Bold(true)
-
-	accent2 := lipgloss.NewStyle().
-		Foreground(t.Accent2)
 
 	muted := lipgloss.NewStyle().
 		Foreground(t.Muted)
@@ -1414,77 +1408,18 @@ func (m Model) renderCredits(width, height int) string {
 		1,
 	)
 
-	artRaw := creditsBBSArt()
-	artW := lipgloss.Width(artRaw)
 	innerW := max(44, width-6)
-
-	body := accent.Render("ABOUT") +
-		"\n\n"
-
-	// Credits is its own screen now. On wide terminals, copy and BBS artwork
-	// share one row so the page stays compact and the art lives on the right.
-	const minCopyW = 42
-	const creditGap = 7
-
-	if innerW >= minCopyW+creditGap+artW && lipgloss.Height(artRaw)+2 <= height-4 {
-		copyW := innerW -
-			creditGap -
-			artW
-
-		copyBlock := lipgloss.NewStyle().
-			Width(copyW).
-			Render(
-				muted.Render(creditsText),
-			)
-
-		artBlock := lipgloss.NewStyle().
-			Width(artW).
-			Align(lipgloss.Left).
-			Render(
-				accent2.Render(artRaw),
-			)
-
-		body += lipgloss.JoinHorizontal(
-			lipgloss.Top,
-			copyBlock,
-			strings.Repeat(
-				" ",
-				creditGap,
-			),
-			artBlock,
-		)
-	} else {
-		copyText := muted.Render(creditsText)
-		gap := "\n\n"
-		roomierCopy := muted.Render(strings.ReplaceAll(creditsText, "\n\n", "\n\n\n"))
-		if lipgloss.Height(body+roomierCopy+"\n\n\n"+artRaw) <= height-4 {
-			copyText = roomierCopy
-			gap = "\n\n\n"
-		}
-		body += copyText
-
-		if artW <= innerW && lipgloss.Height(body+gap+artRaw) <= height-4 {
-			body += gap
-			body += lipgloss.NewStyle().
-				Width(innerW).
-				Align(lipgloss.Center).
-				Render(
-					accent2.Render(
-						artRaw,
-					),
-				)
-		}
-	}
+	body := accent.Render("ABOUT") + "\n\n" + muted.Render(creditsText)
 
 	return panel.Render(compactBody(body, innerW, height-4))
 }
 
 func (m Model) renderCreditsFooter(width int) string {
 	if m.controllerHints {
-		return m.renderShortcutHints(shortcutHint{"B", "BACK"}, shortcutHint{"X", "HELP"})
+		return m.renderShortcutHints(shortcutHint{m.pLabel("back"), "BACK"}, shortcutHint{m.helpPadLabel(), "HELP"})
 	}
 	return m.renderShortcutHints(
-		shortcutHint{"ESC", "BACK"}, shortcutHint{"I", "HELP"},
+		shortcutHint{m.backLabel(), "BACK"}, shortcutHint{m.kLabel("open_help"), "HELP"},
 	)
 }
 
