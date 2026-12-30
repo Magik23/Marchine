@@ -180,6 +180,10 @@ func TestControllerImportAndPlaylistWorkflow(t *testing.T) {
 	controllerSend(&m, gamepad.ActionConfirm)
 	vkType(t, &m, path)
 	controllerSend(&m, gamepad.ActionMenu)
+	if m.importEditing || m.virtualSearch || m.importPattern != path {
+		t.Fatal("path acceptance did not return to selection")
+	}
+	controllerSend(&m, gamepad.ActionConfirm)
 	if m.screen != screenGameImportPreview || len(m.importCandidates) != 1 {
 		t.Fatalf("import preview failed: %s", m.status)
 	}
@@ -324,6 +328,7 @@ func TestControllerFooterModesAndVirtualFieldGeometry(t *testing.T) {
 						v.controllerHints = controller
 						v.setupField, v.setupEditing = field, screen == screenSetup
 						v.gameField, v.gameEditing = field, screen == screenGameEditor
+						v.importEditing = screen == screenGameImportPath
 						if !v.openVirtualText() {
 							t.Fatalf("no keyboard for screen %v", screen)
 						}

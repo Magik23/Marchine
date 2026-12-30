@@ -56,6 +56,7 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 		}
 		v := tea.NewView(content)
 		v.AltScreen = true
+		v.KeyboardEnhancements.ReportEventTypes = true
 		return configurePlatformView(v, m.theme, m.cfg.WindowsBackground)
 	}
 
@@ -176,6 +177,7 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 	}
 	v := tea.NewView(content)
 	v.AltScreen = true
+	v.KeyboardEnhancements.ReportEventTypes = true
 	return configurePlatformView(v, m.theme, m.cfg.WindowsBackground)
 }
 
@@ -1322,7 +1324,7 @@ func (m Model) renderSetupFooter(width int) string {
 	}
 	if m.controllerHints {
 		if m.setupEditing {
-			return m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "KEYBOARD"}, shortcutHint{"MENU", "APPLY"}, shortcutHint{m.pLabel("back"), "CANCEL"}, shortcutHint{m.helpPadLabel(), "HELP"})
+			return m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "KEYBOARD"}, shortcutHint{m.pLabel("text_toggle_hints"), "HINTS"}, shortcutHint{m.pLabel("text_apply"), "APPLY"}, shortcutHint{m.pLabel("back"), "CANCEL"}, shortcutHint{m.helpPadLabel(), "HELP"})
 		}
 		if m.setupField >= setupFieldAddGame {
 			return m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "SELECT"}, shortcutHint{m.pLabel("back"), "BACK"}, shortcutHint{m.helpPadLabel(), "HELP"})
@@ -1331,8 +1333,8 @@ func (m Model) renderSetupFooter(width int) string {
 	}
 	if m.setupEditing {
 		return m.renderShortcutHintsFit(width,
-			[]shortcutHint{{m.acceptLabel(), "APPLY"}, {m.kLabel("save_configuration"), "SAVE"}, {"CTRL+SHIFT+V", "PASTE"}, {m.backLabel(), "CANCEL"}, {m.kLabel("contextual_help"), "HELP"}},
-			[]shortcutHint{{m.acceptLabel(), "APPLY"}, {m.backLabel(), "CANCEL"}, {m.kLabel("contextual_help"), "HELP"}},
+			[]shortcutHint{{m.acceptLabel(), "APPLY"}, {m.kLabel("save_configuration"), "SAVE"}, {"CTRL+SHIFT+V", "PASTE"}, {m.backLabel(), "CANCEL"}, {m.kLabel("text_toggle_hints"), "HINTS"}, {m.kLabel("contextual_help"), "HELP"}},
+			[]shortcutHint{{m.acceptLabel(), "APPLY"}, {m.kLabel("save_configuration"), "SAVE"}, {m.backLabel(), "CANCEL"}, {m.kLabel("text_toggle_hints"), "HINTS"}, {m.kLabel("contextual_help"), "HELP"}},
 		)
 	}
 	if m.setupField >= setupFieldAddGame {
@@ -1393,7 +1395,7 @@ func (m Model) renderCredits(width, height int) string {
 	muted := lipgloss.NewStyle().
 		Foreground(t.Muted)
 
-	creditsText := "MARCHINE — Game Machinery.\nTerminal-native game launcher.\n\nCreated and developed by Pierre Dionne.\nAn Albenoir Studio project.\n\nCopyright © 2026 Pierre Dionne (Albenoir Studio).\n\nReleased under GNU GPLv3.\n\ngithub.com/Magik23/Marchine\n\nCREDITS\nArcade metadata: CatVer 0.289\nAntoPISA / progetto-SNAPS\nwww.progettosnaps.net"
+	creditsText := "MARCHINE — Game Machinery.\nTerminal-native game launcher.\n\nCreated and developed by Pierre Dionne.\nAn Albenoir Studio project.\n\nCopyright © 2026 Pierre Dionne (Albenoir Studio).\n\nLicense: GNU GPLv3.\nDownload: itch.io (project URL pending)\nSource: github.com/Magik23/Marchine\n\nCREDITS\nArcade metadata: CatVer 0.289\nAntoPISA / progetto-SNAPS\nwww.progettosnaps.net"
 
 	studioLink := lipgloss.NewStyle().
 		Foreground(t.Accent2).

@@ -78,7 +78,7 @@ func TestResponsiveScreens(t *testing.T) {
 					{screenPlaylistSave, []string{"SAVE TO PLAYLIST", "List 079", "ENTER ADD"}, nil},
 					{screenGamePicker, []string{"Game 079", "Y YES", "REMOVE"}, func(m *Model) { m.gameDeletePending = true }},
 					{screenGameEditor, []string{"WORKING DIRECTORY", "TAIL", "CTRL+S SAVE"}, nil},
-					{screenGameImportPath, []string{"PATH OR PATTERN", "TAIL", "ENTER PREVIEW"}, nil},
+					{screenGameImportPath, []string{"PATH OR PATTERN", "TAIL", "ENTER EDIT"}, nil},
 					{screenGameImportPreview, []string{"Game 079", "80/80", "IMPORT 1 SELECTED", "Y YES"}, func(m *Model) { m.importConfirm = true }},
 				}
 				for i, tc := range cases {

@@ -29,7 +29,8 @@ before ordinary Back. Navigate with Up/Down, Left/Right for pages, or
 PgUp/PgDn/Home/End. The legacy Linux triggers also page HELP.
 
 F switches the session's keyboard/controller footer hints; Windows LT does
-the same outside text entry and confirmations. The open controller virtual
+the same outside text entry and confirmations. F6 or controller View switches
+the footer during physical text editing. The open controller virtual
 keyboard always displays its local controls. The full platform-specific
 reference remains in HELP rather than in every compact footer.
 

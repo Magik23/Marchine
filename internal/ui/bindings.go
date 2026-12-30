@@ -45,13 +45,14 @@ const (
 	bindExit
 	bindOpenPlaylist // controller-only context; keyboard uses bindLibrary
 	bindVirtual
+	bindImportPath // selected path/preview, with no active text
 )
 const (
 	bindOrdinary = bindLibrary | bindPlaylists | bindCategories | bindInfo | bindGuide | bindCredits | bindAppearance | bindSetup
-	bindNested   = bindGamePicker | bindGameEditor | bindImportPreview | bindPlaylistSave
+	bindNested   = bindGamePicker | bindGameEditor | bindImportPath | bindImportPreview | bindPlaylistSave
 	bindBrowse   = bindOrdinary | bindNested
 	bindText     = bindSetupText | bindGameText | bindImportText | bindPlaylistText | bindSearchText | bindInfoText
-	bindForms    = bindSetup | bindGamePicker | bindGameEditor | bindImportPreview | bindPlaylistSave
+	bindForms    = bindSetup | bindGamePicker | bindGameEditor | bindImportPath | bindImportPreview | bindPlaylistSave
 	bindLists    = bindBrowse &^ bindCredits
 	bindAll      = bindBrowse | bindText | bindConfirm | bindExit
 )
@@ -93,8 +94,8 @@ func keyboardDefaults(windows bool) []bindingDef {
 		kb("navigate_right", bindInfo|bindGuide|bindAppearance, "right"),
 		kb("page_up", bindLibrary|bindInfo|bindGuide|bindImportPreview, "pgup"),
 		kb("page_down", bindLibrary|bindInfo|bindGuide|bindImportPreview, "pgdown"),
-		kb("first", bindLists&^(bindSetup|bindGameEditor|bindAppearance), "home"),
-		kb("last", bindLists&^(bindSetup|bindGameEditor|bindAppearance), "end"),
+		kb("first", bindLists&^(bindSetup|bindGameEditor|bindAppearance|bindImportPath), "home"),
+		kb("last", bindLists&^(bindSetup|bindGameEditor|bindAppearance|bindImportPath), "end"),
 		kb("previous_field", bindForms|bindPlaylists|bindAppearance, "shift+tab"),
 		kb("next_field", bindForms|bindAppearance, "tab"),
 		kb("confirm", bindLists&^bindInfo, "enter"),
@@ -113,11 +114,12 @@ func keyboardDefaults(windows bool) []bindingDef {
 		kb("delete_playlist", bindPlaylists, "d shift+d"),
 		kb("remove_all_games", bindGamePicker, "a shift+a"),
 		kb("save_configuration", bindSetup|bindGameEditor|bindSetupText|bindGameText, "ctrl+s"),
-		kb("manual_game", bindImportText, "ctrl+n"),
+		kb("manual_game", bindImportPath|bindImportText, "ctrl+n"),
 		kb("toggle_candidate", bindImportPreview, "space"),
 		kb("select_all_candidates", bindImportPreview, "a"),
 		kb("select_no_candidates", bindImportPreview, "n"),
 		kb("import_candidates", bindImportPreview, "i ctrl+s"),
+		fixed("text_toggle_hints", bindText, "f6"),
 		fixed("text_accept", bindText, "enter"),
 		fixed("text_cancel", bindText, "esc"),
 		fixed("text_left", bindText, "left"),
@@ -137,8 +139,7 @@ func keyboardDefaults(windows bool) []bindingDef {
 		fixed("exit_accept", bindExit, "enter"),
 	}
 	if windows {
-		d = append(d, kb("rotate_display", bindBrowse|bindText, "ctrl+r"),
-			kb("volume_up", bindAll, "ctrl+up"), kb("volume_down", bindAll, "ctrl+down"))
+		d = append(d, kb("rotate_display", bindBrowse|bindText, "ctrl+r"))
 	}
 	return d
 }
@@ -158,8 +159,8 @@ func padBinding(id actionID, scope bindingScope, a gamepad.Action, control strin
 }
 
 func controllerDefaults(windows bool) []padDef {
-	// Directions, confirmation, Back, release-sensitive View/Menu and
-	// accelerated volume remain protected. The registry maps configurable
+	// Directions, confirmation, Back and release-sensitive View/Menu
+	// remain protected. The registry maps configurable
 	// contextual gestures only AFTER native chord consumption and rearming.
 	const ordinary = bindOrdinary
 	const active = bindBrowse | bindText
@@ -185,7 +186,7 @@ func controllerDefaults(windows bool) []padDef {
 		padBinding("select_no_candidates", bindImportPreview, gamepad.ActionTheme, "rb", false),
 		padBinding("import_candidates", bindImportPreview, gamepad.ActionMenu, "menu", true),
 		padBinding("save_configuration", bindSetup|bindGameEditor, gamepad.ActionMenu, "menu", true),
-		padBinding("manual_game", bindImportText, gamepad.ActionMenu, "menu", true),
+		padBinding("manual_game", bindImportPath, gamepad.ActionMenu, "menu", true),
 		padBinding("remove_all_games", bindGamePicker, gamepad.ActionMenu, "menu", true),
 	}
 	d = append(d,
@@ -198,6 +199,7 @@ func controllerDefaults(windows bool) []padDef {
 		padBinding("virtual_apply", bindVirtual, gamepad.ActionMenu, "menu", true),
 		padBinding("virtual_help", bindVirtual, gamepad.ActionView, "view", true),
 		padBinding("text_apply", bindText, gamepad.ActionMenu, "menu", true),
+		padBinding("text_toggle_hints", bindText, gamepad.ActionView, "view", true),
 	)
 	left, right := gamepad.ActionPreviousLetter, gamepad.ActionNextLetter
 	if windows {
@@ -216,8 +218,6 @@ func controllerDefaults(windows bool) []padDef {
 			padBinding("open_appearance", ordinary, gamepad.ActionThemeSelector, "view+rb", false),
 			padBinding("toggle_fullscreen", bindAll, gamepad.ActionToggleFullscreen, "view+lt", true),
 			padBinding("rotate_display", active, gamepad.ActionRotateDisplay, "view+rt", true),
-			padBinding("volume_up", bindAll, gamepad.ActionVolumeUp, "view+dpad_up", true),
-			padBinding("volume_down", bindAll, gamepad.ActionVolumeDown, "view+dpad_down", true),
 			padBinding("toggle_hints", bindBrowse, gamepad.ActionToggleHints, "lt", false),
 			padBinding("search", bindLibrary|bindInfo|bindSearchText|bindInfoText, gamepad.ActionFaceY, "y", false),
 			padBinding("categories", bindLibrary|bindCategories, gamepad.ActionRightTrigger, "rt", false),
@@ -301,27 +301,6 @@ func (r *bindingRegistry) keyboardAction(s bindingScope, raw string) actionID {
 		}
 	}
 	return ""
-}
-
-// Releases can be delivered with or without modifier state. Reset keyboard
-// volume acceleration only for the effective volume gesture or its modifier.
-func (r *bindingRegistry) volumeRelease(raw string) bool {
-	key := normalizeKey(raw)
-	for _, d := range r.Keyboard {
-		if d.ID != "volume_up" && d.ID != "volume_down" {
-			continue
-		}
-		for _, binding := range r.keys(d) {
-			if key == binding {
-				return true
-			}
-			parts := strings.Split(binding, "+")
-			if len(parts) > 1 && (key == parts[0] || key == parts[len(parts)-1]) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func (r *bindingRegistry) controllerControl(d padDef) string {
@@ -550,7 +529,7 @@ func scopeDescription(scope bindingScope) string {
 		s bindingScope
 		n string
 	}{
-		{bindLibrary, "library"}, {bindOpenPlaylist, "open playlist"}, {bindPlaylists, "playlist manager"}, {bindCategories, "categories"}, {bindInfo, "HELP"}, {bindGuide, "GUIDE"}, {bindCredits, "ABOUT"}, {bindAppearance, "APPEARANCE"}, {bindSetup, "SETUP"}, {bindGamePicker, "game picker"}, {bindGameEditor, "game editor"}, {bindImportPreview, "import preview"}, {bindPlaylistSave, "playlist save picker"}, {bindSetupText, "setup field"}, {bindGameText, "game field"}, {bindImportText, "import path"}, {bindPlaylistText, "playlist name"}, {bindSearchText, "library search"}, {bindInfoText, "HELP search"}, {bindConfirm, "confirmations"}, {bindExit, "exit dialog"}, {bindVirtual, "virtual keyboard"},
+		{bindLibrary, "library"}, {bindOpenPlaylist, "open playlist"}, {bindPlaylists, "playlist manager"}, {bindCategories, "categories"}, {bindInfo, "HELP"}, {bindGuide, "GUIDE"}, {bindCredits, "ABOUT"}, {bindAppearance, "APPEARANCE"}, {bindSetup, "SETUP"}, {bindGamePicker, "game picker"}, {bindGameEditor, "game editor"}, {bindImportPath, "import path selection"}, {bindImportPreview, "import preview"}, {bindPlaylistSave, "playlist save picker"}, {bindSetupText, "setup field"}, {bindGameText, "game field"}, {bindImportText, "import path"}, {bindPlaylistText, "playlist name"}, {bindSearchText, "library search"}, {bindInfoText, "HELP search"}, {bindConfirm, "confirmations"}, {bindExit, "exit dialog"}, {bindVirtual, "virtual keyboard"},
 	} {
 		if scope&pair.s != 0 {
 			names = append(names, pair.n)
@@ -726,7 +705,10 @@ func (m Model) bindingScope() bindingScope {
 	case screenGamePicker:
 		return bindGamePicker
 	case screenGameImportPath:
-		return bindImportText
+		if m.importEditing {
+			return bindImportText
+		}
+		return bindImportPath
 	case screenGameImportPreview:
 		return bindImportPreview
 	case screenPlaylistName:

@@ -42,3 +42,33 @@ func TestCenteredWindowPosition(t *testing.T) {
 		t.Fatal("oversized window must remain native-managed")
 	}
 }
+
+func TestRotationCenterRequiresStableRestoredGeometry(t *testing.T) {
+	var s rotationCenterSample
+	work := [4]int32{-1080, 0, 0, 1880}
+	rect := [4]int32{-1070, 10, -170, 710}
+	if _, _, settled, _ := s.observe(work, rect); settled {
+		t.Fatal("unstable first sample")
+	}
+	rect[1], rect[3] = 20, 720
+	if _, _, settled, _ := s.observe(work, rect); settled {
+		t.Fatal("moving window should reset sampling")
+	}
+	x, y, settled, move := s.observe(work, rect)
+	if !settled || !move || x != -990 || y != 590 {
+		t.Fatalf("unexpected center: %d %d %v %v", x, y, settled, move)
+	}
+	centered := [4]int32{x, y, x + 900, y + 700}
+	s.observe(work, centered)
+	if _, _, settled, move := s.observe(work, centered); !settled || move {
+		t.Fatal("redundant move")
+	}
+	oversized := [4]int32{-1200, 0, 100, 500}
+	s.observe(work, oversized)
+	if _, _, settled, move := s.observe(work, oversized); !settled || move {
+		t.Fatal("must never move oversized restore")
+	}
+	if !coversMonitor([4]int32{-1081, -1, 1, 1921}, [4]int32{-1080, 0, 0, 1920}) || coversMonitor(centered, [4]int32{-1080, 0, 0, 1920}) {
+		t.Fatal("fullscreen guard")
+	}
+}

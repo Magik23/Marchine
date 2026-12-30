@@ -514,9 +514,9 @@ func (m Model) renderPlaylistFooter(width int) string {
 			return m.renderVirtualSearchFooter()
 		}
 		if m.controllerHints {
-			return m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "KEYBOARD"}, shortcutHint{"MENU", "SAVE"}, shortcutHint{m.pLabel("back"), "CANCEL"}, shortcutHint{m.helpPadLabel(), "HELP"})
+			return m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "KEYBOARD"}, shortcutHint{m.pLabel("text_toggle_hints"), "HINTS"}, shortcutHint{m.pLabel("text_apply"), "SAVE"}, shortcutHint{m.pLabel("back"), "CANCEL"}, shortcutHint{m.helpPadLabel(), "HELP"})
 		}
-		return m.renderShortcutHints(shortcutHint{m.acceptLabel(), "SAVE"}, shortcutHint{m.backLabel(), "CANCEL"}, shortcutHint{m.kLabel("contextual_help"), "HELP"})
+		return m.renderShortcutHints(shortcutHint{m.acceptLabel(), "SAVE"}, shortcutHint{m.backLabel(), "CANCEL"}, shortcutHint{m.kLabel("text_toggle_hints"), "HINTS"}, shortcutHint{m.kLabel("contextual_help"), "HELP"})
 	case screenPlaylistSave:
 		return m.pickHints([]shortcutHint{{m.acceptLabel(), "ADD"}, {m.backLabel(), "CANCEL"}, {m.kLabel("open_help"), "HELP"}}, []shortcutHint{{m.pLabel("confirm"), "ADD"}, {m.pLabel("back"), "CANCEL"}, {m.helpPadLabel(), "HELP"}})
 	}

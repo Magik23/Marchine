@@ -162,6 +162,7 @@ func TestImportOneAtomicSaveAndCancellation(t *testing.T) {
 	m.source = library.SourceGames
 	m.openGameImport()
 	m.importPattern = filepath.Join(dir, "*.desktop")
+	m.importPreviewSelected = true
 	next, _ := m.updateGameImportPath(specialKey(tea.KeyEnter))
 	m = next.(Model)
 	if m.screen != screenGameImportPreview || m.importSelectedCount() != 2 {
@@ -205,6 +206,7 @@ func TestImportOneAtomicSaveAndCancellation(t *testing.T) {
 	// Reimport identical shortcut paths: show duplicate rows but never add again.
 	m.openGameImport()
 	m.importPattern = filepath.Join(dir, "*.desktop")
+	m.importPreviewSelected = true
 	next, _ = m.updateGameImportPath(specialKey(tea.KeyEnter))
 	m = next.(Model)
 	if len(m.importCandidates) != 2 || m.importSelectedCount() != 0 || !m.importCandidates[0].duplicate {

@@ -94,7 +94,7 @@ func (m *Model) openVirtualSearch() bool {
 	return m.openVirtualText()
 }
 
-// Import paths and playlist names already have an active text screen before
+// Playlist names already have an active text screen before
 // the keyboard opens. Cancel the keyboard transaction first, then allow Back
 // to leave the screen; Setup/game field cancellation is handled by its editor.
 func (m *Model) cancelVirtualDraft(field *string) {
@@ -245,9 +245,9 @@ func (m Model) updateControllerPhysicalSearch(action gamepad.Action) (tea.Model,
 	switch action {
 	case gamepad.ActionConfirm, gamepad.ActionMenu:
 		return m.virtualTextKey(actionKey("text_accept"))
-	case gamepad.ActionToggleHints, gamepad.ActionPreviousLetter:
+	case gamepad.ActionLeft, gamepad.ActionToggleHints, gamepad.ActionPreviousLetter:
 		return m.virtualTextKey(actionKey("text_left"))
-	case gamepad.ActionNextLetter:
+	case gamepad.ActionRight, gamepad.ActionNextLetter:
 		return m.virtualTextKey(actionKey("text_right"))
 	case gamepad.ActionBack:
 		return m.virtualTextKey(actionKey("text_cancel"))
@@ -257,8 +257,8 @@ func (m Model) updateControllerPhysicalSearch(action gamepad.Action) (tea.Model,
 
 func (m Model) renderPhysicalSearchFooter() string {
 	return m.pickHints(
-		[]shortcutHint{{m.acceptLabel(), "APPLY"}, {m.backLabel(), "CANCEL"}, {m.kLabel("text_clear"), "CLEAR"}},
-		[]shortcutHint{{m.pLabel("search"), "KEYBOARD"}, {m.pLabel("confirm"), "APPLY"}, {m.pLabel("back"), "CANCEL"}},
+		[]shortcutHint{{m.acceptLabel(), "APPLY"}, {m.backLabel(), "CANCEL"}, {m.kLabel("text_clear"), "CLEAR"}, {m.kLabel("text_toggle_hints"), "HINTS"}},
+		[]shortcutHint{{m.pLabel("search"), "KEYBOARD"}, {m.pLabel("confirm"), "APPLY"}, {m.pLabel("back"), "CANCEL"}, {m.pLabel("text_toggle_hints"), "HINTS"}},
 	)
 }
 

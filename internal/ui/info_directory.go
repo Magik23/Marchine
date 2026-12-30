@@ -49,7 +49,7 @@ func (m Model) infoDirectory() []infoEntry {
 		entries = append(entries, infoEntry{"DISPLAY", "Ctrl+F / F11", "Toggle native fullscreen", "window display controller"})
 	}
 	if runtime.GOOS == "windows" {
-		entries = append(entries, infoEntry{"DISPLAY", m.kRef("rotate_display"), "Rotate focused display", "portrait tate"}, infoEntry{"DISPLAY", m.kRef("volume_up", "volume_down"), "System volume up / down; hold to repeat", "audio sound"})
+		entries = append(entries, infoEntry{"DISPLAY", m.kRef("rotate_display"), "Rotate focused display", "portrait tate"})
 	}
 	entries = append(entries, []infoEntry{
 		{"BASIC NAVIGATION", m.kRef("navigate_up", "navigate_down"), "Navigate lists", "arrows move"},
@@ -81,6 +81,7 @@ func (m Model) infoDirectory() []infoEntry {
 		{"TEXT ENTRY", m.kRef("text_delete_before", "text_delete_after"), "Delete before / after cursor", "erase"},
 		{"TEXT ENTRY", m.kRef("text_clear"), "Clear search or text buffer; apply empty search to reset filter", "erase"},
 		{"TEXT ENTRY", "Ctrl+Shift+V / Ctrl+Shift+C", "Paste / copy selection (terminal, where supported)", "clipboard"},
+		{"TEXT ENTRY", m.kRef("text_toggle_hints"), "Switch footer hints during physical text editing", "footer"},
 		{"TEXT ENTRY", m.kRef("text_accept", "text_cancel"), "Apply search / cancel and restore previous filter", ""},
 		{"TEXT ENTRY", m.kRef("contextual_help"), "Open contextual Help from a form keyboard", "resume"},
 		{"PLAYLISTS", m.kRef("navigate_up", "navigate_down", "first", "last"), "Navigate playlist manager or save picker", ""},
@@ -98,7 +99,7 @@ func (m Model) infoDirectory() []infoEntry {
 		{"SETUP & GAME EDITOR", m.kRef("remove_all_games"), "Remove all games (Remove Game list)", "delete"},
 		{"SETUP & GAME EDITOR", m.kRef("confirm_yes", "confirm_no"), "Confirm / cancel removal", ""},
 		{"IMPORT GAMES", m.kRef("manual_game"), "Manual game entry from import path", "add"},
-		{"IMPORT GAMES", m.kRef("text_accept", "text_cancel"), "Preview import / Back", ""},
+		{"IMPORT GAMES", m.kRef("text_accept", "text_cancel"), "Accept / cancel path edit; select PREVIEW MATCHES then confirm to scan", ""},
 		{"IMPORT GAMES", m.kRef("navigate_up", "navigate_down", "next_field", "previous_field"), "Navigate preview", ""},
 		{"IMPORT GAMES", m.kRef("first", "last", "page_up", "page_down"), "First / last candidate; page navigation", ""},
 		{"IMPORT GAMES", m.kRef("toggle_candidate", "confirm"), "Toggle selected candidate", ""},
@@ -128,6 +129,7 @@ func (m Model) infoDirectory() []infoEntry {
 
 		{"CONTROLLER — LIBRARY", m.pRef("search"), "Search library or HELP with virtual keyboard", "find filter text"},
 
+		{"CONTROLLER — CONTEXTUAL ACTIONS", m.pRef("text_toggle_hints"), "Switch footer hints during physical text editing", "footer"},
 		{"CONTROLLER — CONTEXTUAL ACTIONS", m.pRef("contextual_help"), "Help during physical form input", "resume"},
 		{"CONTROLLER — CONTEXTUAL ACTIONS", "Menu", "Manual entry (import path); import confirmation (preview); remove all (Remove Game list)", ""},
 		{"CONTROLLER — CONTEXTUAL ACTIONS", m.pRef("confirm", "back"), "Open keyboard for editable form field / cancel", "text path"},
@@ -142,7 +144,7 @@ func (m Model) infoDirectory() []infoEntry {
 		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("virtual_delete", "virtual_space"), "Delete before cursor / insert space", ""},
 		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("virtual_case", "virtual_symbols"), "Switch case / toggle symbols and digits", "uppercase lowercase punctuation"},
 		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("text_caret_left", "text_caret_right"), "Move text cursor left / right", "caret"},
-		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("virtual_apply"), "Apply field or search; preview import path; save playlist name", ""},
+		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("virtual_apply"), "Accept field or search; accept path without scanning; save playlist name", ""},
 		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("virtual_help"), "Open Help from a form keyboard; Back restores the draft and keyboard", "resume"},
 		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("virtual_cancel"), "Cancel edit and restore previous state; Back again leaves form", ""},
 	}...)
@@ -157,13 +159,12 @@ func (m Model) infoDirectory() []infoEntry {
 		infoEntry{"CONTROLLER — USER GUIDE", "D-Pad / LS ←→", "Switch chapters or jump to chapter headings", ""},
 		infoEntry{"CONTROLLER — USER GUIDE", m.pRef("confirm", "back"), "Read / return to directory (A); return to origin (B)", ""},
 		infoEntry{"CONTROLLER — CONTEXTUAL ACTIONS", "A / Menu / B", "Physical search: A or Menu applies; B cancels", "filter"},
-		infoEntry{"CONTROLLER — CONTEXTUAL ACTIONS", "LT / RT", "Physical search or form field: move text cursor", "caret"},
-		infoEntry{"CONTROLLER — CONTEXTUAL ACTIONS", "Menu", "Physical form field: apply (import path: manual game)", "field"},
+		infoEntry{"CONTROLLER — CONTEXTUAL ACTIONS", "LT / RT", "Physical search or field: move text cursor (D-pad Left/Right also works)", "caret"},
+		infoEntry{"CONTROLLER — CONTEXTUAL ACTIONS", "Menu", "Physical form field: accept; import selection: manual game", "field"},
 		infoEntry{"CONTROLLER — CONTEXTUAL ACTIONS", "↑ / ↓ / ← / →", "Exit prompt: choose NO / YES; A accepts, B cancels", "exit"},
 	)
 	if runtime.GOOS == "windows" {
 		entries = append(entries,
-			infoEntry{"CONTROLLER — DISPLAY", m.pRef("volume_up", "volume_down"), "System volume up / down; hold to accelerate", "audio sound"},
 			infoEntry{"CONTROLLER — SECTIONS", m.pRef("open_setup"), "Setup", "configuration"},
 			infoEntry{"CONTROLLER — NAVIGATION", m.pRef("close_categories", "categories"), "Close Arcade Categories (category binding also opens them)", ""},
 		)

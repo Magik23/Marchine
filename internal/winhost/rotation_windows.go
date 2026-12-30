@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"runtime"
 	"unsafe"
-
-	"golang.org/x/sys/windows"
 )
 
 type rotationMonitorInfo struct {
@@ -86,19 +84,32 @@ func RotateDisplay() error {
 	}
 	// Rotation succeeded even if Windows refuses a subsequent position change.
 	// Never resize or move a fullscreen/maximized host.
-	active.centerAfterRotation(info.Device)
+	active.rotationPending = true
+	active.rotationDevice = info.Device
+	active.rotationWidth, active.rotationHeight = next.Width, next.Height
+	active.rotationCenter = rotationCenterSample{}
+	active.log("Rotation center pending: %dx%d", next.Width, next.Height)
 	return nil
 }
 
-// Use physical coordinates consistently on mixed-DPI displays. Reidentify
-// the rotated device rather than trusting a stale HMONITOR or nearest screen.
-func (s *session) centerAfterRotation(device [32]uint16) {
+// ReconcileRotationCenter runs only after the UI observes settled resize or
+// fullscreen restoration. Never move or resize a maximized/fullscreen host.
+// pending indicates that a future window event can retry; retry requests one
+// additional bounded sample now, without busy polling while fullscreen.
+func ReconcileRotationCenter() (pending, retry bool) {
+	mu.Lock()
+	defer mu.Unlock()
+	s := active
+	if !s.valid() || !s.rotationPending {
+		return false, false
+	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	setContext := user32.NewProc("SetThreadDpiAwarenessContext")
-	previous, _, _ := setContext.Call(^uintptr(3)) // PER_MONITOR_AWARE_V2
+	previous, _, _ := setContext.Call(^uintptr(3))
 	if previous == 0 {
-		return
+		s.rotationPending = false
+		return false, false
 	}
 	defer setContext.Call(previous)
 	eligible := func() bool {
@@ -111,53 +122,69 @@ func (s *session) centerAfterRotation(device [32]uint16) {
 		}
 		zoomed, _, _ := user32.NewProc("IsZoomed").Call(hwnd)
 		iconic, _, _ := user32.NewProc("IsIconic").Call(hwnd)
-		style, _, _ := user32.NewProc("GetWindowLongW").Call(hwnd, ^uintptr(15)) // GWL_STYLE
-		return zoomed == 0 && iconic == 0 && style&0x00c00000 == 0x00c00000      // WS_CAPTION
+		style, _, _ := user32.NewProc("GetWindowLongW").Call(hwnd, ^uintptr(15))
+		return zoomed == 0 && iconic == 0 && style&0x00c00000 == 0x00c00000
 	}
 	if !eligible() {
-		return
+		s.rotationCenter = rotationCenterSample{}
+		return true, false
 	}
-	lookup := rotationMonitorLookup{device: device}
-	rotationLookup = &lookup // protected by mu; enumeration is synchronous
-	user32.NewProc("EnumDisplayMonitors").Call(0, 0, rotationMonitorCallback, 0)
-	rotationLookup = nil
-	if !lookup.found || !eligible() {
-		return
+	monitor, _, _ := user32.NewProc("MonitorFromWindow").Call(s.hwnd, 0)
+	info := rotationMonitorInfo{Size: uint32(unsafe.Sizeof(rotationMonitorInfo{}))}
+	if monitor == 0 {
+		return true, true
+	}
+	ok, _, _ := user32.NewProc("GetMonitorInfoW").Call(monitor, uintptr(unsafe.Pointer(&info)))
+	if ok == 0 {
+		return true, true
+	}
+	// Do not pull a window back across monitors if the user moved it.
+	if info.Device != s.rotationDevice {
+		s.rotationPending = false
+		s.log("Rotation centering cancelled: host changed display")
+		return false, false
+	}
+	if uint32(info.Monitor[2]-info.Monitor[0]) != s.rotationWidth || uint32(info.Monitor[3]-info.Monitor[1]) != s.rotationHeight {
+		s.rotationCenter = rotationCenterSample{}
+		return true, true
 	}
 	var rect [4]int32
-	ok, _, _ := user32.NewProc("GetWindowRect").Call(s.hwnd, uintptr(unsafe.Pointer(&rect)))
+	ok, _, _ = user32.NewProc("GetWindowRect").Call(s.hwnd, uintptr(unsafe.Pointer(&rect)))
 	if ok == 0 {
-		return
+		return true, true
 	}
-	x, y, fits := centeredWindowPosition(lookup.work, rect)
-	if !fits || !eligible() {
-		return
+	// Caption style can lag during a native fullscreen transition.
+	if coversMonitor(rect, info.Monitor) {
+		s.rotationCenter = rotationCenterSample{}
+		return true, false
+	}
+	x, y, settled, move := s.rotationCenter.observe(info.Work, rect)
+	if !settled {
+		return true, true
+	}
+	if !eligible() {
+		s.rotationCenter = rotationCenterSample{}
+		return true, false
+	}
+	// Check state again just before submitting a position-only request.
+	var latest [4]int32
+	ok, _, _ = user32.NewProc("GetWindowRect").Call(s.hwnd, uintptr(unsafe.Pointer(&latest)))
+	current, _, _ := user32.NewProc("MonitorFromWindow").Call(s.hwnd, 0)
+	if ok == 0 || latest != rect || current != monitor {
+		s.rotationCenter = rotationCenterSample{}
+		return true, true
+	}
+	s.rotationPending = false
+	if !move {
+		s.log("Rotation centering skipped (already centered or window does not fit): rect=%v work=%v", rect, info.Work)
+		return false, false
 	}
 	// NOSIZE | NOZORDER | NOACTIVATE | NOOWNERZORDER | ASYNCWINDOWPOS.
 	ok, _, err := user32.NewProc("SetWindowPos").Call(s.hwnd, 0, uintptr(x), uintptr(y), 0, 0, 0x4215)
 	if ok == 0 {
 		s.log("Rotation centering not queued: %v", err)
+	} else {
+		s.log("Rotation centering queued after settling: %d,%d rect=%v work=%v", x, y, rect, info.Work)
 	}
+	return false, false
 }
-
-type rotationMonitorLookup struct {
-	device [32]uint16
-	work   [4]int32
-	found  bool
-}
-
-var rotationLookup *rotationMonitorLookup
-
-var rotationMonitorCallback = windows.NewCallback(func(monitor, dc, rect, data uintptr) uintptr {
-	lookup := rotationLookup
-	if lookup == nil {
-		return 0
-	}
-	info := rotationMonitorInfo{Size: uint32(unsafe.Sizeof(rotationMonitorInfo{}))}
-	ok, _, _ := user32.NewProc("GetMonitorInfoW").Call(monitor, uintptr(unsafe.Pointer(&info)))
-	if ok != 0 && info.Device == lookup.device {
-		lookup.work, lookup.found = info.Work, true
-		return 0
-	}
-	return 1
-})

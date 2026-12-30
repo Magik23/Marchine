@@ -233,6 +233,7 @@ func TestCompactTextQDoesNotQuit(t *testing.T) {
 		m.infoSearching = screen == screenInfo
 		m.setupEditing = screen == screenSetup
 		m.gameEditing = screen == screenGameEditor
+		m.importEditing = screen == screenGameImportPath
 		keyboardSend(&m, textKey("q"))
 		if m.exitPending || m.screen != screen {
 			t.Fatalf("compact viewport intercepted active text on screen %v", screen)

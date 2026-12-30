@@ -4,6 +4,7 @@ import (
 	"runtime"
 	"strings"
 	"sync/atomic"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -31,15 +32,9 @@ type GamepadMsg struct {
 }
 
 func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
-	switch action {
-	case gamepad.ActionVolumeUp:
-		return m.adjustVolume(1)
-	case gamepad.ActionVolumeDown:
-		return m.adjustVolume(-1)
-	case gamepad.ActionVolumeFastUp:
-		return m.adjustVolume(5)
-	case gamepad.ActionVolumeFastDown:
-		return m.adjustVolume(-5)
+	repeat := action == gamepad.ActionRepeatUp || action == gamepad.ActionRepeatDown
+	if m.screen != screenLibrary || m.searchMode || m.confirmationPending() || m.launching || m.rotating || (action != gamepad.ActionUp && action != gamepad.ActionDown && !repeat) {
+		m.libraryScroll = scrollHold{}
 	}
 	// A direction held while a confirmation opens must not select YES.
 	// Translate native directional repeats only outside confirmations.
@@ -166,6 +161,9 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 		m.openVirtualSearch()
 		return m, nil
 	}
+	if action == gamepad.ActionView && m.activeText() != nil {
+		return m.toggleFooterHints()
+	}
 	if m.searchMode || m.infoSearching {
 		return m.updateControllerPhysicalSearch(action)
 	}
@@ -178,15 +176,12 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 			m.openVirtualText()
 			return m, nil
 		case gamepad.ActionMenu:
-			if m.screen == screenGameImportPath {
-				return m.Update(actionKey("manual_game"))
-			}
 			return m.Update(actionKey("text_accept"))
 		case gamepad.ActionBack:
 			return m.Update(actionKey("text_cancel"))
-		case gamepad.ActionToggleHints, gamepad.ActionPreviousLetter:
+		case gamepad.ActionLeft, gamepad.ActionToggleHints, gamepad.ActionPreviousLetter:
 			return m.Update(actionKey("text_left"))
-		case gamepad.ActionNextLetter:
+		case gamepad.ActionRight, gamepad.ActionNextLetter:
 			return m.Update(actionKey("text_right"))
 		}
 		return m, nil
@@ -195,6 +190,13 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 	// Contextual actions precede section routing. In particular, Menu saves
 	// Arcade paths only here, and RB renames only in the playlist manager.
 	switch m.screen {
+	case screenGameImportPath:
+		if action == gamepad.ActionMenu {
+			return m.Update(actionKey("manual_game"))
+		}
+		if action == gamepad.ActionConfirm {
+			return m.controllerOpenField("confirm")
+		}
 	case screenSetup:
 		if m.setupField < setupFieldAddGame {
 			switch action {
@@ -353,10 +355,10 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 	if m.screen == screenLibrary && !m.searchMode {
 		switch action {
 		case gamepad.ActionUp:
-			m.moveGamepadCursor(-1)
+			m.moveLibraryScroll(-1, repeat, true, time.Now())
 			return m, nil
 		case gamepad.ActionDown:
-			m.moveGamepadCursor(1)
+			m.moveLibraryScroll(1, repeat, true, time.Now())
 			return m, nil
 		}
 	}
@@ -373,25 +375,10 @@ func (m Model) controllerOpenField(id actionID) (tea.Model, tea.Cmd) {
 	next, cmd := m.Update(actionKey(id))
 	m = next.(Model)
 	if (m.screen == screenSetup && m.setupEditing) ||
-		(m.screen == screenGameEditor && m.gameEditing) || m.screen == screenPlaylistName {
+		(m.screen == screenGameEditor && m.gameEditing) || (m.screen == screenGameImportPath && m.importEditing) || m.screen == screenPlaylistName {
 		m.openVirtualText()
 	}
 	return m, cmd
-}
-
-func (m *Model) moveGamepadCursor(delta int) {
-	n := len(m.filtered())
-
-	if n == 0 {
-		m.cursor = 0
-		return
-	}
-
-	m.cursor = (m.cursor + delta) % n
-
-	if m.cursor < 0 {
-		m.cursor += n
-	}
 }
 
 func (m Model) gamepadAction(action gamepad.Action) (actionID, bool) {

@@ -43,18 +43,22 @@ var (
 )
 
 type session struct {
-	hwnd           uintptr
-	pid            uint32
-	process        windows.Handle
-	marker         string
-	oldIcons       [2]uintptr
-	icons          [2]uintptr
-	originalColors [2]uint32
-	appliedColors  [2]uint32
-	colorSet       [2]bool
-	lastTheme      string
-	identity       *taskbarIdentity
-	logPath        string
+	hwnd                          uintptr
+	pid                           uint32
+	process                       windows.Handle
+	marker                        string
+	oldIcons                      [2]uintptr
+	icons                         [2]uintptr
+	originalColors                [2]uint32
+	appliedColors                 [2]uint32
+	colorSet                      [2]bool
+	lastTheme                     string
+	identity                      *taskbarIdentity
+	logPath                       string
+	rotationPending               bool
+	rotationDevice                [32]uint16
+	rotationWidth, rotationHeight uint32
+	rotationCenter                rotationCenterSample
 }
 
 func winText(proc *windows.LazyProc, hwnd uintptr) string {

@@ -11,12 +11,10 @@ type xinputState struct {
 
 type heldAction struct{ next time.Time }
 type xinputPad struct {
-	ready                   bool
-	held                    map[Action]heldAction
-	chord                   shortcutChordState
-	volumeDirection         uint16
-	volumeStart, volumeNext time.Time
-	volumeBlocked           uint16
+	ready           bool
+	held            map[Action]heldAction
+	chord           shortcutChordState
+	blockedVertical uint16
 }
 
 func xinputActions(s xinputState) map[Action]bool {
@@ -76,48 +74,18 @@ func (p *xinputPad) sample(s xinputState, now time.Time, accept bool, emit func(
 		}
 		return
 	}
-	// Only the physical D-pad participates in volume chords. Suppress a
-	// consumed direction until it is released, even if View is released first.
+	// View + physical vertical D-pad has no action. Consume it until
+	// release so an unused chord cannot scroll or switch source on release.
 	vertical := s.Buttons & 3
-	p.volumeBlocked &= vertical
+	p.blockedVertical &= vertical
 	if actions[ActionView] && vertical != 0 {
 		p.chord.consumed = true
-		p.volumeBlocked |= vertical
-		if vertical == 3 {
-			p.volumeDirection = 0
-		} else if p.volumeDirection != vertical {
-			p.volumeDirection = vertical
-			p.volumeStart = now
-			p.volumeNext = now.Add(400 * time.Millisecond)
-			if vertical == 1 {
-				emit(ActionVolumeUp)
-			} else {
-				emit(ActionVolumeDown)
-			}
-		} else if !now.Before(p.volumeNext) {
-			p.volumeNext = now.Add(100 * time.Millisecond)
-			fast := now.Sub(p.volumeStart) >= 1500*time.Millisecond
-			if vertical == 1 {
-				if fast {
-					emit(ActionVolumeFastUp)
-				} else {
-					emit(ActionVolumeUp)
-				}
-			} else {
-				if fast {
-					emit(ActionVolumeFastDown)
-				} else {
-					emit(ActionVolumeDown)
-				}
-			}
-		}
-	} else {
-		p.volumeDirection = 0
+		p.blockedVertical |= vertical
 	}
-	if p.volumeBlocked&1 != 0 {
+	if p.blockedVertical&1 != 0 {
 		delete(actions, ActionUp)
 	}
-	if p.volumeBlocked&2 != 0 {
+	if p.blockedVertical&2 != 0 {
 		delete(actions, ActionDown)
 	}
 	order := []Action{ActionView, ActionMenu, ActionTheme, ActionConfirm, ActionInfo, ActionFaceY, ActionBack, ActionHideNonArcade, ActionUp, ActionDown, ActionLeft, ActionRight, ActionToggleHints, ActionRightTrigger}
@@ -159,6 +127,9 @@ func (p *xinputPad) sample(s xinputState, now time.Time, accept bool, emit func(
 					out = ActionThemeSelector
 				}
 				emit(out)
+			}
+			if a == ActionView && p.blockedVertical != 0 {
+				p.chord.consumed = true
 			}
 			continue
 		}

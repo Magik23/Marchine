@@ -245,7 +245,7 @@ func (m Model) updateGameEditor(input keyInput) (tea.Model, tea.Cmd) {
 			m.screen = screenGameImportPath
 			m.editCursor = m.importEditCursor
 			m.gameAddFromImport = false
-			m.status = "IMPORT PATH · " + m.kLabel("text_accept") + " TO PREVIEW"
+			m.status = "IMPORT PATH"
 			return m, nil
 		} else {
 			m.screen = screenSetup
@@ -595,14 +595,14 @@ func (m Model) renderGameEditorFooter(width int) string {
 	}
 	if m.controllerHints {
 		if m.gameEditing {
-			return m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "KEYBOARD"}, shortcutHint{"MENU", "APPLY"}, shortcutHint{m.pLabel("back"), "CANCEL"}, shortcutHint{m.helpPadLabel(), "HELP"})
+			return m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "KEYBOARD"}, shortcutHint{m.pLabel("text_toggle_hints"), "HINTS"}, shortcutHint{m.pLabel("text_apply"), "APPLY"}, shortcutHint{m.pLabel("back"), "CANCEL"}, shortcutHint{m.helpPadLabel(), "HELP"})
 		}
 		return m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "EDIT"}, shortcutHint{m.pLabel("save_configuration"), "SAVE GAME"}, shortcutHint{m.pLabel("back"), "CANCEL"}, shortcutHint{m.helpPadLabel(), "HELP"})
 	}
 	if m.gameEditing {
 		return m.renderShortcutHintsFit(width,
-			[]shortcutHint{{m.acceptLabel(), "APPLY"}, {m.kLabel("save_configuration"), "SAVE"}, {"CTRL+SHIFT+V", "PASTE"}, {m.backLabel(), "CANCEL"}, {m.kLabel("contextual_help"), "HELP"}},
-			[]shortcutHint{{m.acceptLabel(), "APPLY"}, {m.backLabel(), "CANCEL"}, {m.kLabel("contextual_help"), "HELP"}},
+			[]shortcutHint{{m.acceptLabel(), "APPLY"}, {m.kLabel("save_configuration"), "SAVE"}, {"CTRL+SHIFT+V", "PASTE"}, {m.backLabel(), "CANCEL"}, {m.kLabel("text_toggle_hints"), "HINTS"}, {m.kLabel("contextual_help"), "HELP"}},
+			[]shortcutHint{{m.acceptLabel(), "APPLY"}, {m.kLabel("save_configuration"), "SAVE"}, {m.backLabel(), "CANCEL"}, {m.kLabel("text_toggle_hints"), "HINTS"}, {m.kLabel("contextual_help"), "HELP"}},
 		)
 	}
 	return m.renderShortcutHintsFit(width,

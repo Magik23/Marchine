@@ -31,7 +31,9 @@ func (m *Model) activeText() *string {
 			return &m.gameBuffer
 		}
 	case screenGameImportPath:
-		return &m.importPattern
+		if m.importEditing {
+			return &m.importBuffer
+		}
 	case screenPlaylistName:
 		return &m.playlistName
 	}

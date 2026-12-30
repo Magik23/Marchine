@@ -49,6 +49,6 @@ func nativeFontZoom(_ bool) (bool, error) { return false, nil }
 
 func platformRotateDisplay() error { return exec.Command("hypr-rotate").Run() }
 
-func platformAdjustVolume(_ int) (int, error) { return 0, os.ErrInvalid }
-
 func nativeToggleFullscreen() error { return nil }
+
+func platformReconcileRotationCenter() (pending, retry bool) { return false, false }

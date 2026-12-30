@@ -43,3 +43,21 @@ func centeredWindowPosition(work, rect [4]int32) (x, y int32, fits bool) {
 	}
 	return work[0] + (aw-w)/2, work[1] + (ah-h)/2, true
 }
+
+// A move is permitted only after two identical restored geometry samples.
+type rotationCenterSample struct {
+	seen       bool
+	work, rect [4]int32
+}
+
+func (s *rotationCenterSample) observe(work, rect [4]int32) (x, y int32, settled, move bool) {
+	if !s.seen || s.work != work || s.rect != rect {
+		*s = rotationCenterSample{true, work, rect}
+		return 0, 0, false, false
+	}
+	x, y, fits := centeredWindowPosition(work, rect)
+	return x, y, true, fits && (x != rect[0] || y != rect[1])
+}
+func coversMonitor(rect, monitor [4]int32) bool {
+	return rect[0] <= monitor[0] && rect[1] <= monitor[1] && rect[2] >= monitor[2] && rect[3] >= monitor[3]
+}

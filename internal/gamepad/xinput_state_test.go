@@ -171,7 +171,7 @@ func TestXInputRemappedChords(t *testing.T) {
 	}
 }
 
-func TestXInputVolumeHoldAndRelease(t *testing.T) {
+func TestXInputUnusedVerticalChordHoldAndRelease(t *testing.T) {
 	var p xinputPad
 	var got []Action
 	now := time.Unix(100, 0)
@@ -193,13 +193,13 @@ func TestXInputVolumeHoldAndRelease(t *testing.T) {
 	sample(0x22, 2500, false)
 	sample(0x22, 3000, true)
 	sample(0, 3010, true)
-	want := []Action{ActionVolumeUp, ActionVolumeUp, ActionVolumeFastUp, ActionDown, ActionVolumeDown}
+	want := []Action{ActionDown}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v want %v", got, want)
 	}
 }
 
-func TestXInputVolumeOpposingDirectionsAndStick(t *testing.T) {
+func TestXInputUnusedVerticalChordOpposingDirectionsAndStick(t *testing.T) {
 	var p xinputPad
 	var got []Action
 	now := time.Unix(100, 0)

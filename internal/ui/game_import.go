@@ -28,6 +28,9 @@ type importCandidate struct {
 func (m *Model) openGameImport() {
 	m.screen = screenGameImportPath
 	m.importPattern = ""
+	m.importBuffer = ""
+	m.importEditing = false
+	m.importPreviewSelected = false
 	m.editCursor = 0
 	m.virtualSearch = false
 	m.importCandidates = nil
@@ -38,18 +41,48 @@ func (m *Model) openGameImport() {
 }
 
 func (m Model) updateGameImportPath(input keyInput) (tea.Model, tea.Cmd) {
-	msg := m.routeKey(input, bindImportText)
+	msg := m.routeKey(input, m.bindingScope())
+	if m.importEditing {
+		switch msg.id {
+		case "manual_game":
+			m.openGameEditor(-1)
+		case "text_cancel":
+			m.importEditing, m.virtualSearch = false, false
+			m.importBuffer = ""
+			m.status = "PATH EDIT CANCELLED"
+		case "text_accept":
+			m.importPattern = m.importBuffer
+			m.importBuffer = ""
+			m.importEditing, m.virtualSearch = false, false
+			m.importPreviewSelected = strings.TrimSpace(m.importPattern) != ""
+			m.status = "PATH UPDATED"
+		default:
+			m.editText(&m.importBuffer, msg, 0)
+		}
+		return m, nil
+	}
 	switch msg.id {
 	case "manual_game":
 		m.openGameEditor(-1)
-	case "text_cancel":
-		if m.virtualSearch {
-			m.cancelVirtualDraft(&m.importPattern)
-			return m, nil
-		}
+	case "quit":
+		return m.requestExit()
+	case "back":
 		m.screen = screenSetup
 		m.setupField = setupFieldAddGame
-	case "text_accept":
+	case "navigate_up", "navigate_down", "previous_field", "next_field":
+		m.importPreviewSelected = !m.importPreviewSelected
+	case "confirm":
+		if !m.importPreviewSelected {
+			m.importEditing = true
+			m.importBuffer = m.importPattern
+			m.editCursor = 0
+			return m, nil
+		}
+		if strings.TrimSpace(m.importPattern) == "" {
+			m.status = "IMPORT: ENTER A PATH OR PATTERN"
+			m.importPreviewSelected = false
+			return m, nil
+		}
 		candidates, skipped, err := discoverImportCandidates(m.importPattern, m.cfg.Games)
 		if err != nil {
 			m.status = "IMPORT ERROR: " + err.Error()
@@ -64,10 +97,7 @@ func (m Model) updateGameImportPath(input keyInput) (tea.Model, tea.Cmd) {
 		m.importCursor = 0
 		m.importConfirm = false
 		m.screen = screenGameImportPreview
-		m.virtualSearch = false
 		m.status = fmt.Sprintf("IMPORT PREVIEW · %d MATCHES", len(candidates))
-	default:
-		m.editText(&m.importPattern, msg, 0)
 	}
 	return m, nil
 }
@@ -100,7 +130,7 @@ func (m Model) updateGameImportPreview(input keyInput) (tea.Model, tea.Cmd) {
 		return m.requestExit()
 	case "back":
 		m.screen = screenGameImportPath
-		m.status = "IMPORT PATH · " + m.kLabel("text_accept") + " TO PREVIEW"
+		m.status = "IMPORT PATH"
 	case "navigate_up", "previous_field":
 		m.importCursor = (m.importCursor - 1 + n) % n
 	case "navigate_down", "next_field":
@@ -246,22 +276,31 @@ func (m Model) renderGameImport(width, height int) string {
 		}
 		b.WriteString(muted.Render("PATH OR PATTERN"))
 		b.WriteByte('\n')
-		// Use terminal cells, not rune count; keep the editable tail visible.
-		line := m.renderEditValue(m.importPattern, innerW-2)
-		b.WriteString(selected.Render("> " + pad(trim(line, innerW-2), innerW-2)))
-		b.WriteString("\n\n\n")
+		line := tailFit(m.importPattern, innerW-2)
+		if m.importEditing {
+			line = m.renderEditValue(m.importBuffer, innerW-2)
+		}
+		pathLine := "> " + pad(trim(line, innerW-2), innerW-2)
+		if m.importPreviewSelected && !m.importEditing {
+			b.WriteString(text.Render(pathLine))
+		} else {
+			b.WriteString(selected.Render(pathLine))
+		}
+		b.WriteString("\n\n")
+		if m.importPreviewSelected && !m.importEditing {
+			b.WriteString(selected.Render(" PREVIEW MATCHES "))
+		} else {
+			b.WriteString(text.Render(" PREVIEW MATCHES "))
+		}
+		b.WriteString("\n\n")
 		b.WriteString(text.Render(importExample()))
 		b.WriteByte('\n')
 		b.WriteString(muted.Render(importExampleSecondary()))
-		b.WriteString("\n\n\n")
+		b.WriteString("\n\n")
 		b.WriteString(muted.Render("Exact path, directory, simple glob, or directory/** for recursive scan."))
 		b.WriteByte('\n')
 		b.WriteString(muted.Render("Recursive results start unselected; choose only trusted game launchers."))
 		b.WriteString("\n\n")
-		if !m.virtualSearch && !m.controllerHints {
-			b.WriteString(m.renderShortcutHints(shortcutHint{displayKey(strings.ToLower(m.acceptLabel())), "previews matches"}, shortcutHint{displayKey(strings.ToLower(m.backLabel())), "returns to Setup"}))
-		}
-		b.WriteString("\n\n\n")
 		if !m.virtualSearch {
 			if m.controllerHints {
 				b.WriteString(muted.Render(m.pRef("manual_game") + ": manually configure a game"))
@@ -336,12 +375,19 @@ func (m Model) renderGameImportFooter(width int) string {
 		if m.virtualSearch {
 			return m.renderVirtualSearchFooter()
 		}
-		if m.controllerHints {
-			return m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "KEYBOARD"}, shortcutHint{m.pLabel("manual_game"), "MANUAL GAME"}, shortcutHint{m.pLabel("back"), "BACK"}, shortcutHint{m.helpPadLabel(), "HELP"})
+		if m.importEditing {
+			return m.pickHints(
+				[]shortcutHint{{m.kLabel("text_accept"), "ACCEPT"}, {m.kLabel("text_clear"), "CLEAR"}, {m.kLabel("text_toggle_hints"), "HINTS"}, {m.kLabel("text_cancel"), "CANCEL"}, {m.kLabel("contextual_help"), "HELP"}},
+				[]shortcutHint{{m.directionLabel(true), "CURSOR"}, {m.pLabel("text_apply"), "ACCEPT"}, {m.pLabel("confirm"), "KEYBOARD"}, {m.pLabel("text_toggle_hints"), "HINTS"}, {m.pLabel("back"), "CANCEL"}, {m.helpPadLabel(), "HELP"}},
+			)
 		}
-		return m.renderShortcutHintsFit(width,
-			[]shortcutHint{{m.acceptLabel(), "PREVIEW"}, {m.kLabel("manual_game"), "MANUAL GAME"}, {m.kLabel("text_clear"), "CLEAR"}, {m.backLabel(), "BACK"}, {m.kLabel("contextual_help"), "HELP"}},
-			[]shortcutHint{{m.acceptLabel(), "PREVIEW"}, {m.kLabel("manual_game"), "MANUAL GAME"}, {m.backLabel(), "BACK"}, {m.kLabel("contextual_help"), "HELP"}},
+		action := "EDIT"
+		if m.importPreviewSelected {
+			action = "PREVIEW"
+		}
+		return m.pickHints(
+			[]shortcutHint{{m.directionLabel(false), "SELECT"}, {m.kLabel("confirm"), action}, {m.kLabel("manual_game"), "MANUAL GAME"}, {m.kLabel("toggle_hints"), "HINTS"}, {m.kLabel("back"), "BACK"}, {m.kLabel("open_help"), "HELP"}},
+			[]shortcutHint{{m.directionLabel(false), "SELECT"}, {m.pLabel("confirm"), action}, {m.pLabel("manual_game"), "MANUAL GAME"}, {m.pLabel("toggle_hints"), "HINTS"}, {m.pLabel("back"), "BACK"}, {m.helpPadLabel(), "HELP"}},
 		)
 	}
 	if m.importConfirm {

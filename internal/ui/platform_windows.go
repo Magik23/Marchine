@@ -22,6 +22,7 @@ func platformTopGutter() int {
 func privateAppearance() bool { return winhost.Private() }
 func configurePlatformView(v tea.View, t Theme, background string) tea.View {
 	v = coordinatedView(v, t)
+	v.ReportFocus = true
 	if background != "" && background != "match" {
 		v.BackgroundColor = lipgloss.Color(canvasFor(t.Name, background))
 		v.ForegroundColor = t.Text
@@ -75,6 +76,8 @@ func nativeFontZoom(increase bool) (bool, error) { return true, winhost.ZoomFont
 
 func platformRotateDisplay() error { return winhost.RotateDisplay() }
 
-func platformAdjustVolume(delta int) (int, error) { return winhost.AdjustVolume(delta) }
-
 func nativeToggleFullscreen() error { return winhost.ToggleFullscreen() }
+
+func platformReconcileRotationCenter() (pending, retry bool) {
+	return winhost.ReconcileRotationCenter()
+}

@@ -48,10 +48,6 @@ const (
 	ActionGuide        // XInput View+Y
 	ActionRepeatUp     // Held direction, not a fresh press
 	ActionRepeatDown
-	ActionVolumeUp
-	ActionVolumeDown
-	ActionVolumeFastUp
-	ActionVolumeFastDown
 )
 
 // Preserve direction identity during held repeats so confirmation dialogs

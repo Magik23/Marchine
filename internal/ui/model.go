@@ -126,11 +126,14 @@ type Model struct {
 	gameEditing          bool
 	gameBuffer           string
 
-	importPattern    string
-	importCandidates []importCandidate
-	importCursor     int
-	importConfirm    bool
-	importSkipped    int
+	importEditing         bool
+	importPreviewSelected bool
+	importBuffer          string
+	importPattern         string
+	importCandidates      []importCandidate
+	importCursor          int
+	importConfirm         bool
+	importSkipped         int
 
 	playlistIndex         int // -1 means playlist manager, >=0 means open playlist
 	playlistResumeCursor  int
@@ -170,10 +173,12 @@ type Model struct {
 	appearanceGroup     int
 	appearanceCursor    [2]int
 
-	bindingSet                    *bindingRegistry
-	bindingWarning                string
-	volumeKeyDirection            int
-	volumeKeyStart, volumeKeyLast time.Time
+	bindingSet             *bindingRegistry
+	bindingWarning         string
+	libraryScroll          scrollHold
+	rotationCenterPending  bool
+	rotationCenterID       uint64
+	rotationCenterAttempts int
 }
 
 func NewModel(cfg config.Config, configPath string, forceRescan, demo bool) Model {
@@ -248,6 +253,25 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case rotationCenterTickMsg:
+		if msg.id != m.rotationCenterID || !m.rotationCenterPending || m.rotating {
+			return m, nil
+		}
+		pending, retry := platformReconcileRotationCenter()
+		m.rotationCenterPending = pending
+		if retry && m.rotationCenterAttempts < 8 {
+			m.rotationCenterAttempts++
+			cmd := m.queueRotationCenter()
+			return m, cmd
+		}
+		return m, nil
+	case tea.FocusMsg:
+		if m.rotationCenterPending && !m.rotating {
+			m.rotationCenterAttempts = 0
+			cmd := m.queueRotationCenter()
+			return m, cmd
+		}
+		return m, nil
 	case tea.WindowSizeMsg:
 		var anchor infoAnchor
 		guideAnchor := 0
@@ -267,6 +291,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if !m.infoSearching {
 				m.infoHelpPage = m.infoRestorePage(anchor)
 			}
+		}
+		if m.rotationCenterPending && !m.rotating {
+			m.rotationCenterAttempts = 0
+			cmd := m.queueRotationCenter()
+			return m, cmd
 		}
 		return m, nil
 
@@ -337,6 +366,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case fullscreenFinishedMsg:
 		if msg.Err != nil {
 			m.status = "FULLSCREEN: " + msg.Err.Error()
+		} else if m.rotationCenterPending && !m.rotating {
+			m.rotationCenterAttempts = 0
+			cmd := m.queueRotationCenter()
+			return m, cmd
 		}
 		return m, nil
 
@@ -352,6 +385,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case msg.Err == nil:
 			m.status = "READY"
 			cmd := m.showTemporaryNotice("DISPLAY ROTATED")
+			if runtime.GOOS == "windows" {
+				m.rotationCenterPending = true
+				m.rotationCenterAttempts = 0
+				centerCmd := m.queueRotationCenter()
+				return m, tea.Batch(cmd, centerCmd)
+			}
 			return m, cmd
 		case errors.Is(msg.Err, exec.ErrNotFound):
 			m.status = platformRotateUnavailable()
@@ -382,13 +421,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.updateGamepad(action)
 
-	case tea.BlurMsg:
-		m.volumeKeyDirection = 0
-		return m, nil
-	case tea.KeyReleaseMsg:
-		if m.bindings().volumeRelease(msg.String()) {
-			m.volumeKeyDirection = 0
-		}
+	case tea.BlurMsg, tea.KeyReleaseMsg:
+		m.libraryScroll = scrollHold{}
 		return m, nil
 	case tea.KeyPressMsg:
 		return m.dispatchKeyboard(m.routeKey(msg, m.bindingScope()))
@@ -399,24 +433,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) dispatchKeyboard(msg routedKey) (tea.Model, tea.Cmd) {
-	if runtime.GOOS == "windows" && (msg.id == "volume_up" || msg.id == "volume_down") {
-		direction := 1
-		if msg.id == "volume_down" {
-			direction = -1
-		}
-		now := time.Now()
-		if !msg.Key().IsRepeat || m.volumeKeyDirection != direction || now.Sub(m.volumeKeyLast) > 750*time.Millisecond {
-			m.volumeKeyStart = now
-		}
-		m.volumeKeyDirection, m.volumeKeyLast = direction, now
-		step := direction
-		if now.Sub(m.volumeKeyStart) >= 1500*time.Millisecond {
-			step *= 5
-		}
-		return m.adjustVolume(step)
+	if m.screen != screenLibrary || m.searchMode || m.confirmationPending() || m.launching || m.rotating || (msg.id != "navigate_up" && msg.id != "navigate_down") {
+		m.libraryScroll = scrollHold{}
 	}
-	m.volumeKeyDirection = 0
-	if (msg.id == "back" || msg.id == "text_cancel" || msg.id == "confirm_no") && msg.Key().IsRepeat {
+	if (msg.id == "back" || msg.id == "text_cancel" || msg.id == "confirm_no" || msg.id == "confirm" || msg.id == "text_accept" || msg.id == "manual_game") && msg.Key().IsRepeat {
 		return m, nil
 	}
 	if m.exitPending {
@@ -445,7 +465,7 @@ func (m Model) dispatchKeyboard(msg routedKey) (tea.Model, tea.Cmd) {
 		return m.requestRotation()
 	}
 
-	if msg.id == "toggle_hints" && m.activeText() == nil && !m.confirmationPending() && !m.launching && !m.rotating {
+	if ((msg.id == "toggle_hints" && m.activeText() == nil) || (msg.id == "text_toggle_hints" && m.activeText() != nil && !m.virtualSearch)) && !m.confirmationPending() {
 		if msg.Key().IsRepeat {
 			return m, nil
 		}
@@ -646,9 +666,9 @@ func (m Model) dispatchKeyboard(msg routedKey) (tea.Model, tea.Cmd) {
 			m.openCategories()
 		}
 	case "navigate_up":
-		m.moveCursor(-1)
+		m.moveLibraryScroll(-1, msg.Key().IsRepeat, false, time.Now())
 	case "navigate_down":
-		m.moveCursor(1)
+		m.moveLibraryScroll(1, msg.Key().IsRepeat, false, time.Now())
 	case "previous_letter":
 		m.cycleJumpLetter(-1)
 	case "next_letter":

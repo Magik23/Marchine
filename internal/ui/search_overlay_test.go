@@ -301,6 +301,9 @@ func TestVirtualKeyboardCenteredAcrossViews(t *testing.T) {
 				case screenGameEditor:
 					m.gameEditing = true
 					m.openVirtualText()
+				case screenGameImportPath:
+					m.importEditing = true
+					m.openVirtualText()
 				default:
 					m.openVirtualText()
 				}
