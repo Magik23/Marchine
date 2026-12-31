@@ -62,7 +62,7 @@ func (m Model) infoDirectory() []infoEntry {
 		{"BASIC NAVIGATION", m.kRef("cycle_source"), "Arcade / Games / Playlists; Appearance: switch columns", "source switch"},
 		{"BASIC NAVIGATION", m.kRef("save_to_playlist"), "Save to Playlist", "collection"},
 		{"BASIC NAVIGATION", m.kRef("categories"), "Open / close Categories (ARCADE)", "genre filter"},
-		{"BASIC NAVIGATION", m.kRef("refresh_arcade"), "Refresh Arcade Library", "reindex scan"},
+		{"BASIC NAVIGATION", m.kRef("refresh_arcade"), "Refresh ARCADE index, GAMES metadata or open playlist sources", "reindex scan arcade games playlists metadata refresh"},
 		{"BASIC NAVIGATION", m.kRef("open_setup"), "Setup (section shortcut)", "configuration"},
 		{"BASIC NAVIGATION", m.kRef("toggle_hints"), "Switch keyboard / controller footer hints for this session", "footer display shortcuts"},
 		{"BASIC NAVIGATION", m.kRef("hide_non_arcade"), "Hide Non-Arcade (library, categories)", "filter"},

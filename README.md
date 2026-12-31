@@ -178,7 +178,7 @@ When your ROM collection changes, press:
 R
 ```
 
-to **Refresh Arcade Library**.
+in ARCADE or Arcade Setup to **Refresh Arcade Library**. In GAMES, the same key resolves offline metadata again. In an open playlist it refreshes the sources represented by the collection, including both when mixed; in the playlist manager it still renames the collection.
 
 The refresh pipeline uses the configured ROM source, MAME metadata, and CatVer data to rebuild the saved library.
 
@@ -253,7 +253,7 @@ The shortcuts below describe the built-in assignments. HELP, USER GUIDE and the 
 | `S` / `F3` | View + LB (Windows) | Setup |
 | `F` | LT (Windows) | Switch keyboard / controller footer hints for this session |
 | `A` / `F4` | View + RB (Windows) / View + LB (Linux) | Appearance |
-| `R` | Y (Arcade Setup) | Refresh Arcade Library using saved paths |
+| `R` | Y (Arcade Setup only) | Refresh ARCADE index, GAMES metadata, or both represented sources in an open playlist; Arcade Setup always refreshes ARCADE |
 
 For playlist-specific creation, rename, removal, and confirmation controls, see [PLAYLISTS](#playlists). Collections open and play only in PLAYLISTS, never as filters on ARCADE or GAMES.
 

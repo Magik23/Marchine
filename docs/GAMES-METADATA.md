@@ -24,7 +24,8 @@ can match. Generic filenames, arbitrary arguments, unrecognized store IDs
 and ambiguous matches are not guessed. Metadata is never a launch prerequisite.
 An unresolved Steam ID remains strict. An automatically detected, verified GOG ID absent from the catalogue may fall back to a meaningful, unique exact title or alias. An ambiguous ID, explicit metadata reference or opt-out never enables this fallback.
 GOG recognition is read-only and re-evaluated on reload, not automatically
-persisted. Native Linux GOG metadata discovery is not yet validated.
+persisted. Press R in GAMES to re-resolve metadata for saved game entries (no
+import or config write); open playlists refresh their represented source(s). Native Linux GOG metadata discovery is not yet validated.
 
 Optional power-user TOML in an existing game entry:
 

@@ -48,6 +48,7 @@ func (m Model) configuredGames() []configuredGame {
 // entries remain editable in Setup, but never become broken launch targets.
 func (m *Model) reloadGames() {
 	m.gameMetadataGeneration++
+	m.resetGamesRefresh()
 	m.games = nil
 	for _, game := range m.cfg.Games {
 		if strings.TrimSpace(game.Name) == "" || strings.TrimSpace(game.Command) == "" {
@@ -65,6 +66,7 @@ func (m *Model) reloadGames() {
 	sort.SliceStable(m.games, func(i, j int) bool {
 		return strings.ToLower(m.games[i].Name) < strings.ToLower(m.games[j].Name)
 	})
+	m.gameMetadataLoading = !m.demo && len(m.games) > 0
 	m.normalizeCursor()
 }
 

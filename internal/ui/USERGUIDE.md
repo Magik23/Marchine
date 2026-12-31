@@ -20,7 +20,7 @@ Use `Up / Down / J / K`<!--kb:navigate_up,navigate_down--> or the controller D-p
 
 ## ARCADE — MAME
 
-In SETUP, enter the MAME executable and primary ROM directory. `Ctrl+S`<!--kb:save_configuration--> saves Arcade settings. Controller `Menu`<!--pad:save_configuration--> saves both paths; `Y`<!--pad:refresh_arcade--> requests refresh. `R`<!--kb:refresh_arcade--> refreshes the Arcade index using saved settings, not unsaved drafts.
+In SETUP, enter the MAME executable and primary ROM directory. `Ctrl+S`<!--kb:save_configuration--> saves Arcade settings. Controller `Menu`<!--pad:save_configuration--> saves both paths; `Y`<!--pad:refresh_arcade--> requests refresh. `R`<!--kb:refresh_arcade--> refreshes the Arcade index using saved settings, not unsaved drafts, in ARCADE or Arcade Setup.
 
 An empty primary ROM path enables automatic detection through MAME settings and supported common locations. Additional explicit ROM paths can be configured in TOML. Saving launch paths does not itself rebuild the index.
 
@@ -28,7 +28,7 @@ Marchine caches Arcade metadata for fast startup. Refresh when the ROM collectio
 
 ## GAMES — installed games
 
-Known games can display optional offline metadata. This development pilot covers only six sample records. Search also matches available year, developer, genre and play mode. Unknown games remain playable and have no extra setup.
+Known games can display optional offline metadata. The embedded development catalogue contains 142,320 mostly Steam-derived records; coverage varies and distribution rights still require review. Search also matches available year, developer, genre and play mode. Unknown games remain playable and have no extra setup. Metadata resolves automatically at startup and after adding, editing or removing games. Press `R`<!--kb:refresh_arcade--> in GAMES to resolve metadata again from the saved game entries, without changing their launch commands or scanning for new games. The source bar shows indexing/refresh progress; success displays GAMES REFRESHED. No extra network access or config save is needed.
 
 SETUP > ADD GAMES is the single entry point. Enter a supported file to configure it, or scan a directory/pattern for batch import. To enter a command yourself, select CUSTOM GAME with the normal navigation keys or D-pad, then `Enter`<!--kb:confirm--> / `A`<!--pad:confirm-->. Cancel the editor to return to ADD GAMES.
 
@@ -46,7 +46,7 @@ In the preview, `Space / Enter`<!--kb:toggle_candidate,confirm--> or `A`<!--pad:
 
 Switch to PLAYLISTS using `Tab`<!--kb:cycle_source--> / `View`<!--pad:cycle_source-->. Create a named collection, then return to ARCADE or GAMES and use `P`<!--kb:save_to_playlist--> to save the selected game into a playlist. Controller: `LB on Windows; View+Y on Linux`<!--pad:save_to_playlist--> outside an open playlist.
 
-Open a collection with `Enter`<!--kb:confirm--> / `A`<!--pad:confirm--> and launch its entries as usual. Collections can mix Arcade and Games entries. Switching sources preserves the open collection during the session. Back closes the collection after clearing any active search filter.
+Open a collection with `Enter`<!--kb:confirm--> / `A`<!--pad:confirm--> and launch its entries as usual. Collections can mix Arcade and Games entries. They inherit source updates automatically; press `R`<!--kb:refresh_arcade--> inside an open collection to refresh its represented source(s), including both for a mixed playlist. The completion notice waits for all requested sources; a partial or failed update is not reported as success. The rename shortcut still renames a collection in the overview. Switching sources preserves the open collection during the session. Back closes the collection after clearing any active search filter.
 
 Use the playlist manager to create, rename or delete a collection with `N / R / D`<!--kb:new_playlist,rename_playlist,delete_playlist--> or controller `Y / RB / LB`<!--pad:new_playlist,rename_playlist,delete_playlist-->. `D`<!--kb:remove_playlist_item--> removes a selected entry from an open playlist after confirmation; controller `LB`<!--pad:remove_playlist_item--> requests removal. Deleting a collection or removing an entry does not delete the underlying games.
 

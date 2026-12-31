@@ -19,12 +19,13 @@ import (
 type gameMetadataLoadedMsg struct {
 	generation uint64
 	records    map[string]gm.Record
+	err        error
 }
 
 // Snapshot configuration, resolve off the UI thread, and never query network
 // or modify config files. A changed generation invalidates old results.
 func (m Model) gameMetadataCmd() tea.Cmd {
-	if m.demo || len(m.cfg.Games) == 0 {
+	if m.demo || len(m.games) == 0 {
 		return nil
 	}
 	games := append([]config.GameConfig(nil), m.cfg.Games...)
@@ -40,15 +41,46 @@ func (m Model) gameMetadataCmd() tea.Cmd {
 			}
 		}
 		records, err := gm.ResolveEmbedded(requests)
-		if err != nil {
-			records = nil
-		} // failure of optional metadata must not interrupt launch
-		return gameMetadataLoadedMsg{generation: generation, records: records}
+		return gameMetadataLoadedMsg{generation: generation, records: records, err: err}
 	}
 }
 
-func (m *Model) applyGameMetadata(msg gameMetadataLoadedMsg) {
+// Only a current successful lookup can replace displayed metadata. An
+// optional catalogue failure must leave already resolved metadata intact.
+func (m Model) finishGameMetadata(msg gameMetadataLoadedMsg) (tea.Model, tea.Cmd) {
 	if msg.generation != m.gameMetadataGeneration || m.demo {
+		return m, nil
+	}
+	manual := m.gameMetadataRefreshing
+	m.gameMetadataLoading = false
+	m.gameMetadataRefreshing = false
+	failure := ""
+	if msg.err != nil {
+		failure = "GAMES REFRESH FAILED: " + msg.err.Error()
+	} else {
+		m.applyGameMetadata(msg)
+	}
+	if m.playlistRefreshPending&refreshGames != 0 {
+		cmd := m.finishPlaylistRefresh(refreshGames, failure)
+		return m, cmd
+	}
+	if m.status == "REFRESHING GAMES METADATA…" || m.status == "GAMES REFRESH ALREADY IN PROGRESS" {
+		m.status = "READY"
+	}
+	if !manual {
+		return m, nil
+	}
+	if failure != "" {
+		m.status = failure
+		cmd := m.showTemporaryNotice("GAMES REFRESH FAILED")
+		return m, cmd
+	}
+	cmd := m.showTemporaryNotice("GAMES REFRESHED")
+	return m, cmd
+}
+
+func (m *Model) applyGameMetadata(msg gameMetadataLoadedMsg) {
+	if msg.generation != m.gameMetadataGeneration || m.demo || msg.err != nil {
 		return
 	}
 	selected, ok := m.selected()

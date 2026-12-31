@@ -476,16 +476,8 @@ func (m Model) renderSourceTabsCount(width, gameCount int) string {
 	}
 	line := border.Render("[ ") + arcadeTab + border.Render(" ]   [ ") + gameTab + border.Render(" ]   [ ") + playlistTab + border.Render(" ]")
 
-	if m.loading {
-		loadingLabel := "INDEXING ARCADE…"
-
-		if strings.Contains(m.status, "REFRESH") {
-			loadingLabel = "REFRESHING ARCADE…"
-		}
-
-		line += muted.Render(
-			"     " + loadingLabel,
-		)
+	if loadingLabel := m.libraryLoadingLabel(); loadingLabel != "" {
+		line += muted.Render("     " + loadingLabel)
 	}
 
 	// Source counters share one right-aligned location, with an inset so
@@ -1103,6 +1095,15 @@ func (m Model) renderFooter(width int) string {
 		full = append(full, shortcutHint{m.kLabel("open_setup"), "SETUP"})
 	}
 	full = append(full, shortcutHint{m.kLabel("open_help"), "HELP"}, shortcutHint{m.kLabel("quit"), "QUIT"})
+	// Keep existing compact footer density. Refresh is a secondary keyboard
+	// action and is always documented in HELP and the User Guide.
+	refreshHint := shortcutHint{m.kLabel("refresh_arcade"), "REFRESH"}
+	withRefresh := append([]shortcutHint{}, full[:len(full)-2]...)
+	withRefresh = append(withRefresh, refreshHint)
+	withRefresh = append(withRefresh, full[len(full)-2:]...)
+	if rendered := m.renderShortcutHints(withRefresh...); lipgloss.Width(rendered) <= width {
+		return rendered
+	}
 	return m.renderShortcutHints(full...)
 }
 

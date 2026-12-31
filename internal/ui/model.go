@@ -85,6 +85,8 @@ type Model struct {
 	theme                  Theme
 	games                  []library.Game
 	gameMetadataGeneration uint64
+	gameMetadataLoading    bool
+	gameMetadataRefreshing bool
 	arcade                 []library.Game
 	source                 library.Source
 	filter                 string
@@ -97,15 +99,18 @@ type Model struct {
 	width                  int
 	height                 int
 
-	loading     bool
-	arcadeStale bool
-	forceRescan bool
-	arcadeMeta  mame.Result
-	status      string
-	lastLaunch  string
-	launching   bool
-	rotating    bool
-	demo        bool
+	loading                bool
+	arcadeRefreshing       bool
+	playlistRefreshPending refreshSources
+	playlistRefreshFailure string
+	arcadeStale            bool
+	forceRescan            bool
+	arcadeMeta             mame.Result
+	status                 string
+	lastLaunch             string
+	launching              bool
+	rotating               bool
+	demo                   bool
 
 	exitPending    bool
 	exitYes        bool
@@ -202,17 +207,18 @@ func NewModel(cfg config.Config, configPath string, forceRescan, demo bool) Mode
 	// Normal application startup already assigns these during config.Load.
 	identityErr := cfg.EnsureGameIDs()
 	m := Model{
-		playlistIndex: -1,
-		cfg:           cfg,
-		configPath:    configPath,
-		theme:         ThemeByName(cfg.Theme),
-		source:        library.SourceGames,
-		loading:       cfg.Arcade.Enabled && !demo,
-		forceRescan:   forceRescan,
-		status:        "READY",
-		demo:          demo,
-		setupMAME:     setupMAME,
-		setupROM:      setupROM,
+		playlistIndex:    -1,
+		cfg:              cfg,
+		configPath:       configPath,
+		theme:            ThemeByName(cfg.Theme),
+		source:           library.SourceGames,
+		loading:          cfg.Arcade.Enabled && !demo,
+		forceRescan:      forceRescan,
+		arcadeRefreshing: cfg.Arcade.Enabled && !demo && forceRescan,
+		status:           "READY",
+		demo:             demo,
+		setupMAME:        setupMAME,
+		setupROM:         setupROM,
 	}
 	m.reloadGames()
 	if identityErr != nil {
@@ -254,8 +260,7 @@ func (m Model) loadArcadeCmd(force bool) tea.Cmd {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case gameMetadataLoadedMsg:
-		m.applyGameMetadata(msg)
-		return m, nil
+		return m.finishGameMetadata(msg)
 	case themeNoticeExpiredMsg:
 		if msg.id == m.themeNoticeID {
 			m.themeNotice = ""
@@ -310,14 +315,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case arcadeLoadedMsg:
 		m.loading = false
+		m.arcadeRefreshing = false
 		if msg.IndexKey != "" && msg.IndexKey != mame.IndexKey(m.cfg.Arcade) {
 			m.arcadeStale = true
 			m.status = "ARCADE SETTINGS CHANGED · REFRESH REQUIRED"
-			return m, nil
+			cmd := m.finishArcadeRefresh(msg, m.status)
+			return m, cmd
 		}
 		if msg.Err != nil {
 			m.status = "ARCADE INDEX ERROR: " + msg.Err.Error()
-			return m, nil
+			cmd := m.finishArcadeRefresh(msg, m.status)
+			return m, cmd
 		}
 		selected, hadSelection := m.selected()
 		m.arcadeStale = false
@@ -359,10 +367,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		m.normalizeCursor()
-		if msg.Refresh && msg.Result.Warning == "" && !msg.Result.FromCache {
-			return m, m.showTemporaryNotice("ARCADE REFRESHED")
+		failure := msg.Result.Warning
+		if failure == "" && msg.Result.FromCache {
+			failure = "ARCADE REFRESH INCOMPLETE · SAVED LIBRARY KEPT"
 		}
-		return m, nil
+		cmd := m.finishArcadeRefresh(msg, failure)
+		return m, cmd
 
 	case launchFinishedMsg:
 		m.launching = false
@@ -723,19 +733,8 @@ func (m Model) dispatchKeyboard(msg routedKey) (tea.Model, tea.Cmd) {
 		cmd := m.toggleHideNonArcade()
 		return m, cmd
 	case "refresh_arcade":
-		if m.demo {
-			m.status = "DEMO MODE · REFRESH DISABLED"
-			return m, nil
-		}
-		if m.loading {
-			m.status = "ARCADE REFRESH ALREADY IN PROGRESS"
-			return m, nil
-		}
-		if m.cfg.Arcade.Enabled {
-			m.loading = true
-			m.status = "REFRESHING ARCADE LIBRARY…"
-			return m, m.loadArcadeCmd(true)
-		}
+		cmd := m.refreshLibrary()
+		return m, cmd
 	case "confirm":
 		if runtime.GOOS == "windows" && m.launching {
 			return m, nil
@@ -1187,26 +1186,12 @@ func (m Model) updateSetup(input keyInput) (tea.Model, tea.Cmd) {
 		}
 		return m.saveSetup()
 	case "refresh_arcade":
-		// Refresh uses the saved Arcade configuration; it never saves
-		// pending edits or reloads the manually configured Games list.
+		// Setup always refreshes ARCADE using saved values, never drafts.
 		if m.setupField >= setupFieldAddGame {
 			return m, nil
 		}
-		if m.demo {
-			m.status = "DEMO MODE · REFRESH DISABLED"
-			return m, nil
-		}
-		if m.loading {
-			m.status = "ARCADE REFRESH ALREADY IN PROGRESS"
-			return m, nil
-		}
-		if !m.cfg.Arcade.Enabled {
-			m.status = "ARCADE REFRESH DISABLED"
-			return m, nil
-		}
-		m.loading = true
-		m.status = "REFRESHING ARCADE LIBRARY…"
-		return m, m.loadArcadeCmd(true)
+		cmd := m.refreshArcadeLibrary()
+		return m, cmd
 	}
 	return m, nil
 }
