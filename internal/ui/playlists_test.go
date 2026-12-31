@@ -122,7 +122,7 @@ func TestPlaylistsKeepIdentityThroughGameEditAndRemoval(t *testing.T) {
 	m := playlistTestModel(t)
 	m.cfg.Playlists = []config.PlaylistConfig{{Name: "Favorites", Items: []config.PlaylistItem{{ID: "game:" + m.cfg.Games[1].ID, Name: "Streets of Rage 4"}}}}
 	id := m.cfg.Games[1].ID
-	if err := config.Save(m.configPath, m.cfg); err != nil {
+	if err := config.SaveChecked(m.configPath, &m.cfg); err != nil {
 		t.Fatal(err)
 	}
 	m.openGameEditor(1)
@@ -281,19 +281,19 @@ func TestPlaylistSourceResume(t *testing.T) {
 }
 
 func TestPlaylistSuccessUsesTemporaryNotice(t *testing.T) {
- m := playlistTestModel(t)
- m.openPlaylistManager()
- m.beginPlaylistName(-1)
- m.playlistName = "Favorites"
- next, cmd := m.updatePlaylistName(specialKey(tea.KeyEnter))
- m = next.(Model)
- if cmd == nil || m.themeNotice != "PLAYLIST SAVED · Favorites" || m.status != "READY" || len(m.cfg.Playlists) != 1 {
-  t.Fatal("playlist creation did not publish shared success notice")
- }
- m.playlistDeletePending = true
- next, cmd = m.updatePlaylists(textKey("y"))
- m = next.(Model)
- if cmd == nil || m.themeNotice != "PLAYLIST DELETED" || m.playlistDeletePending || len(m.cfg.Playlists) != 0 {
-  t.Fatal("playlist deletion did not publish shared success notice")
- }
+	m := playlistTestModel(t)
+	m.openPlaylistManager()
+	m.beginPlaylistName(-1)
+	m.playlistName = "Favorites"
+	next, cmd := m.updatePlaylistName(specialKey(tea.KeyEnter))
+	m = next.(Model)
+	if cmd == nil || m.themeNotice != "PLAYLIST SAVED · Favorites" || m.status != "READY" || len(m.cfg.Playlists) != 1 {
+		t.Fatal("playlist creation did not publish shared success notice")
+	}
+	m.playlistDeletePending = true
+	next, cmd = m.updatePlaylists(textKey("y"))
+	m = next.(Model)
+	if cmd == nil || m.themeNotice != "PLAYLIST DELETED" || m.playlistDeletePending || len(m.cfg.Playlists) != 0 {
+		t.Fatal("playlist deletion did not publish shared success notice")
+	}
 }

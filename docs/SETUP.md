@@ -29,7 +29,10 @@ The neutral executable label allows future command-line emulator drivers to reus
 
 ### ROM-path behavior
 
-- An empty primary ROM path restores MAME `rompath` / Marchine auto-detection.
+- An empty primary ROM path restores MAME `rompath` / Marchine auto-detection. Explicit relative paths resolve against Marchine’s working directory at indexing; launch uses the same absolute directories. Saving changed scan inputs leaves the old visible list stale until explicit Refresh.
+- Cache files are scoped by configuration and scan inputs. The old unscoped arcade.json is not reused; refresh once with the real ROM library available.
+- Before a config save, Marchine checks for intervening changes from other sessions/editors and refuses a stale save. Restart Marchine on a conflict.
+- Configurations saved by this version contain literal_paths = true: stored launch paths and args are literal. Older configurations migrate their existing home/environment expansion once; new typed paths may expand home or environment variables when no literal path exists. Arguments entered in the editor are literal tokens.
 - TOML supports multiple explicit ROM paths.
 - Setup edits the **first** path and normally preserves additional configured paths; intentionally clearing the primary field resets the explicit list to auto-detection.
 - Explicit Marchine ROM paths are passed to MAME when launching Arcade games.

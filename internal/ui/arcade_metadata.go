@@ -36,7 +36,7 @@ func arcadeListRow(cols []arcadeColumn, g library.Game, marker string, header bo
 		} else {
 			switch c.label {
 			case "NAME":
-				v = marker + trim(g.Name, c.width-2)
+				v = marker + trim(displayText(g.Name), c.width-2)
 			case "YEAR":
 				v = g.Year
 			case "MANUFACTURER":
@@ -45,7 +45,7 @@ func arcadeListRow(cols []arcadeColumn, g library.Game, marker string, header bo
 				v = g.Category
 			}
 		}
-		cells = append(cells, pad(v, c.width))
+		cells = append(cells, pad(displayText(v), c.width))
 	}
 	return strings.Join(cells, " ")
 }
@@ -56,7 +56,7 @@ func arcadeDetailLines(g library.Game, width int) []string {
 		var parts []string
 		for _, v := range values {
 			if strings.TrimSpace(v) != "" {
-				parts = append(parts, v)
+				parts = append(parts, displayText(v))
 			}
 		}
 		if len(parts) > 0 {

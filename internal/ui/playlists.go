@@ -140,7 +140,7 @@ func (m *Model) savePlaylists(next config.Config) bool {
 		m.status = "PLAYLIST EDIT DISABLED IN DEMO MODE"
 		return false
 	}
-	if err := config.Save(m.configPath, next); err != nil {
+	if err := config.SaveChecked(m.configPath, &next); err != nil {
 		m.status = "PLAYLIST SAVE FAILED: " + err.Error()
 		return false
 	}
@@ -350,7 +350,7 @@ func (m Model) playlistRemovalName() string {
 
 func (m Model) renderPlaylistRemoval(background string, w, h int) string {
 	title := lipgloss.NewStyle().Foreground(m.theme.Accent).Bold(true).Render("REMOVE FROM PLAYLIST?")
-	name := lipgloss.NewStyle().Foreground(m.theme.Text).Render(trim(m.playlistRemovalName(), min(42, w-10)))
+	name := lipgloss.NewStyle().Foreground(m.theme.Text).Render(trim(displayText(m.playlistRemovalName()), min(42, w-10)))
 	box := lipgloss.NewStyle().Border(lipgloss.NormalBorder()).BorderForeground(m.theme.Border).
 		Width(min(46, w-4)).Padding(1, 2).Align(lipgloss.Center).
 		Render(title + "\n" + name + "\n\n" + m.confirmationChoices())
@@ -398,7 +398,7 @@ func (m Model) renderPlaylistPanel(width, height int, title string, rows []strin
 	innerW := max(1, width-6)
 	listW := min(innerW, 60)
 	var b strings.Builder
-	b.WriteString(accent.Render(trim(title, innerW)))
+	b.WriteString(accent.Render(trim(displayText(title), innerW)))
 	b.WriteString("\n\n")
 	if notice != "" {
 		b.WriteString(warn.Render(trim(notice, innerW)))
@@ -447,14 +447,14 @@ func (m Model) renderPlaylists(width, height int) string {
 		}
 		count := groupedCount(len(p.Items)) + " " + label
 		nameWidth := min(44, max(12, width-26))
-		rows = append(rows, pad(trim(p.Name, nameWidth), nameWidth)+"  "+count)
+		rows = append(rows, pad(trim(displayText(p.Name), nameWidth), nameWidth)+"  "+count)
 	}
 	notice := ""
 	if m.playlistDeletePending && m.playlistCursor >= 0 && m.playlistCursor < len(m.cfg.Playlists) {
-		notice = "DELETE '" + m.cfg.Playlists[m.playlistCursor].Name + "'?    " + m.confirmationChoices()
+		notice = "DELETE '" + displayText(m.cfg.Playlists[m.playlistCursor].Name) + "'?    " + m.confirmationChoices()
 	}
 	if strings.Contains(m.status, "FAILED") && notice == "" {
-		notice = m.status
+		notice = displayText(m.status)
 	}
 	return m.renderPlaylistPanel(width, height, "PLAYLISTS", rows, m.playlistCursor, notice)
 }
@@ -467,7 +467,7 @@ func (m Model) renderPlaylistName(width, height int) string {
 	content := m.renderEditValue(m.playlistName, min(width-6, 60)-2)
 	notice := ""
 	if strings.Contains(m.status, "REQUIRED") || strings.Contains(m.status, "EXISTS") || strings.Contains(m.status, "LONG") || strings.Contains(m.status, "FAILED") {
-		notice = m.status
+		notice = displayText(m.status)
 	}
 	return m.renderPlaylistPanel(width, height, heading, []string{content}, 0, notice)
 }
@@ -482,13 +482,13 @@ func (m Model) renderPlaylistSave(width, height int) string {
 				break
 			}
 		}
-		rows = append(rows, p.Name+marker)
+		rows = append(rows, displayText(p.Name)+marker)
 	}
 	notice := ""
 	if strings.Contains(m.status, "ALREADY") || strings.Contains(m.status, "FAILED") {
-		notice = m.status
+		notice = displayText(m.status)
 	}
-	return m.renderPlaylistPanel(width, height, "SAVE TO PLAYLIST · "+trim(m.playlistSaveGame.Name, 32), rows, m.playlistCursor, notice)
+	return m.renderPlaylistPanel(width, height, "SAVE TO PLAYLIST · "+trim(displayText(m.playlistSaveGame.Name), 32), rows, m.playlistCursor, notice)
 }
 
 func (m Model) renderPlaylistFooter(width int) string {

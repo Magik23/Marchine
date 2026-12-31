@@ -5,6 +5,7 @@ package winhost
 import (
 	"fmt"
 	"runtime"
+	"slices"
 	"syscall"
 	"unsafe"
 
@@ -14,10 +15,12 @@ import (
 var (
 	shell32          = windows.NewLazySystemDLL("shell32.dll")
 	ole32            = windows.NewLazySystemDLL("ole32.dll")
+	propsys          = windows.NewLazySystemDLL("propsys.dll")
 	props            = shell32.NewProc("SHGetPropertyStoreForWindow")
 	coInit           = ole32.NewProc("CoInitializeEx")
 	coUninit         = ole32.NewProc("CoUninitialize")
 	clearVariant     = ole32.NewProc("PropVariantClear")
+	variantToString  = propsys.NewProc("PropVariantToString")
 	propertyStoreIID = windows.GUID{Data1: 0x886d8eeb, Data2: 0x8cf2, Data3: 0x4446, Data4: [8]byte{0x8d, 0x02, 0xcd, 0xba, 0x1d, 0xbd, 0xcf, 0x99}}
 	// FMTID_AppUserModel
 	appModelFMTID = windows.GUID{Data1: 0x9f4c2855, Data2: 0x9f79, Data3: 0x4b39, Data4: [8]byte{0xa8, 0xd0, 0xe1, 0xd4, 0x2d, 0xe1, 0xd5, 0xf3}}
@@ -52,7 +55,21 @@ func hrError(hr uintptr) error {
 }
 func (v *variant) clear() { clearVariant.Call(uintptr(unsafe.Pointer(v))) }
 func (v *variant) matches(text string) bool {
-	return v.VT == 31 && v.Data[0] != 0 && windows.UTF16PtrToString((*uint16)(unsafe.Pointer(v.Data[0]))) == text
+	// Only compare actual LPWSTR properties, not values coercible to text.
+	// Let Windows read its native union instead of reconstructing a Go
+	// pointer from the integer storage of the PROPVARIANT.
+	if v.VT != 31 || v.Data[0] == 0 {
+		return false
+	}
+	expected, err := windows.UTF16FromString(text)
+	if err != nil {
+		return false
+	}
+	// The expected string includes its terminator. A longer value returns
+	// STRSAFE_E_INSUFFICIENT_BUFFER and cannot match a truncated prefix.
+	actual := make([]uint16, len(expected))
+	hr, _, _ := variantToString.Call(uintptr(unsafe.Pointer(v)), uintptr(unsafe.Pointer(&actual[0])), uintptr(len(actual)))
+	return int32(hr) == 0 && slices.Equal(actual, expected)
 }
 func (s *propertyStore) get(pid uint32) (*variant, error) {
 	key := propertyKey{appModelFMTID, pid}
@@ -74,10 +91,13 @@ func (s *propertyStore) setText(pid uint32, text string) error {
 	if err != nil {
 		return err
 	}
+	// The native union stores the string as uintptr, which does not itself
+	// keep Go memory live or pinned across the COM call.
+	var pin runtime.Pinner
+	pin.Pin(wide)
+	defer pin.Unpin()
 	value := variant{VT: 31, Data: [2]uintptr{uintptr(unsafe.Pointer(wide)), 0}}
-	err = s.set(pid, &value)
-	runtime.KeepAlive(wide)
-	return err
+	return s.set(pid, &value)
 }
 
 var propOrder = []uint32{2, 3, 4, 5}

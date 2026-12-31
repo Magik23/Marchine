@@ -24,7 +24,7 @@ func TestSignalThemesCycleAndPersist(t *testing.T) {
 		if i < 4 && name != []string{"violet", "cyan", "green", "amber"}[i] {
 			t.Fatalf("legacy order changed: %s", name)
 		}
-		if i >= 4 && (m.theme.Background == "" || m.hasBackgroundSetting()) {
+		if i >= 4 && m.theme.Background == "" {
 			t.Fatalf("coordinated theme does not own its canvas: %s", name)
 		}
 		m.cycleTheme()

@@ -70,3 +70,10 @@ func TestColorRefAndCOMABI(t *testing.T) {
 		t.Fatal("unmarked window must be ineligible")
 	}
 }
+
+func TestAuditDesktopRescanForwarded(t *testing.T) {
+	args := DesktopArgs(`C:\Marchine\marchine.exe`, `C:\Config\config.toml`, "fixture", false, true)
+	if args[len(args)-1] != "--rescan" {
+		t.Fatalf("rescan flag lost: %#v", args)
+	}
+}

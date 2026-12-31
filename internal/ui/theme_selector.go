@@ -40,17 +40,23 @@ func (m *Model) applyTheme(name string) tea.Cmd {
 		return nil
 	}
 	m.theme = ThemeByName(name)
-	m.cfg.Theme = m.theme.Name
+	next := m.cfg.Clone()
+	next.Theme = m.theme.Name
 	notice := "THEME: " + ThemeDisplayName(m.theme.Name)
 	m.themeSaveFailed = false
 	if !m.demo {
-		if err := config.Save(m.configPath, m.cfg); err != nil {
+		if err := config.SaveChecked(m.configPath, &next); err != nil {
 			m.themeSaveFailed = true
 			m.status = "THEME SAVE FAILED: " + err.Error()
 			notice += " (not saved)"
-		} else if strings.HasPrefix(m.status, "THEME SAVE FAILED:") {
-			m.status = "READY"
+		} else {
+			m.cfg = next
+			if strings.HasPrefix(m.status, "THEME SAVE FAILED:") {
+				m.status = "READY"
+			}
 		}
+	} else {
+		m.cfg = next
 	}
 	return m.showTemporaryNotice(notice)
 }
@@ -99,7 +105,7 @@ func (m Model) canCycleTheme() bool {
 // Use a currently empty separator row above the footer. Neither the artwork,
 // status messages nor the footer itself move as the notice appears/expires.
 func (m Model) renderThemeNotice(content string, w, footerHeight int) string {
-	notice := m.themeNotice
+	notice := displayText(m.themeNotice)
 	if notice == "" && m.bindingWarning != "" {
 		notice = "KEYBINDINGS WARNING · SEE HELP"
 	}
@@ -244,7 +250,7 @@ func (m Model) renderAppearance(width, height int) string {
 		rows = append(rows, a+"   "+b)
 	}
 	if strings.Contains(m.status, "SAVE FAILED") {
-		rows = append(rows, normal.Render(trim(m.status, inner)))
+		rows = append(rows, normal.Render(trim(displayText(m.status), inner)))
 	}
 	return lipgloss.NewStyle().Border(lipgloss.NormalBorder()).BorderForeground(t.Border).Width(width).Height(height).Padding(1, 2).Render(strings.Join(rows, "\n"))
 }

@@ -3,6 +3,7 @@ package mame
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -19,7 +21,7 @@ import (
 	"github.com/magik23/marchine/internal/library"
 )
 
-const cacheSchema = "marchine-index-v5"
+const cacheSchema = "marchine-index-v6"
 
 var errCacheSchema = errors.New("unsupported Marchine cache schema")
 
@@ -81,7 +83,7 @@ type machineXML struct {
 	} `xml:"input"`
 }
 
-func Load(cfg config.ArcadeConfig, force bool) (Result, error) {
+func Load(cfg config.ArcadeConfig, force bool, configPaths ...string) (Result, error) {
 	if !cfg.Enabled {
 		return Result{}, nil
 	}
@@ -91,7 +93,7 @@ func Load(cfg config.ArcadeConfig, force bool) (Result, error) {
 	// A legacy cache is deliberately NOT treated as current: Marchine attempts a
 	// fresh scan once, and only exposes that legacy data as an explicit degraded
 	// fallback when the live source is unavailable.
-	cache, _ := cachePath()
+	cache, _ := cachePath(cfg, configPaths...)
 	var saved *cacheFile
 	var legacy *cacheFile
 
@@ -119,7 +121,10 @@ func Load(cfg config.ArcadeConfig, force bool) (Result, error) {
 		return Result{Warning: "MAME NOT FOUND", Diagnostic: err.Error()}, nil
 	}
 
-	romPaths := append([]string(nil), cfg.ROMPaths...)
+	if absolute, err := filepath.Abs(mamePath); err == nil {
+		mamePath = absolute
+	}
+	romPaths := absoluteROMPaths(cfg.ROMPaths)
 	if len(romPaths) == 0 {
 		romPaths = detectROMPaths(mamePath)
 	}
@@ -158,7 +163,9 @@ func Load(cfg config.ArcadeConfig, force bool) (Result, error) {
 		return Result{}, err
 	}
 
-	games, err := parseInstalledMachines(mamePath, roms, categories, cfg)
+	launchCfg := cfg
+	launchCfg.ROMPaths = romPaths
+	games, err := parseInstalledMachines(mamePath, roms, categories, launchCfg)
 	if err != nil {
 		if res, ok := cacheFallback(saved, legacy, cfg, "REFRESH FAILED — SAVED LIBRARY KEPT", err); ok {
 			return res, nil
@@ -209,6 +216,13 @@ func resultFromCache(c cacheFile, cfg config.ArcadeConfig, warningOverride, diag
 	}
 
 	games := cloneGames(r.Games)
+	// Use the exact indexed directories, including auto-discovered fallbacks.
+	// Explicit configured paths are normalized against the same process cwd.
+	if len(cfg.ROMPaths) > 0 {
+		cfg.ROMPaths = absoluteROMPaths(cfg.ROMPaths)
+	} else {
+		cfg.ROMPaths = r.ROMPaths
+	}
 	hydrateLaunchConfig(games, cfg)
 	if enrichCachedCategories(games) && r.CatVerUsed == "" {
 		r.CatVerUsed = bundledCatVerSource
@@ -237,19 +251,17 @@ func cloneGames(in []library.Game) []library.Game {
 	return out
 }
 
-// ApplyLaunchConfig updates cached/in-memory Arcade entries with the current
-// emulator executable and explicit ROM-path policy without requiring a rescan.
-// Durable metadata remains cached; launch identity always follows current config.
-func ApplyLaunchConfig(games []library.Game, cfg config.ArcadeConfig) {
-	hydrateLaunchConfig(games, cfg)
-}
-
 func hydrateLaunchConfig(games []library.Game, cfg config.ArcadeConfig) {
 	command := strings.TrimSpace(cfg.MAMECommand)
 	if command == "" {
 		command = "mame"
 	}
 
+	if strings.ContainsAny(command, "/\\") {
+		if absolute, err := filepath.Abs(command); err == nil {
+			command = absolute
+		}
+	}
 	workingDir := mameWorkingDir(command)
 	for i := range games {
 		if games[i].Source != library.SourceArcade || strings.TrimSpace(games[i].ROM) == "" {
@@ -280,7 +292,7 @@ func normalizeROMPathList(paths []string) []string {
 	out := make([]string, 0, len(paths))
 
 	for _, p := range paths {
-		p = config.ExpandPath(strings.TrimSpace(strings.Trim(p, `"`)))
+		p = strings.Trim(strings.TrimSpace(p), `"`)
 		if p == "" {
 			continue
 		}
@@ -300,7 +312,7 @@ func detectROMPaths(mamePath string) []string {
 	var out []string
 
 	add := func(p string) {
-		p = config.ExpandPath(strings.TrimSpace(strings.Trim(p, `"`)))
+		p = config.InputPath(strings.Trim(strings.TrimSpace(p), `"`))
 		if p == "" {
 			return
 		}
@@ -336,9 +348,12 @@ func detectROMPaths(mamePath string) []string {
 				continue
 			}
 
-			fields := strings.Fields(line)
-			if len(fields) >= 2 {
-				for _, p := range strings.Split(strings.Join(fields[1:], " "), ";") {
+			name, value, ok := strings.Cut(line, " ")
+			if !ok || name != "rompath" {
+				name, value, ok = strings.Cut(line, "\t")
+			}
+			if ok && name == "rompath" {
+				for _, p := range strings.Split(strings.TrimSpace(value), ";") {
 					add(p)
 				}
 			}
@@ -635,8 +650,6 @@ func detectCatVer(explicit string) string {
 	)
 
 	for _, p := range candidates {
-		p = config.ExpandPath(p)
-
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
 			return p
 		}
@@ -645,13 +658,56 @@ func detectCatVer(explicit string) string {
 	return ""
 }
 
-func cachePath() (string, error) {
+// IndexKey describes known scan inputs without probing MAME or ROM drives.
+func IndexKey(cfg config.ArcadeConfig) string {
+	cfg.HideJunk = false // presentation only
+	cfg.ROMPaths = absoluteROMPaths(cfg.ROMPaths)
+	// Relative MAME commands and auto detection can depend on the process cwd.
+	cwd := ""
+	if (strings.ContainsAny(cfg.MAMECommand, "/\\") && !filepath.IsAbs(cfg.MAMECommand)) || len(cfg.ROMPaths) == 0 || (cfg.CatVerPath != "" && !filepath.IsAbs(cfg.CatVerPath)) {
+		cwd, _ = os.Getwd()
+	}
+	b, _ := json.Marshal(struct {
+		Config config.ArcadeConfig
+		CWD    string
+	}{cfg, cwd})
+	return fmt.Sprintf("%x", sha256.Sum256(b))
+}
+
+func absoluteROMPaths(in []string) []string {
+	paths := normalizeROMPathList(in)
+	for i, p := range paths {
+		if abs, err := filepath.Abs(p); err == nil {
+			paths[i] = abs
+		}
+	}
+	return paths
+}
+
+func cachePath(cfg config.ArcadeConfig, configPaths ...string) (string, error) {
 	d, err := config.CacheDir()
 	if err != nil {
 		return "", err
 	}
-
-	return filepath.Join(d, "arcade.json"), nil
+	path := ""
+	if len(configPaths) > 0 {
+		path = configPaths[0]
+	}
+	if path == "" {
+		path, err = config.ConfigPath()
+		if err != nil {
+			return "", err
+		}
+	}
+	path, err = config.CanonicalPath(path)
+	if err != nil {
+		return "", err
+	}
+	if runtime.GOOS == "windows" {
+		path = strings.ToLower(path)
+	}
+	key := sha256.Sum256([]byte(path + "\x00" + IndexKey(cfg)))
+	return filepath.Join(d, fmt.Sprintf("arcade-%x.json", key)), nil
 }
 
 func readCache(path string) (cacheFile, error) {
@@ -666,6 +722,13 @@ func readCache(path string) (cacheFile, error) {
 		return c, err
 	}
 
+	seen := map[string]bool{}
+	for _, g := range c.Result.Games {
+		if g.Source != library.SourceArcade || g.ROM == "" || g.ID != "mame:"+g.ROM || strings.HasPrefix(g.ROM, "-") || strings.ContainsAny(g.ROM, "/\\\x00\r\n") || seen[g.ID] {
+			return cacheFile{}, fmt.Errorf("invalid cached arcade entry")
+		}
+		seen[g.ID] = true
+	}
 	if c.Schema != cacheSchema {
 		return c, fmt.Errorf("%w: got %q, want %q", errCacheSchema, c.Schema, cacheSchema)
 	}

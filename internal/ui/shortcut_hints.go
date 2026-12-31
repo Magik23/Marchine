@@ -47,14 +47,6 @@ func (m Model) renderShortcutHintsFit(width int, variants ...[]shortcutHint) str
 	return m.renderShortcutHints(variants[len(variants)-1]...)
 }
 
-// INFO uses a compact two-column layout. Only the key, not its padding, is accented.
-func (m Model) renderShortcutReference(control, action string) string {
-	key := lipgloss.NewStyle().Foreground(m.theme.Accent).Bold(true)
-	label := lipgloss.NewStyle().Foreground(m.theme.Text)
-	gap := max(1, 18-lipgloss.Width(control))
-	return key.Render(control) + strings.Repeat(" ", gap) + label.Render(action)
-}
-
 // pickHints chooses a complete contextual set, never rewrites input mappings.
 func (m Model) pickHints(keyboard, controller []shortcutHint) string {
 	if m.controllerHints {

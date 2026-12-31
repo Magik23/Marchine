@@ -125,7 +125,7 @@ func TestGameMetadataGOGCrowdedAncestor(t *testing.T) {
 		}
 	}
 	write("1452686647")
-	if req := gameMetadataRequest(game); req.Ref != "gog:1452686647" {
+	if req := gameMetadataRequest(game); req.Ref != "gog:1452686647" || req.Title != "Samorost 3" || !req.AllowMissingRefTitle {
 		t.Fatalf("verified local manifest not recognized: %+v", req)
 	}
 	write("123456789")

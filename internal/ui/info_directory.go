@@ -189,7 +189,7 @@ func (m Model) infoDirectory() []infoEntry {
 	}
 	entries = ordered
 	if m.bindingWarning != "" {
-		entries = append([]infoEntry{{"KEYBINDINGS WARNING", "", m.bindingWarning, "configuration override defaults example recovery"}}, entries...)
+		entries = append([]infoEntry{{"KEYBINDINGS WARNING", "", displayText(m.bindingWarning), "configuration override defaults example recovery"}}, entries...)
 	}
 	return entries
 }

@@ -56,7 +56,11 @@ func main() {
 	}
 
 	if *desktop {
-		if err := launchDesktop(path, *demo); err != nil {
+		absolute, err := filepath.Abs(path)
+		if err != nil {
+			fatal(err)
+		}
+		if err := launchDesktop(absolute, *demo, *rescan); err != nil {
 			fatal(err)
 		}
 
@@ -195,7 +199,7 @@ func runDoctor(cfg config.Config, force bool, path string) error {
 		return nil
 	}
 
-	res, err := mame.Load(cfg.Arcade, force)
+	res, err := mame.Load(cfg.Arcade, force, path)
 	if err != nil {
 		return fmt.Errorf("arcade: %w", err)
 	}

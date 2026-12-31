@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -238,7 +239,7 @@ func (m *Model) commitGameImport() tea.Cmd {
 		m.status = "IMPORT ID FAILED: " + err.Error()
 		return nil
 	}
-	if err := config.Save(m.configPath, next); err != nil {
+	if err := config.SaveChecked(m.configPath, &next); err != nil {
 		m.importConfirm = false
 		m.status = "IMPORT SAVE FAILED: " + err.Error()
 		return nil
@@ -258,7 +259,26 @@ func (m *Model) commitGameImport() tea.Cmd {
 // Both direct-file and batch saves use the same on-disk revalidation.
 func importCandidateAvailable(c importCandidate) bool {
 	st, err := os.Stat(c.path)
-	return err == nil && st.Mode().IsRegular() && (c.kind != "EXECUTABLE" || importableExecutable(c.path, st.Mode()))
+	if err != nil || !st.Mode().IsRegular() {
+		return false
+	}
+	switch c.kind {
+	case "EXECUTABLE":
+		return importableExecutable(c.path, st.Mode())
+	case "STEAM":
+		current, ok := steamManifestCandidate(c.path)
+		return ok && gameImportKey(current.game) == gameImportKey(c.game)
+	case "DESKTOP":
+		_, ok := desktopImportName(c.path)
+		return ok
+	case "SHORTCUT", "STEAM URL":
+		if current, ok := platformImportCandidate(c.path); ok {
+			return gameImportKey(current.game) == gameImportKey(c.game)
+		}
+		return false
+	default:
+		return true
+	}
 }
 
 func (m Model) importRowsVisible() int {
@@ -296,11 +316,11 @@ func (m Model) renderGameImport(width, height int) string {
 	b.WriteString("\n\n")
 	if m.screen == screenGameImportPath {
 		if m.virtualSearch && (strings.HasPrefix(m.status, "IMPORT ERROR") || strings.HasPrefix(m.status, "IMPORT: ")) {
-			b.WriteString(warn.Render(trim(m.status, innerW)) + "\n")
+			b.WriteString(warn.Render(trim(displayText(m.status), innerW)) + "\n")
 		}
 		b.WriteString(muted.Render("PATH OR PATTERN"))
 		b.WriteByte('\n')
-		line := tailFit(m.importPattern, innerW-2)
+		line := tailFit(displayText(m.importPattern), innerW-2)
 		if m.importEditing {
 			line = m.renderEditValue(m.importBuffer, innerW-2)
 		}
@@ -327,7 +347,7 @@ func (m Model) renderGameImport(width, height int) string {
 		b.WriteString(muted.Render("Append /** for recursive scan; results start unselected."))
 		if !m.virtualSearch && (strings.HasPrefix(m.status, "IMPORT ERROR") || strings.HasPrefix(m.status, "IMPORT: ")) {
 			b.WriteString("\n\n\n")
-			b.WriteString(warn.Render(trim(m.status, innerW)))
+			b.WriteString(warn.Render(trim(displayText(m.status), innerW)))
 		}
 	} else {
 		total := len(m.importCandidates)
@@ -354,10 +374,10 @@ func (m Model) renderGameImport(width, height int) string {
 				kind = "ALREADY ADDED"
 			}
 			nameW := max(12, innerW-20)
-			line := mark + " " + pad(trim(c.game.Name, nameW-4), nameW-4) + " " + kind
+			line := mark + " " + pad(trim(displayText(c.game.Name), nameW-4), nameW-4) + " " + kind
 			line = pad(trim(line, innerW-2), innerW-2)
 			if i == m.importCursor {
-				label := "> " + mark + " " + trim(c.game.Name, nameW-4)
+				label := "> " + mark + " " + trim(displayText(c.game.Name), nameW-4)
 				b.WriteString(pad(compactSelection(t, label), nameW+2) + text.Render(" "+trim(kind, max(0, innerW-nameW-3))))
 			} else {
 				b.WriteString(text.Render("  " + line))
@@ -380,7 +400,7 @@ func (m Model) renderGameImport(width, height int) string {
 		}
 		if strings.HasPrefix(m.status, "IMPORT SAVE FAILED") || strings.HasPrefix(m.status, "IMPORT ID FAILED") || m.status == "IMPORT: NO GAMES SELECTED" || m.status == "IMPORT DISABLED IN DEMO MODE" || m.status == "IMPORT: NO NEW GAMES TO SAVE" {
 			b.WriteByte('\n')
-			b.WriteString(warn.Render(trim(m.status, innerW)))
+			b.WriteString(warn.Render(trim(displayText(m.status), innerW)))
 		}
 	}
 	return lipgloss.NewStyle().Border(lipgloss.NormalBorder()).BorderForeground(t.Border).
@@ -438,7 +458,18 @@ func gameImportKey(g config.GameConfig) string {
 	if filepath.IsAbs(dir) {
 		dir = importPathKey(dir)
 	}
-	return command + "\x00" + strings.Join(g.Args, "\x00") + "\x00" + dir
+	var key strings.Builder
+	appendPart := func(value string) {
+		key.WriteString(strconv.Itoa(len(value)))
+		key.WriteByte(':')
+		key.WriteString(value)
+	}
+	appendPart(command)
+	appendPart(dir)
+	for _, arg := range g.Args {
+		appendPart(arg)
+	}
+	return key.String()
 }
 
 const maxImportMatches = 10000
@@ -448,7 +479,7 @@ func discoverImportCandidates(pattern string, existing []config.GameConfig) ([]i
 	if len(pattern) >= 2 && ((pattern[0] == '"' && pattern[len(pattern)-1] == '"') || (pattern[0] == '\'' && pattern[len(pattern)-1] == '\'')) {
 		pattern = pattern[1 : len(pattern)-1]
 	}
-	pattern = config.ExpandPath(pattern)
+	pattern = config.InputPath(pattern)
 	if pattern == "" {
 		return nil, 0, fmt.Errorf("enter a path or pattern")
 	}

@@ -59,7 +59,7 @@ func TestAddGamesExactFileEditorSaveAndDuplicate(t *testing.T) {
 	}
 	id := m.cfg.Games[0].ID
 	m.cfg.Playlists = []config.PlaylistConfig{{Name: "Favorites", Items: []config.PlaylistItem{{ID: "game:" + id, Name: "My Game"}}}}
-	if err := config.Save(m.configPath, m.cfg); err != nil {
+	if err := config.SaveChecked(m.configPath, &m.cfg); err != nil {
 		t.Fatal(err)
 	}
 

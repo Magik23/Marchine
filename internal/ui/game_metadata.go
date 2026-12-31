@@ -130,6 +130,10 @@ func gameMetadataRequest(g config.GameConfig) gm.Request {
 	}
 	if ref := localGOGRef(g); ref != "" {
 		req.Ref = ref
+		if override == "" && gm.ValidRef(ref) && meaningfulMetadataTitle(g.Name) {
+			req.Title = g.Name
+			req.AllowMissingRefTitle = true
+		}
 		return req
 	}
 	// Explicit invalid/unresolved references fail closed, rather than choosing
@@ -144,12 +148,19 @@ func gameMetadataRequest(g config.GameConfig) gm.Request {
 	return req
 }
 
-func metadataTitleAllowed(g config.GameConfig) bool {
-	name := gm.NormalizeTitle(g.Name)
-	switch name {
+func meaningfulMetadataTitle(title string) bool {
+	switch gm.NormalizeTitle(title) {
 	case "", "game", "game.exe", "start", "start.sh", "launch", "launcher", "run", "play", "setup", "config", "steam", "unknown":
 		return false
 	}
+	return true
+}
+
+func metadataTitleAllowed(g config.GameConfig) bool {
+	if !meaningfulMetadataTitle(g.Name) {
+		return false
+	}
+	name := gm.NormalizeTitle(g.Name)
 	if isDesktopGameLaunch(g.Command, g.Args) {
 		return true
 	}
@@ -188,6 +199,7 @@ func localGOGRef(g config.GameConfig) string {
 		return ""
 	}
 	dir := filepath.Dir(g.Command)
+	match := ""
 	for depth := 0; depth < 3; depth++ {
 		ref, ambiguous := gogRefInDir(dir, target)
 		if ambiguous {
@@ -195,7 +207,10 @@ func localGOGRef(g config.GameConfig) string {
 			return "ambiguous-gog"
 		}
 		if ref != "" {
-			return ref
+			if match != "" && match != ref {
+				return "ambiguous-gog"
+			}
+			match = ref
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
@@ -203,7 +218,7 @@ func localGOGRef(g config.GameConfig) string {
 		}
 		dir = parent
 	}
-	return ""
+	return match
 }
 
 type gogInfo struct {

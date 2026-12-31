@@ -8,7 +8,7 @@ import (
 	"os/exec"
 )
 
-func launchDesktop(configPath string, demo bool) error {
+func launchDesktop(configPath string, demo, rescan bool) error {
 	self, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("locate Marchine executable: %w", err)
@@ -16,6 +16,9 @@ func launchDesktop(configPath string, demo bool) error {
 	args := desktopFootArgs(self, configPath)
 	if demo {
 		args = append(args, "--demo")
+	}
+	if rescan {
+		args = append(args, "--rescan")
 	}
 	cmd := exec.Command("foot", args...)
 	cmd.Stdout = os.Stdout

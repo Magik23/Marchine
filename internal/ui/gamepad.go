@@ -561,22 +561,6 @@ func gameInitial(name string) string {
 	return "#"
 }
 
-func specialKey(code rune) tea.KeyPressMsg {
-	return tea.KeyPressMsg(tea.Key{Code: code})
-}
-
-func textKey(text string) tea.KeyPressMsg {
-	runes := []rune(text)
-	if len(runes) == 0 {
-		return tea.KeyPressMsg{}
-	}
-
-	return tea.KeyPressMsg(tea.Key{
-		Text: text,
-		Code: runes[0],
-	})
-}
-
 func (m Model) requestRotation() (tea.Model, tea.Cmd) {
 	if m.rotating || m.launching || m.exitPending || GamepadSuspended() {
 		return m, nil

@@ -167,12 +167,14 @@ func (m *Manager) run() {
 			if exists && current == exited.reader {
 				_ = current.Close()
 				delete(live, path)
+				clearHeld(path)
 			}
-
-			clearHeld(path)
 
 		case input := <-signals:
 			device := input.reader.Device()
+			if live[device.Path] != input.reader {
+				continue
+			}
 			action := input.signal.Action
 
 			// A/X normally fire on press. When View is held, intercept them

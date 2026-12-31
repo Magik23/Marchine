@@ -52,8 +52,11 @@ type Record struct {
 type Request struct {
 	// Key is the existing durable launch identity, not the catalogue identity.
 	Key   string
-	Ref   string // verified/explicit namespaced ID; unresolved IDs never fall back
+	Ref   string // verified/explicit namespaced ID
 	Title string // only when title evidence is appropriate
+	// AllowMissingRefTitle is reserved for automatically discovered identities.
+	// Invalid or ambiguous IDs never fall back. Explicit references remain strict.
+	AllowMissingRefTitle bool
 }
 
 var qid = regexp.MustCompile(`^Q[1-9][0-9]{0,15}$`)
@@ -170,7 +173,8 @@ func ResolveEmbedded(requests []Request) (map[string]Record, error) {
 
 func Resolve(input io.Reader, requests []Request) (map[string]Record, error) {
 	wanted := map[string]candidate{}
-	byRequest := map[string]string{}
+	type requestKeys struct{ primary, fallback string }
+	byRequest := map[string]requestKeys{}
 	for _, r := range requests {
 		if r.Key == "" {
 			continue
@@ -186,7 +190,14 @@ func Resolve(input io.Reader, requests []Request) (map[string]Record, error) {
 		}
 		if key != "" {
 			wanted[key] = candidate{}
-			byRequest[r.Key] = key
+			choice := requestKeys{primary: key}
+			if r.Ref != "" && r.AllowMissingRefTitle {
+				if title := NormalizeTitle(r.Title); title != "" {
+					choice.fallback = "title:" + title
+					wanted[choice.fallback] = candidate{}
+				}
+			}
+			byRequest[r.Key] = choice
 		}
 	}
 	result := map[string]Record{}
@@ -242,8 +253,15 @@ func Resolve(input io.Reader, requests []Request) (map[string]Record, error) {
 	if lim.N == 0 || count != h.Records {
 		return nil, errors.New("truncated or oversized catalogue")
 	}
-	for id, key := range byRequest {
-		if c := wanted[key]; !c.ambiguous && c.record.ID != "" {
+	for id, choice := range byRequest {
+		c := wanted[choice.primary]
+		if c.ambiguous {
+			continue
+		}
+		if c.record.ID == "" && choice.fallback != "" {
+			c = wanted[choice.fallback]
+		}
+		if !c.ambiguous && c.record.ID != "" {
 			result[id] = c.record
 		}
 	}

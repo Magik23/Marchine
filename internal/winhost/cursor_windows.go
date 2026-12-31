@@ -109,10 +109,6 @@ func (s *session) cursorWindowThread(hwnd uintptr) uint32 {
 
 // Snapshot the visible busy cursor and its actual target. A failed
 // query is a refusal, never a reason to guess the HWND or client hit.
-func (s *session) startupCursorSnapshot(wait, starting uintptr) (startupCursorTarget, string) {
-	return s.startupCursorSnapshotMode(wait, starting, false)
-}
-
 func (s *session) startupCursorSnapshotMode(wait, starting uintptr, anyVisible bool) (startupCursorTarget, string) {
 	var target startupCursorTarget
 	if !s.valid() {

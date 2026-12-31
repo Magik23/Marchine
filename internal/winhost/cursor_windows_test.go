@@ -75,7 +75,7 @@ func TestStartupCursorEligibility(t *testing.T) {
 		}
 	}
 	var noSession *session
-	if target, reason := noSession.startupCursorSnapshot(1, 2); target.hwnd != 0 || reason == "" {
+	if target, reason := noSession.startupCursorSnapshotMode(1, 2, true); target.hwnd != 0 || reason == "" {
 		t.Fatal("unverified native session must refuse refresh")
 	}
 }

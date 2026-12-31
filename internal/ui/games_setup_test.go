@@ -191,7 +191,7 @@ func TestAddEditRemoveConfiguredGame(t *testing.T) {
 	m.gameDraft.Command = "wine"
 	m.gameDraft.Args = []string{"/tmp/game.exe"}
 	if cmd := m.saveConfiguredGame(); cmd == nil || m.themeNotice != "GAME UPDATED" {
-		t.Fatal("missing edit notice")
+		t.Fatalf("missing edit notice: %s", m.status)
 	}
 	if len(m.games) != 2 || m.games[0].Name != "Beta" || m.games[0].Command != "wine" {
 		t.Fatalf("edit didn't refresh library: %#v", m.games)

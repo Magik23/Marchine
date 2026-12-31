@@ -69,11 +69,31 @@ func TestWindowsMAMEPortableDirectory(t *testing.T) {
 		t.Fatalf("cache identity: %+v %v", cached, err)
 	}
 
-	cache, err := cachePath()
+	// Seed both input identities while the fixture is available. Auto-detected
+	// and explicit ROM paths are distinct cache scopes, even if the explicit
+	// path happens to be one that automatic detection found.
+	explicit := cfg
+	explicit.ROMPaths = []string{roms}
+	explicitCache, err := cachePath(explicit)
 	if err != nil {
 		t.Fatal(err)
 	}
+	cache, err := cachePath(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if explicitCache == cache {
+		t.Fatal("auto and explicit inputs share a cache identity")
+	}
+	res, err = Load(explicit, true)
+	if err != nil || len(res.Games) != 1 {
+		t.Fatalf("explicit scan: %+v %v", res, err)
+	}
 	before, err := os.ReadFile(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	beforeExplicit, err := os.ReadFile(explicitCache)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,13 +103,21 @@ func TestWindowsMAMEPortableDirectory(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(roms, "unrelated.zip"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	cfg.ROMPaths = []string{roms}
-	fallback, err := Load(cfg, true)
-	if err != nil || !fallback.FromCache || len(fallback.Games) != 1 || fallback.Games[0].ROM != "fixture" {
-		t.Fatalf("unmatched refresh did not preserve library: %+v %v", fallback, err)
-	}
-	after, err := os.ReadFile(cache)
-	if err != nil || !bytes.Equal(before, after) {
-		t.Fatalf("unmatched refresh modified cache: %v", err)
+	for _, input := range []struct {
+		cfg    config.ArcadeConfig
+		path   string
+		before []byte
+	}{
+		{cfg, cache, before},
+		{explicit, explicitCache, beforeExplicit},
+	} {
+		fallback, err := Load(input.cfg, true)
+		if err != nil || !fallback.FromCache || len(fallback.Games) != 1 || fallback.Games[0].ROM != "fixture" {
+			t.Fatalf("unmatched refresh did not preserve scoped library: %+v %v", fallback, err)
+		}
+		after, err := os.ReadFile(input.path)
+		if err != nil || !bytes.Equal(input.before, after) {
+			t.Fatalf("unmatched refresh modified cache: %v", err)
+		}
 	}
 }

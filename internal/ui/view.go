@@ -725,11 +725,6 @@ func mainPanelWidths(width int, artwork bool) (left, right int) {
 	return width - right - 2, right
 }
 
-func (m Model) renderMainItems(width, height int, items []library.Game) string {
-	return m.renderMainItemsWithArtwork(width, height, items, true)
-}
-
-// Both input devices display the same draft in the same fixed field.
 func (m Model) renderSearchField(width int, query, placeholder string, active bool) string {
 	style := lipgloss.NewStyle().Foreground(m.theme.Text)
 	border := lipgloss.NewStyle().Foreground(m.theme.Border)
@@ -739,7 +734,7 @@ func (m Model) renderSearchField(width int, query, placeholder string, active bo
 		query = placeholder
 		style = style.Foreground(m.theme.Muted)
 	} else {
-		query = tailFit(query, max(1, width-4))
+		query = tailFit(displayText(query), max(1, width-4))
 	}
 	inside := style.Render(query)
 	if active {
@@ -882,7 +877,7 @@ func (m Model) renderListItems(width, height int, items []library.Game) string {
 				marker = "> "
 			}
 
-			row := pad(marker+trim(g.Name, innerW-2), innerW)
+			row := pad(marker+trim(displayText(g.Name), innerW-2), innerW)
 
 			if i == m.cursor {
 				b.WriteString(
@@ -929,10 +924,6 @@ func (m Model) renderListItems(width, height int, items []library.Game) string {
 	return panel.Render(b.String())
 }
 
-func (m Model) renderDetailGame(width, height int, g library.Game, ok bool) string {
-	return m.renderDetailGameWithArtwork(width, height, g, ok, true)
-}
-
 // artworkDetailReserve protects only essential rows, never optional metadata.
 func (m Model) artworkDetailReserve(width int) int {
 	rows := 2 // title, breathing room
@@ -971,7 +962,7 @@ func (m Model) renderDetailGameWithArtwork(width, height int, g library.Game, ok
 			optional = len(arcadeDetailLines(g, innerW))
 		}
 		budget := max(1, height-2-len(detail)+optional+1)
-		wrapped := strings.Split(ansi.Wrap(g.Name, innerW, ""), "\n")
+		wrapped := strings.Split(ansi.Wrap(displayText(g.Name), innerW, ""), "\n")
 		if len(wrapped) <= budget {
 			style := lipgloss.NewStyle().Foreground(t.Accent).Bold(true)
 			for i := range wrapped {
@@ -1024,7 +1015,7 @@ func (m Model) detailGameLines(width int, g library.Game, ok bool) []string {
 	innerW := width - 2
 	var detail []string
 	if ok {
-		detail = append(detail, accent.Render(trim(g.Name, innerW)), "")
+		detail = append(detail, accent.Render(trim(displayText(g.Name), innerW)), "")
 		if m.source == library.SourcePlaylists {
 			switch g.Source {
 			case library.SourceArcade, library.SourceGames:
@@ -1039,7 +1030,10 @@ func (m Model) detailGameLines(width int, g library.Game, ok bool) []string {
 	} else {
 		detail = append(detail, muted.Render("NO SELECTION"))
 	}
-	status := strings.TrimSpace(m.status)
+	status := strings.TrimSpace(displayText(m.status))
+	if m.arcadeStale && (m.source == library.SourceArcade || (ok && g.Source == library.SourceArcade)) && !m.loading && !detailStatusVisible(status) {
+		status = "ARCADE SETTINGS CHANGED · REFRESH REQUIRED"
+	}
 	if detailStatusVisible(status) {
 		style := muted
 		for _, word := range []string{"FAILED", "ERROR", "NOT FOUND", "UNAVAILABLE", "INVALID", "NO ROMS", "CREATE A PLAYLIST"} {
@@ -1152,14 +1146,14 @@ func (m Model) renderSetup(width, height int) string {
 
 	libraryCount := fmt.Sprintf("%d games", len(m.arcade))
 	if m.arcadeMeta.MAMEVersion != "" {
-		libraryCount += "  ·  " + trim(m.arcadeMeta.MAMEVersion, 36)
+		libraryCount += "  ·  " + trim(displayText(m.arcadeMeta.MAMEVersion), 36)
 	}
 	b.WriteString(muted.Render("LIBRARY "))
 	b.WriteString(text.Render(trim(libraryCount, innerW-8)))
 	b.WriteString("\n\n")
 
 	// Validate the displayed draft paths, not a separate copy of the paths.
-	mameCandidate := config.ExpandPath(strings.TrimSpace(m.setupMAME))
+	mameCandidate := config.InputPath(strings.TrimSpace(m.setupMAME))
 	if mameCandidate == "" {
 		mameCandidate = "mame"
 	}
@@ -1167,7 +1161,7 @@ func (m Model) renderSetup(width, height int) string {
 	if _, err := exec.LookPath(mameCandidate); err == nil {
 		emulatorState, emulatorStyle = "OK", accent2
 	}
-	romCandidate := config.ExpandPath(strings.TrimSpace(m.setupROM))
+	romCandidate := config.InputPath(strings.TrimSpace(m.setupROM))
 	romState, romStyle := "AUTO-DETECT", muted
 	if romCandidate != "" {
 		romState, romStyle = "NOT FOUND", warn
@@ -1175,7 +1169,7 @@ func (m Model) renderSetup(width, height int) string {
 			romState, romStyle = "OK", accent2
 		}
 	}
-	savedMAME := config.ExpandPath(strings.TrimSpace(m.cfg.Arcade.MAMECommand))
+	savedMAME := strings.TrimSpace(m.cfg.Arcade.MAMECommand)
 	if savedMAME == "" {
 		savedMAME = "mame"
 	}
@@ -1188,7 +1182,7 @@ func (m Model) renderSetup(width, height int) string {
 	}
 	savedROM := ""
 	if len(m.cfg.Arcade.ROMPaths) > 0 {
-		savedROM = config.ExpandPath(strings.TrimSpace(m.cfg.Arcade.ROMPaths[0]))
+		savedROM = strings.TrimSpace(m.cfg.Arcade.ROMPaths[0])
 	}
 	for _, field := range []struct {
 		id           int
@@ -1220,7 +1214,7 @@ func (m Model) renderSetup(width, height int) string {
 	b.WriteString(
 		text.Render(
 			trim(
-				m.configPath,
+				displayText(m.configPath),
 				innerW-7,
 			),
 		),
@@ -1264,9 +1258,9 @@ func (m Model) renderSetup(width, height int) string {
 	if status := m.setupFeedback(); status != "" {
 		b.WriteString("\n\n")
 		if strings.HasPrefix(status, "IMPORT COMPLETE ·") {
-			b.WriteString(muted.Render(trim(status, innerW)))
+			b.WriteString(muted.Render(trim(displayText(status), innerW)))
 		} else {
-			b.WriteString(warn.Render(trim(status, innerW)))
+			b.WriteString(warn.Render(trim(displayText(status), innerW)))
 		}
 	}
 
@@ -1334,7 +1328,7 @@ func (m Model) renderSetupField(
 	row := "> " +
 		pad(
 			trim(
-				value,
+				displayText(value),
 				width-2,
 			),
 			width-2,
@@ -1449,7 +1443,7 @@ func (m Model) renderCredits(width, height int) string {
 	muted := lipgloss.NewStyle().
 		Foreground(t.Muted)
 
-	creditsText := "MARCHINE — Game Machinery.\nTerminal-native game launcher.\n\nCreated and developed by Pierre Dionne.\nAn Albenoir Studio project.\n\nCopyright © 2026 Pierre Dionne (Albenoir Studio).\n\nLicense: GNU GPLv3.\nDownload: itch.io (project URL pending)\nSource: github.com/Magik23/Marchine\n\nCREDITS\nArcade metadata: CatVer 0.289\nAntoPISA / progetto-SNAPS\nwww.progettosnaps.net\nPC metadata: Wikidata (CC0)"
+	creditsText := "MARCHINE — Game Machinery.\nTerminal-native game launcher.\n\nCreated and developed by Pierre Dionne.\nAn Albenoir Studio project.\n\nCopyright © 2026 Pierre Dionne (Albenoir Studio).\n\nLicense: GNU GPLv3.\nDownload: itch.io (project URL pending)\nSource: github.com/Magik23/Marchine\n\nCREDITS\nArcade metadata: CatVer 0.289\nAntoPISA / progetto-SNAPS\nwww.progettosnaps.net\nPC metadata: Fronkon Games Steam CSV / Wikidata (pilot)"
 
 	studioLink := lipgloss.NewStyle().
 		Foreground(t.Accent2).

@@ -17,17 +17,6 @@ import (
 	"github.com/magik23/marchine/internal/library"
 )
 
-func creditArtSignature(t *testing.T) string {
-	t.Helper()
-	for _, line := range strings.Split(creditsBBSArt(), "\n") {
-		if signature := strings.TrimSpace(line); signature != "" {
-			return signature
-		}
-	}
-	t.Fatal("credit artwork contains no visible lines")
-	return ""
-}
-
 func TestDemoArcadeFiltering(t *testing.T) {
 	cfg := config.Default()
 	m := NewModel(cfg, "", false, true)
@@ -408,7 +397,7 @@ func TestCreditsTextWithoutRedundantArt(t *testing.T) {
 				t.Fatalf("missing %s at width %d", label, width)
 			}
 		}
-		if strings.Contains(plain, creditArtSignature(t)) {
+		if strings.Contains(plain, "___  ___               _     _") {
 			t.Fatal("redundant ABOUT art rendered")
 		}
 	}
@@ -940,17 +929,13 @@ func TestSetupNormalizesRuntimeLaunchPathsImmediately(t *testing.T) {
 	if len(m.cfg.Arcade.ROMPaths) != 1 || m.cfg.Arcade.ROMPaths[0] != wantROM {
 		t.Fatalf("runtime ROM paths=%#v want=%q", m.cfg.Arcade.ROMPaths, wantROM)
 	}
-	if got := m.arcade[0].Command; got != wantMAME {
-		t.Fatalf("in-memory Arcade command=%q want=%q", got, wantMAME)
+	if !m.arcadeStale || m.arcade[0].Command != "" {
+		t.Fatal("save-only Setup must not rehydrate an index from different scan inputs")
 	}
-	wantArgs := []string{"1942", "-rompath", wantROM}
-	if len(m.arcade[0].Args) != len(wantArgs) {
-		t.Fatalf("in-memory Arcade args=%#v want=%#v", m.arcade[0].Args, wantArgs)
-	}
-	for i := range wantArgs {
-		if m.arcade[0].Args[i] != wantArgs[i] {
-			t.Fatalf("in-memory Arcade args=%#v want=%#v", m.arcade[0].Args, wantArgs)
-		}
+	m.screen, m.source = screenLibrary, library.SourceArcade
+	next, launch := m.Update(specialKey(tea.KeyEnter))
+	if launch != nil || next.(Model).launching {
+		t.Fatal("stale Arcade index allowed launching")
 	}
 }
 

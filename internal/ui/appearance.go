@@ -77,27 +77,12 @@ func canvasFor(theme, background string) string {
 	}
 }
 
-// Background selection lives in Appearance, not Setup.
-func (m Model) hasBackgroundSetting() bool {
-	return false
-}
-func (m *Model) cycleBackground() tea.Cmd {
-	index := 0
-	for i, name := range backgroundNames {
-		if name == m.cfg.WindowsBackground {
-			index = i
-			break
-		}
-	}
-	return m.applyBackground(backgroundNames[(index+1)%len(backgroundNames)])
-}
-
 func (m *Model) applyBackground(next string) tea.Cmd {
 	before := m.cfg.WindowsBackground
 	m.cfg.WindowsBackground = next
 	m.status = "READY"
 	if !m.demo {
-		if err := config.Save(m.configPath, m.cfg); err != nil {
+		if err := config.SaveChecked(m.configPath, &m.cfg); err != nil {
 			m.cfg.WindowsBackground = before
 			m.status = "BACKGROUND SAVE FAILED: " + err.Error()
 			return nil

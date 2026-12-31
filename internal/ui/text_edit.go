@@ -158,10 +158,6 @@ func (m *Model) restoreTextEdit() {
 	m.suspendedEdit = suspendedTextEdit{}
 }
 
-func ctrlKey(r rune) tea.KeyPressMsg {
-	return tea.KeyPressMsg(tea.Key{Code: r, Mod: tea.ModCtrl})
-}
-
 // Keep the mode notice and hint presentation session-local.
 func (m Model) toggleFooterHints() (tea.Model, tea.Cmd) {
 	var anchor infoAnchor

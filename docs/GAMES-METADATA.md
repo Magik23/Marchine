@@ -1,19 +1,18 @@
 # Offline PC game metadata — development pilot
 
 GAMES is a launcher, not a comprehensive catalogue. It resolves known entries
-against a small bundled reference pack, with no runtime internet requests,
+against a bundled offline reference pack, with no runtime internet requests,
 credentials, database server, configuration migration or new controls. Launching
 and editing games do not depend on metadata. ARCADE continues to use MAME and
 CatVer unchanged; mixed playlists retain the entry's own metadata and identity.
 
-The **development pack contains six records**, not a production game database.
+The original **six-record development pilot** (pilot.jsonl) is retained separately. The current embedded 142,320-record development pack is mostly Steam-derived; it is not qualified for public distribution yet.
 Only structured Wikidata CC0 facts and one original short editorial summary are
 included. See the auditable `internal/gamemetadata/pilot.jsonl` and
 https://www.wikidata.org/wiki/Wikidata:Licensing. The original Cyberpunk summary
 was authored from factual context in the official store listing
 (https://store.steampowered.com/app/1091500/Cyberpunk_2077/); no store prose is
-copied. Pilot records are identified by their Wikidata QIDs. No other dataset
-or externally authored descriptions are redistributed.
+copied. Pilot records are identified by their Wikidata QIDs. This describes the six-record pilot only; see the bulk-catalogue section for the current embedded dataset and its outstanding provenance/rights gate.
 
 ## Recognition and display
 
@@ -23,7 +22,7 @@ and primary launch file (experimental, synthetic fixtures only; no claim of
 native GOG validation). Otherwise a meaningful, unique exact title or alias
 can match. Generic filenames, arbitrary arguments, unrecognized store IDs
 and ambiguous matches are not guessed. Metadata is never a launch prerequisite.
-A Steam ID that does not exist in the pilot does not fall back to another game.
+An unresolved Steam ID remains strict. An automatically detected, verified GOG ID absent from the catalogue may fall back to a meaningful, unique exact title or alias. An ambiguous ID, explicit metadata reference or opt-out never enables this fallback.
 GOG recognition is read-only and re-evaluated on reload, not automatically
 persisted. Native Linux GOG metadata discovery is not yet validated.
 
@@ -57,7 +56,7 @@ From the repository root, use the existing Go toolchain, with vendor mode:
 ```powershell
 $go = "$env:LOCALAPPDATA\Marchine-dev\build-tools\go1.26.0\go\bin\go.exe"
 if (-not (Test-Path $go)) { $go = (Get-Command go.exe -ErrorAction Stop).Source }
-& $go run -mod=vendor ./cmd/marchine-metadata -input internal/gamemetadata/pilot.jsonl -out internal/gamemetadata/catalog.jsonl.gz -source "Wikidata CC0; hand-selected 2026-12-31; original editorial summary" -status pilot
+& $go run -mod=vendor ./cmd/marchine-metadata -input internal/gamemetadata/pilot.jsonl -out .\pilot-catalog.jsonl.gz -source "Wikidata CC0; hand-selected 2026-12-31; original editorial summary" -status pilot
 ```
 
 The `marchine-metadata` command accepts normalized JSONL (see pilot file) or

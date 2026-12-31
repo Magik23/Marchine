@@ -26,7 +26,7 @@ func validMarker(marker string) bool {
 	return err == nil && len(b) == 16
 }
 
-func DesktopArgs(exe, configPath, marker string, demo bool) []string {
+func DesktopArgs(exe, configPath, marker string, demo bool, rescan ...bool) []string {
 	args := []string{"--window", "new", "new-tab", "--profile", ProfileID,
 		"--title", marker, "--suppressApplicationTitle", "--startingDirectory", filepath.Dir(exe),
 		exe, "--windows-marker", marker}
@@ -35,6 +35,9 @@ func DesktopArgs(exe, configPath, marker string, demo bool) []string {
 	}
 	if demo {
 		args = append(args, "--demo")
+	}
+	if len(rescan) > 0 && rescan[0] {
+		args = append(args, "--rescan")
 	}
 	return args
 }
@@ -56,7 +59,7 @@ func requirePortableHost(exe string) (string, error) {
 	return host, nil
 }
 
-func LaunchDesktop(exe, configPath string, demo bool) error {
+func LaunchDesktop(exe, configPath string, demo bool, rescan ...bool) error {
 	if _, err := os.Stat(exe); err != nil {
 		return err
 	}
@@ -75,7 +78,7 @@ func LaunchDesktop(exe, configPath string, demo bool) error {
 	}
 	marker := markerPrefix + hex.EncodeToString(nonce[:])
 	// The installed private profile owns font, DPI and native window geometry.
-	args := DesktopArgs(exe, configPath, marker, demo)
+	args := DesktopArgs(exe, configPath, marker, demo, rescan...)
 	cmd := exec.Command(host, args...)
 	cmd.Dir = filepath.Dir(host)
 	// Do not inherit the invoking system Terminal's session/profile paths.

@@ -44,9 +44,9 @@ func mameProcess(ctx context.Context, command string, args ...string) *exec.Cmd 
 
 func detectCatVerForMAME(explicit, command string) string {
 	if explicit != "" {
-		if found := detectCatVer(explicit); found != "" {
-			return found
-		}
+		// Explicit configuration must not silently disappear behind autodetection.
+		// loadCategoryMetadata reports an invalid path and uses bundled metadata.
+		return explicit
 	}
 	if dir := mameWorkingDir(command); dir != "" {
 		for _, path := range []string{filepath.Join(dir, "catver.ini"), filepath.Join(dir, "folders", "catver.ini")} {

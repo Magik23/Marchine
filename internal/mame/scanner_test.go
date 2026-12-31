@@ -534,7 +534,12 @@ func TestCurrentCacheRehydratesLaunchIdentityFromConfig(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(d, "cache"))
 	t.Setenv("MARCHINE_DEV_ROOT", filepath.Join(d, "dev"))
 
-	path, err := cachePath()
+	cfg := config.ArcadeConfig{
+		Enabled:     true,
+		MAMECommand: filepath.Join(d, "new-mame"),
+		ROMPaths:    []string{filepath.Join(d, "new-roms"), filepath.Join(d, "more-roms")},
+	}
+	path, err := cachePath(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -549,17 +554,12 @@ func TestCurrentCacheRehydratesLaunchIdentityFromConfig(t *testing.T) {
 			Args:    []string{"1942"},
 		}},
 		MAMEVersion: "0.289",
-		ROMPaths:    []string{"/old/roms"},
+		ROMPaths:    cfg.ROMPaths,
 	}
 	if err := writeCache(path, cached); err != nil {
 		t.Fatal(err)
 	}
 
-	cfg := config.ArcadeConfig{
-		Enabled:     true,
-		MAMECommand: "/new/mame",
-		ROMPaths:    []string{"/new/roms", "/more/roms"},
-	}
 	res, err := Load(cfg, false)
 	if err != nil {
 		t.Fatal(err)
@@ -567,10 +567,10 @@ func TestCurrentCacheRehydratesLaunchIdentityFromConfig(t *testing.T) {
 	if !res.FromCache || len(res.Games) != 1 {
 		t.Fatalf("unexpected cache result: %#v", res)
 	}
-	if res.Games[0].Command != "/new/mame" {
+	if res.Games[0].Command != cfg.MAMECommand {
 		t.Fatalf("cached command=%q want current config", res.Games[0].Command)
 	}
-	wantArgs := []string{"1942", "-rompath", filepath.Clean("/new/roms") + ";" + filepath.Clean("/more/roms")}
+	wantArgs := []string{"1942", "-rompath", strings.Join(cfg.ROMPaths, ";")}
 	if !reflect.DeepEqual(res.Games[0].Args, wantArgs) {
 		t.Fatalf("cached launch args=%#v want=%#v", res.Games[0].Args, wantArgs)
 	}
@@ -581,7 +581,8 @@ func TestLegacyCacheIsExplicitDegradedFallback(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(d, "cache"))
 	t.Setenv("MARCHINE_DEV_ROOT", filepath.Join(d, "dev"))
 
-	path, err := cachePath()
+	cfg := config.ArcadeConfig{Enabled: true, MAMECommand: filepath.Join(d, "missing-mame")}
+	path, err := cachePath(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -608,7 +609,6 @@ func TestLegacyCacheIsExplicitDegradedFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cfg := config.ArcadeConfig{Enabled: true, MAMECommand: filepath.Join(d, "missing-mame")}
 	res, err := Load(cfg, false)
 	if err != nil {
 		t.Fatal(err)
@@ -696,18 +696,19 @@ func TestCachedLibraryGetsBundledCategoriesWithoutMAME(t *testing.T) {
 	d := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(d, "cache"))
 	t.Setenv("MARCHINE_DEV_ROOT", filepath.Join(d, "dev"))
-	path, err := cachePath()
+	cfg := config.ArcadeConfig{Enabled: true, MAMECommand: filepath.Join(d, "missing-mame")}
+	path, err := cachePath(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cached := Result{Games: []library.Game{
-		{ROM: "ddonpach", Name: "DoDonPachi", Category: "UNCLASSIFIED", Vertical: true},
-		{ROM: "sf2", Name: "Street Fighter II", RawCategory: "Sports / Soccer", Category: "SPORTS"},
+		{ID: "mame:ddonpach", Source: library.SourceArcade, ROM: "ddonpach", Name: "DoDonPachi", Category: "UNCLASSIFIED", Vertical: true},
+		{ID: "mame:sf2", Source: library.SourceArcade, ROM: "sf2", Name: "Street Fighter II", RawCategory: "Sports / Soccer", Category: "SPORTS"},
 	}, Warning: "CATVER NOT FOUND — ARCADE FILTERS LIMITED"}
 	if err := writeCache(path, cached); err != nil {
 		t.Fatal(err)
 	}
-	cfg := config.ArcadeConfig{Enabled: true, MAMECommand: filepath.Join(d, "missing-mame")}
+
 	for _, force := range []bool{false, true} {
 		res, err := Load(cfg, force)
 		if err != nil || !res.FromCache || len(res.Games) != 2 {
@@ -743,7 +744,7 @@ func TestUnmatchedROMRefreshPreservesCache(t *testing.T) {
 	if err != nil || len(first.Games) != 1 {
 		t.Fatalf("initial scan: %+v %v", first, err)
 	}
-	cache, err := cachePath()
+	cache, err := cachePath(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

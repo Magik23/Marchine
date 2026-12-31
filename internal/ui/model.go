@@ -17,9 +17,10 @@ import (
 )
 
 type arcadeLoadedMsg struct {
-	Result  mame.Result
-	Err     error
-	Refresh bool
+	IndexKey string
+	Result   mame.Result
+	Err      error
+	Refresh  bool
 }
 
 type launchFinishedMsg struct {
@@ -97,6 +98,7 @@ type Model struct {
 	height                 int
 
 	loading     bool
+	arcadeStale bool
 	forceRescan bool
 	arcadeMeta  mame.Result
 	status      string
@@ -241,9 +243,11 @@ func (m Model) Init() tea.Cmd {
 
 func (m Model) loadArcadeCmd(force bool) tea.Cmd {
 	cfg := m.cfg.Arcade
+	path := m.configPath
+	key := mame.IndexKey(cfg)
 	return func() tea.Msg {
-		res, err := mame.Load(cfg, force)
-		return arcadeLoadedMsg{Result: res, Err: err, Refresh: force}
+		res, err := mame.Load(cfg, force, path)
+		return arcadeLoadedMsg{IndexKey: key, Result: res, Err: err, Refresh: force}
 	}
 }
 
@@ -306,14 +310,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case arcadeLoadedMsg:
 		m.loading = false
+		if msg.IndexKey != "" && msg.IndexKey != mame.IndexKey(m.cfg.Arcade) {
+			m.arcadeStale = true
+			m.status = "ARCADE SETTINGS CHANGED · REFRESH REQUIRED"
+			return m, nil
+		}
 		if msg.Err != nil {
 			m.status = "ARCADE INDEX ERROR: " + msg.Err.Error()
 			return m, nil
 		}
-		// A scan command captures the config that existed when it started. Apply
-		// the model's current launch identity before exposing the result so a
-		// Setup save made during indexing can never leave stale launch commands.
-		mame.ApplyLaunchConfig(msg.Result.Games, m.cfg.Arcade)
+		selected, hadSelection := m.selected()
+		m.arcadeStale = false
 		m.arcadeMeta = msg.Result
 		// A refresh may finish while the category overlay (or an overlay
 		// above it) is open. Preserve the highlighted category by identity,
@@ -342,6 +349,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = fmt.Sprintf("ARCADE READY · %d GAMES · CACHE", len(m.arcade))
 		} else {
 			m.status = fmt.Sprintf("ARCADE READY · %d GAMES", len(m.arcade))
+		}
+		if hadSelection {
+			for i, game := range m.filtered() {
+				if game.ID == selected.ID {
+					m.cursor = i
+					break
+				}
+			}
 		}
 		m.normalizeCursor()
 		if msg.Refresh && msg.Result.Warning == "" && !msg.Result.FromCache {
@@ -726,6 +741,10 @@ func (m Model) dispatchKeyboard(msg routedKey) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if g, ok := m.selected(); ok {
+			if g.Source == library.SourceArcade && m.arcadeStale {
+				m.status = "ARCADE SETTINGS CHANGED · REFRESH REQUIRED"
+				return m, nil
+			}
 			if g.Command == "" {
 				m.status = "GAME UNAVAILABLE · " + g.Name
 				return m, nil
@@ -800,7 +819,7 @@ func (m *Model) toggleHideNonArcade() tea.Cmd {
 	next := m.cfg
 	next.Arcade.HideJunk = !next.Arcade.HideJunk
 	if !m.demo {
-		if err := config.Save(m.configPath, next); err != nil {
+		if err := config.SaveChecked(m.configPath, &next); err != nil {
 			m.status = "FILTER SAVE FAILED: " + err.Error()
 			return m.showTemporaryNotice("FILTER NOT SAVED")
 		}
@@ -1231,6 +1250,12 @@ func (m Model) saveSetup() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	mameCommand := strings.TrimSpace(m.setupMAME)
+	if resolved, err := exec.LookPath(m.cfg.Arcade.MAMECommand); err == nil && mameCommand == resolved {
+		mameCommand = m.cfg.Arcade.MAMECommand
+	}
+	if mameCommand != m.cfg.Arcade.MAMECommand {
+		mameCommand = config.InputPath(mameCommand)
+	}
 	if mameCommand == "" {
 		mameCommand = "mame"
 	}
@@ -1244,6 +1269,9 @@ func (m Model) saveSetup() (tea.Model, tea.Cmd) {
 	// field is explicit: it restores MAME rompath auto-detection and clears the
 	// configured list.
 	rom := strings.TrimSpace(m.setupROM)
+	if len(m.cfg.Arcade.ROMPaths) == 0 || rom != m.cfg.Arcade.ROMPaths[0] {
+		rom = config.InputPath(rom)
+	}
 	if rom == "" {
 		next.Arcade.ROMPaths = nil
 	} else {
@@ -1262,21 +1290,25 @@ func (m Model) saveSetup() (tea.Model, tea.Cmd) {
 		next.Arcade.ROMPaths = paths
 	}
 
-	// Keep the in-memory model normalized as well as the persisted copy. Save
-	// normalizes its value argument, but Setup must also use expanded ~/env paths
-	// immediately for refresh/launch without requiring a Marchine restart.
+	// The typed paths above are resolved once. Config saves preserve literal tokens.
 	next.Normalize()
 
-	if err := config.Save(m.configPath, next); err != nil {
+	if err := config.SaveChecked(m.configPath, &next); err != nil {
 		m.status = "SETUP SAVE FAILED: " + err.Error()
 		return m, nil
 	}
 
+	changed := mame.IndexKey(m.cfg.Arcade) != mame.IndexKey(next.Arcade)
 	m.cfg = next
-	// Saving launch identity should take effect immediately, even if the user
-	// chooses not to refresh metadata.
-	mame.ApplyLaunchConfig(m.arcade, m.cfg.Arcade)
+	// Keep the visible old index, but never launch it with incompatible paths.
+	// Refresh remains an explicit action, as before.
+	if changed {
+		m.arcadeStale = true
+	}
 	m.status = "ARCADE SETTINGS SAVED"
+	if m.arcadeStale {
+		m.status += " · REFRESH REQUIRED"
+	}
 	return m, m.showTemporaryNotice("PATHS SAVED")
 }
 

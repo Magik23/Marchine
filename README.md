@@ -89,7 +89,7 @@ Marchine does not rename, move, repair, or delete ROMs.
 
 A flat list of native Linux executables, scripts, commands on `PATH`, and standard Linux `.desktop` launchers. Use **`S` → GAMES → ADD GAMES** for individual paths or multiple local launch targets. Apply an exact supported file to open a prefilled game editor; apply a directory, glob or Steam library (Windows) to preview matches. Select **CUSTOM GAME** for explicit command entry. **EDIT GAME** and **REMOVE GAME** manage saved entries without touching files on disk.
 
-GAMES metadata is optional and offline. The current development pilot contains six verified sample records only; it is not the full PC catalogue. Known store identifiers or conservative exact titles can enrich the selected game and search with year, developer, genre and verified play mode. Missing records never prevent launch. For advanced manual correction, optional `metadata_ref = "wikidata:Q16267625"` or `metadata_ref = "none"` can be set per game in TOML. See `docs/GAMES-METADATA.md` for the catalogue generator and limitations.
+GAMES metadata is optional and offline. The current development catalogue contains 142,320 mostly Steam-derived pilot records; coverage and redistribution rights still require qualification. Known store identifiers or conservative exact titles can enrich the selected game and search with year, developer, genre and verified play mode. Missing records never prevent launch. For advanced manual correction, optional `metadata_ref = "wikidata:Q16267625"` or `metadata_ref = "none"` can be set per game in TOML. See `docs/GAMES-METADATA.md` for the catalogue generator and limitations.
 
 Each entry has a display name, executable, optional arguments, and optional working directory. Arguments are passed to the chosen executable, without shell interpretation. For example, this manually configured entry is equivalent to one created through Setup:
 
@@ -187,7 +187,7 @@ A temporarily unavailable ROM drive or missing MAME executable should not silent
 The normal cache lives at:
 
 ```text
-~/.cache/marchine/arcade.json
+~/.cache/marchine/arcade-<source-key>.json
 ```
 
 For diagnostics:
@@ -263,7 +263,7 @@ Standalone View switches sources; RB cycles themes in ordinary contexts. View/Me
 
 **Running version:** The HELP screen's source bar shows the compact release number derived from the running executable. Development commit details are hidden there; use `marchine --version` for the full build identifier. The searchable HELP reference and embedded User Guide provide controls and detailed guidance.
 
-**Font zoom:** Foot already supports `Ctrl++`/`Ctrl+=` (larger), `Ctrl+-` (smaller) and `Ctrl+0` (reset). The View+X/A controller chords send those existing Foot zoom keys to the **focused Marchine desktop window on Hyprland**; they require `hyprctl` and do not change global Foot settings. Outside Hyprland or when run inside another terminal, use that terminal's own font shortcuts. No font size or window size is saved by Marchine. The shared layout adapts to terminal cells: title and metadata take priority, the original complete fightstick appears only when it fits, and HELP keeps search accessible while the reference scrolls. If the terminal falls below 80×34 cells, a resize hint replaces the full UI; View+A is still accepted to shrink the font. The terminal manages all window geometry. Signal themes match the terminal canvas where runtime default-color commands are supported; the original four retain their prior appearance.
+**Font zoom:** Foot already supports `Ctrl++`/`Ctrl+=` (larger), `Ctrl+-` (smaller) and `Ctrl+0` (reset). The View+X/A controller chords send those existing Foot zoom keys to the **focused Marchine desktop window on Hyprland**; they require `hyprctl` and do not change global Foot settings. Outside Hyprland or when run inside another terminal, use that terminal's own font shortcuts. No font size or window size is saved by Marchine. The shared layout adapts to terminal cells: the original complete fightstick appears only when it fits, and optional metadata uses remaining space, and HELP keeps search accessible while the reference scrolls. If the terminal falls below 80×34 cells, a resize hint replaces the full UI; View+A is still accepted to shrink the font. The terminal manages all window geometry. Signal themes match the terminal canvas where runtime default-color commands are supported; the original four retain their prior appearance.
 
 **Optional display rotation (Linux):** `View + RB` invokes the [Hypr Rotate](https://github.com/Magik23/hypr-rotate) executable (`hypr-rotate`) from `PATH` if installed. Marchine does not install, configure, or depend on that utility, Hyprland, or Omarchy. Without the utility, Marchine remains fully functional and displays a nonfatal status message. Keyboard display rotation is configured separately in the desktop environment (for example `Super + Alt + R` in Hyprland), not by Marchine.
 
