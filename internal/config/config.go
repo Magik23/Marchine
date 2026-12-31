@@ -42,11 +42,12 @@ type PlaylistConfig struct {
 }
 
 type GameConfig struct {
-	ID         string   `toml:"id,omitempty"`
-	Name       string   `toml:"name"`
-	Command    string   `toml:"command"`
-	Args       []string `toml:"args"`
-	WorkingDir string   `toml:"working_dir"`
+	ID          string   `toml:"id,omitempty"`
+	Name        string   `toml:"name"`
+	Command     string   `toml:"command"`
+	Args        []string `toml:"args"`
+	WorkingDir  string   `toml:"working_dir"`
+	MetadataRef string   `toml:"metadata_ref,omitempty"`
 }
 
 func Default() Config {

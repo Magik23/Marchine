@@ -87,7 +87,9 @@ Marchine does not rename, move, repair, or delete ROMs.
 
 ### GAMES
 
-A flat list of native Linux executables, scripts, commands on `PATH`, and standard Linux `.desktop` launchers. Use **`S` → GAMES → ADD GAMES** for individual paths or multiple local launch targets; Ctrl+N opens manual configuration. **EDIT GAME** and **REMOVE GAME** manage saved entries without touching files on disk.
+A flat list of native Linux executables, scripts, commands on `PATH`, and standard Linux `.desktop` launchers. Use **`S` → GAMES → ADD GAMES** for individual paths or multiple local launch targets. Apply an exact supported file to open a prefilled game editor; apply a directory, glob or Steam library (Windows) to preview matches. Select **CUSTOM GAME** for explicit command entry. **EDIT GAME** and **REMOVE GAME** manage saved entries without touching files on disk.
+
+GAMES metadata is optional and offline. The current development pilot contains six verified sample records only; it is not the full PC catalogue. Known store identifiers or conservative exact titles can enrich the selected game and search with year, developer, genre and verified play mode. Missing records never prevent launch. For advanced manual correction, optional `metadata_ref = "wikidata:Q16267625"` or `metadata_ref = "none"` can be set per game in TOML. See `docs/GAMES-METADATA.md` for the catalogue generator and limitations.
 
 Each entry has a display name, executable, optional arguments, and optional working directory. Arguments are passed to the chosen executable, without shell interpretation. For example, this manually configured entry is equivalent to one created through Setup:
 
@@ -226,7 +228,7 @@ Read the [complete User Guide](internal/ui/USERGUIDE.md) online or offline insid
 
 ### Main controls (built-in defaults)
 
-The shortcuts below describe the built-in assignments. HELP, USER GUIDE and the in-app footers reflect effective assignments after restart. Marchine needs no binding file. For optional customization, copy the generated `keybindings.example.toml` beside the active `config.toml` to `keybindings.toml`; the example is maintained by Marchine, while the override is entirely user-owned. See the [configuration chapter](internal/ui/USERGUIDE.md#configuration-and-troubleshooting) for syntax and recovery.
+The shortcuts below describe the built-in assignments. HELP, USER GUIDE and the in-app footers reflect effective assignments after restart. Marchine needs no binding file. For optional customization, copy the generated `keybindings.example.toml` beside the active `config.toml` to `keybindings.toml`; the example is maintained by Marchine, while the override is entirely user-owned. See the [configuration chapter](internal/ui/USERGUIDE.md#configuration-and-troubleshooting) for syntax and recovery. The former `keyboard.manual_game` action is retired and ignored with a HELP warning; other valid overrides still apply. Remove that assignment and restart to clear the warning. No user override file is changed automatically.
 
 | Keyboard | Controller | Action |
 | --- | --- | --- |
@@ -277,7 +279,7 @@ On Linux, controller Setup does not yet have a dedicated chord; use S/F3. Compat
 
 ## Setup
 
-**Controller workflow (Windows):** View+LB opens Setup; A edits an Arcade or game field using the same existing draft, Menu applies the field, and B cancels it. On Arcade path rows, Menu saves both draft paths and Y refreshes using only saved settings. In the GAMES editor, Menu saves the whole game after individual fields are applied. ADD GAMES opens the import path screen; A opens the keyboard for that path, Menu (with the keyboard closed) selects manual game entry instead. Accepting the path (including empty) returns to selection; select PREVIEW MATCHES and confirm to scan, never launch a candidate. The virtual keyboard supports lowercase, uppercase, numbers, all printable ASCII punctuation, spaces and cursor-based edits, including Windows paths and quoted arguments. Physical typing, arrow/Home/End editing, Ctrl+U, paste and Ctrl+S remain available without the virtual keyboard.
+**Controller workflow (Windows):** View+LB opens Setup; A edits an Arcade or game field using the same existing draft, Menu applies the field, and B cancels it. On Arcade path rows, Menu saves both draft paths and Y refreshes using only saved settings. In the GAMES editor, Menu saves the whole game after individual fields are applied. ADD GAMES opens the path screen; A opens the keyboard. Menu/APPLY discovers a nonempty path without launching or saving: an exact supported file opens the game editor, while a scan opens the import preview. An empty path clears the field. Select CUSTOM GAME with the D-pad and A to configure an explicit command instead. The virtual keyboard supports lowercase, uppercase, numbers, all printable ASCII punctuation, spaces and cursor-based edits, including Windows paths and quoted arguments. Physical typing, arrow/Home/End editing, Ctrl+U, paste and Ctrl+S remain available without the virtual keyboard.
 
 Open Setup with `S` from the library, Help, About, or Categories. Source switching with `Tab` remains restricted to the library.
 

@@ -76,24 +76,25 @@ const (
 )
 
 type Model struct {
-	Version            string
-	letterJump         string
-	letterJumpOrigin   int
-	cfg                config.Config
-	configPath         string
-	theme              Theme
-	games              []library.Game
-	arcade             []library.Game
-	source             library.Source
-	filter             string
-	cursor             int
-	search             string
-	searchMode         bool
-	searchOrigin       string
-	searchOriginCursor int
-	searchOriginID     string
-	width              int
-	height             int
+	Version                string
+	letterJump             string
+	letterJumpOrigin       int
+	cfg                    config.Config
+	configPath             string
+	theme                  Theme
+	games                  []library.Game
+	gameMetadataGeneration uint64
+	arcade                 []library.Game
+	source                 library.Source
+	filter                 string
+	cursor                 int
+	search                 string
+	searchMode             bool
+	searchOrigin           string
+	searchOriginCursor     int
+	searchOriginID         string
+	width                  int
+	height                 int
 
 	loading     bool
 	forceRescan bool
@@ -120,20 +121,21 @@ type Model struct {
 	gameDeleteAllPending bool
 	gameIndex            int // config.Games index; -1 means Add
 	gameAddFromImport    bool
+	gameImportOrigin     *importCandidate // exact-file discovery; nil for custom and existing entries
 	importEditCursor     int
 	gameDraft            config.GameConfig
 	gameField            int
 	gameEditing          bool
 	gameBuffer           string
 
-	importEditing         bool
-	importPreviewSelected bool
-	importBuffer          string
-	importPattern         string
-	importCandidates      []importCandidate
-	importCursor          int
-	importConfirm         bool
-	importSkipped         int
+	importEditing        bool
+	importCustomSelected bool
+	importBuffer         string
+	importPattern        string
+	importCandidates     []importCandidate
+	importCursor         int
+	importConfirm        bool
+	importSkipped        int
 
 	playlistIndex         int // -1 means playlist manager, >=0 means open playlist
 	playlistResumeCursor  int
@@ -232,9 +234,9 @@ func NewModel(cfg config.Config, configPath string, forceRescan, demo bool) Mode
 
 func (m Model) Init() tea.Cmd {
 	if m.loading {
-		return m.loadArcadeCmd(m.forceRescan)
+		return tea.Batch(m.loadArcadeCmd(m.forceRescan), m.gameMetadataCmd())
 	}
-	return nil
+	return m.gameMetadataCmd()
 }
 
 func (m Model) loadArcadeCmd(force bool) tea.Cmd {
@@ -247,6 +249,9 @@ func (m Model) loadArcadeCmd(force bool) tea.Cmd {
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case gameMetadataLoadedMsg:
+		m.applyGameMetadata(msg)
+		return m, nil
 	case themeNoticeExpiredMsg:
 		if msg.id == m.themeNoticeID {
 			m.themeNotice = ""
@@ -436,7 +441,7 @@ func (m Model) dispatchKeyboard(msg routedKey) (tea.Model, tea.Cmd) {
 	if m.screen != screenLibrary || m.searchMode || m.confirmationPending() || m.launching || m.rotating || (msg.id != "navigate_up" && msg.id != "navigate_down") {
 		m.libraryScroll = scrollHold{}
 	}
-	if (msg.id == "back" || msg.id == "text_cancel" || msg.id == "confirm_no" || msg.id == "confirm" || msg.id == "text_accept" || msg.id == "manual_game") && msg.Key().IsRepeat {
+	if (msg.id == "back" || msg.id == "text_cancel" || msg.id == "confirm_no" || msg.id == "confirm" || msg.id == "text_accept") && msg.Key().IsRepeat {
 		return m, nil
 	}
 	if m.exitPending {
@@ -1500,7 +1505,7 @@ func (m Model) filtered() []library.Game {
 			continue
 		}
 		if q != "" {
-			hay := strings.ToLower(g.Name + " " + g.ROM + " " + g.Manufacturer + " " + g.Year + " " + g.Category + " " + g.RawCategory)
+			hay := strings.ToLower(g.Name + " " + g.ROM + " " + g.Manufacturer + " " + g.Year + " " + g.Category + " " + g.RawCategory + pcMetadataSearch(g))
 			if !containsAll(hay, q) {
 				continue
 			}

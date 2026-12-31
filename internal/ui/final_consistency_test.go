@@ -103,17 +103,22 @@ func TestGuideReflowRestoresChapter(t *testing.T) {
 	}
 }
 
-func TestManualGameCancelRestoresImportPath(t *testing.T) {
+func TestCustomGameCancelRestoresImportPath(t *testing.T) {
 	m := accessibilityModel(t)
 	m.openGameImport()
 	m.importPattern, m.editCursor = "games/path", 4
 	keyboardSend(&m, ctrlKey('n'))
-	if m.screen != screenGameEditor {
-		t.Fatal("manual game entry unavailable")
+	if m.screen != screenGameImportPath {
+		t.Fatal("obsolete manual shortcut still opens editor")
+	}
+	keyboardSend(&m, specialKey(tea.KeyDown))
+	keyboardSend(&m, specialKey(tea.KeyEnter))
+	if m.screen != screenGameEditor || m.gameDraft.Command != "" {
+		t.Fatal("custom entry should open a blank editor")
 	}
 	keyboardSend(&m, specialKey(tea.KeyEscape))
-	if m.screen != screenGameImportPath || m.importPattern != "games/path" || m.editCursor != 4 {
-		t.Fatal("manual cancel did not restore import context")
+	if m.screen != screenGameImportPath || m.importPattern != "games/path" || m.editCursor != 4 || !m.importCustomSelected {
+		t.Fatal("custom cancel did not restore import context")
 	}
 }
 
@@ -176,7 +181,8 @@ func TestFinalFootersInBothModes(t *testing.T) {
 		{"picker-remove", screenGamePicker, func(m *Model) { m.gamePickerAction = setupFieldRemoveGame }, "A REMOVE ALL", "MENU REMOVE ALL"},
 		{"game-editor", screenGameEditor, nil, "CTRL+S SAVE GAME", "MENU SAVE GAME"},
 		{"game-field", screenGameEditor, func(m *Model) { m.gameEditing = true }, "ENTER APPLY", "MENU APPLY"},
-		{"import-path", screenGameImportPath, nil, "CTRL+N MANUAL GAME", "MENU MANUAL GAME"},
+		{"import-path", screenGameImportPath, nil, "ENTER EDIT", "A EDIT"},
+		{"import-custom", screenGameImportPath, func(m *Model) { m.importCustomSelected = true }, "ENTER CONFIGURE", "A CONFIGURE"},
 		{"import-preview", screenGameImportPreview, nil, "I / CTRL+S IMPORT", "MENU IMPORT"},
 		{"library-search", screenLibrary, func(m *Model) { m.beginLibrarySearch() }, "ENTER APPLY", controllerSearchKey()+" KEYBOARD"},
 		{"help-search", screenInfo, func(m *Model) { m.beginInfoSearch() }, "ENTER APPLY", controllerSearchKey()+" KEYBOARD"},

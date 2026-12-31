@@ -57,9 +57,10 @@ func TestSetupArcadeFirstAndGamesActions(t *testing.T) {
 	if next.(Model).screen != screenGameImportPath {
 		t.Fatal("Add Games did not open path entry")
 	}
-	next, _ = next.(Model).Update(tea.KeyPressMsg(tea.Key{Code: 'n', Mod: tea.ModCtrl}))
+	next, _ = next.(Model).Update(specialKey(tea.KeyDown))
+	next, _ = next.(Model).Update(specialKey(tea.KeyEnter))
 	if next.(Model).screen != screenGameEditor {
-		t.Fatal("manual entry unavailable")
+		t.Fatal("custom entry unavailable")
 	}
 }
 

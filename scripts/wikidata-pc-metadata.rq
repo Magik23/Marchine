@@ -1,0 +1,52 @@
+# Development starter query, not yet validated against the live endpoint.
+# Run a bounded subset first. Windows/Linux/macOS; strict direct video-game class.
+# Expand scope only after reviewing precision/coverage. Do not infer local co-op.
+PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX p: <http://www.wikidata.org/prop/>
+PREFIX ps: <http://www.wikidata.org/prop/statement/>
+PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
+PREFIX wikibase: <http://wikiba.se/ontology#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+SELECT DISTINCT ?game ?field ?value WHERE {
+  {
+    SELECT DISTINCT ?game WHERE {
+      VALUES ?platform { wd:Q1406 wd:Q388 wd:Q14116 }
+      ?game wdt:P31 wd:Q7889; wdt:P400 ?platform.
+    }
+    ORDER BY ?game LIMIT 100
+  }
+  {
+    ?game rdfs:label ?value. FILTER(LANG(?value) = "en")
+    BIND("title" AS ?field)
+  } UNION {
+    ?game skos:altLabel ?value. FILTER(LANG(?value) = "en")
+    BIND("alias" AS ?field)
+  } UNION {
+    ?game wdt:P1733 ?value. BIND("steam" AS ?field)
+  } UNION {
+    ?game wdt:P2725 ?value. BIND("gog-slug" AS ?field)
+  } UNION {
+    ?game p:P2725 ?statement.
+    ?statement ps:P2725 ?slug; pq:P12727 ?value; wikibase:rank ?rank.
+    FILTER(?rank != wikibase:DeprecatedRank)
+    BIND("gog" AS ?field)
+  } UNION {
+    ?game wdt:P12813 ?value. BIND("itch" AS ?field)
+  } UNION {
+    ?game wdt:P577 ?date.
+    BIND(STR(YEAR(?date)) AS ?value)
+    BIND("year" AS ?field)
+  } UNION {
+    ?game wdt:P178/rdfs:label ?value. FILTER(LANG(?value) = "en")
+    BIND("developer" AS ?field)
+  } UNION {
+    ?game wdt:P136/rdfs:label ?value. FILTER(LANG(?value) = "en")
+    BIND("genre" AS ?field)
+  } UNION {
+    ?game wdt:P404/rdfs:label ?value. FILTER(LANG(?value) = "en")
+    BIND("mode" AS ?field)
+  }
+}
+ORDER BY ?game ?field ?value

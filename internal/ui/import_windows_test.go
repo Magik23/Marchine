@@ -61,3 +61,47 @@ func TestWindowsShortcutsAndRecursiveImport(t *testing.T) {
 		t.Fatal("handoff classification incorrect")
 	}
 }
+
+func TestWindowsAddGamesExactShortcutsAndSteamScan(t *testing.T) {
+	root := t.TempDir()
+	steamFixture(t, root, "123", "Installed Game", 4)
+	m := accessibilityModel(t)
+	applyAddGamesPath(&m, filepath.Join(root, "steamapps", "common"))
+	if m.screen != screenGameImportPreview || len(m.importCandidates) != 1 || m.importCandidates[0].direct {
+		t.Fatal("one installed Steam game bypassed preview")
+	}
+	path := filepath.Join(t.TempDir(), "Game.url")
+	if err := os.WriteFile(path, []byte("[InternetShortcut]\r\nURL=steam://rungameid/123\r\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	applyAddGamesPath(&m, path)
+	if m.screen != screenGameEditor || m.gameDraft.Command != "steam://rungameid/123" ||
+		m.gameDraft.WorkingDir != "" || len(m.gameDraft.Args) != 0 {
+		t.Fatal("Steam shortcut did not prefill correctly")
+	}
+	m.saveConfiguredGame()
+	if len(m.cfg.Games) != 1 {
+		t.Fatal("Steam shortcut not saved")
+	}
+	lnk := filepath.Join(t.TempDir(), "Game.lnk")
+	header := append([]byte{0x4c, 0, 0, 0, 1, 0x14, 2, 0, 0, 0, 0, 0, 0xc0, 0, 0, 0, 0, 0, 0, 0x46}, make([]byte, 56)...)
+	if err := os.WriteFile(lnk, header, 0600); err != nil {
+		t.Fatal(err)
+	}
+	applyAddGamesPath(&m, lnk)
+	if m.screen != screenGameEditor || m.gameDraft.Command != lnk || m.gameDraft.WorkingDir != "" {
+		t.Fatal("Shell Link did not prefill correctly")
+	}
+	m.openGameImport()
+	m.importCustomSelected = true
+	m.openGameEditor(-1)
+	m.gameDraft = config.GameConfig{Name: "Custom Steam", Command: "steam://run/456"}
+	m.saveConfiguredGame()
+	if len(m.cfg.Games) != 2 || !platformLaunchHandoff(m.cfg.Games[1].Command) {
+		t.Fatal("explicit Steam URI custom entry lost")
+	}
+	applyAddGamesPath(&m, filepath.Join(t.TempDir(), "steamapps", "common"))
+	if m.screen != screenGameImportPath || len(m.cfg.Games) != 2 || m.gameImportOrigin != nil {
+		t.Fatal("failed Steam scan became an entry")
+	}
+}

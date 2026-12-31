@@ -108,11 +108,16 @@ func TestControllerSetupAndGameEditorWorkflow(t *testing.T) {
 	controllerSend(&m, gamepad.ActionDown)
 	controllerSend(&m, gamepad.ActionConfirm)
 	if m.screen != screenGameImportPath || m.virtualSearch {
-		t.Fatal("ADD GAMES did not retain manual/import choice")
+		t.Fatal("ADD GAMES did not retain path/custom choice")
 	}
 	controllerSend(&m, gamepad.ActionMenu)
+	if m.screen != screenGameImportPath {
+		t.Fatal("Menu opened obsolete manual entry")
+	}
+	controllerSend(&m, gamepad.ActionDown)
+	controllerSend(&m, gamepad.ActionConfirm)
 	if m.screen != screenGameEditor {
-		t.Fatal("Menu did not open manual entry")
+		t.Fatal("custom entry not reachable by D-pad and A")
 	}
 	values := []string{"Case_Sensitive", `C:\Games\Arcade\Game.exe`, `--fullscreen --name="My Game"`, "~/Games/arcade"}
 	for _, value := range values {
@@ -178,12 +183,11 @@ func TestControllerImportAndPlaylistWorkflow(t *testing.T) {
 	}
 	m.openGameImport()
 	controllerSend(&m, gamepad.ActionConfirm)
-	vkType(t, &m, path)
+	vkType(t, &m, filepath.Dir(path))
 	controllerSend(&m, gamepad.ActionMenu)
-	if m.importEditing || m.virtualSearch || m.importPattern != path {
-		t.Fatal("path acceptance did not return to selection")
+	if m.importEditing || m.virtualSearch || m.importPattern != filepath.Dir(path) {
+		t.Fatal("path acceptance did not close text editing")
 	}
-	controllerSend(&m, gamepad.ActionConfirm)
 	if m.screen != screenGameImportPreview || len(m.importCandidates) != 1 {
 		t.Fatalf("import preview failed: %s", m.status)
 	}

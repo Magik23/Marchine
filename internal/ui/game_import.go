@@ -23,6 +23,7 @@ type importCandidate struct {
 	kind      string
 	selected  bool
 	duplicate bool
+	direct    bool // discovered from an explicitly supplied regular file, not a scan
 }
 
 func (m *Model) openGameImport() {
@@ -30,22 +31,20 @@ func (m *Model) openGameImport() {
 	m.importPattern = ""
 	m.importBuffer = ""
 	m.importEditing = false
-	m.importPreviewSelected = false
+	m.importCustomSelected = false
 	m.editCursor = 0
 	m.virtualSearch = false
 	m.importCandidates = nil
 	m.importCursor = 0
 	m.importConfirm = false
 	m.importSkipped = 0
-	m.status = "IMPORT GAMES · ENTER PATH OR PATTERN"
+	m.status = "ADD GAMES · ENTER PATH OR PATTERN"
 }
 
 func (m Model) updateGameImportPath(input keyInput) (tea.Model, tea.Cmd) {
 	msg := m.routeKey(input, m.bindingScope())
 	if m.importEditing {
 		switch msg.id {
-		case "manual_game":
-			m.openGameEditor(-1)
 		case "text_cancel":
 			m.importEditing, m.virtualSearch = false, false
 			m.importBuffer = ""
@@ -54,52 +53,69 @@ func (m Model) updateGameImportPath(input keyInput) (tea.Model, tea.Cmd) {
 			m.importPattern = m.importBuffer
 			m.importBuffer = ""
 			m.importEditing, m.virtualSearch = false, false
-			m.importPreviewSelected = strings.TrimSpace(m.importPattern) != ""
-			m.status = "PATH UPDATED"
+			m.importCustomSelected = false
+			if strings.TrimSpace(m.importPattern) == "" {
+				m.status = "PATH CLEARED"
+				return m, nil
+			}
+			m.discoverGameImport()
 		default:
 			m.editText(&m.importBuffer, msg, 0)
 		}
 		return m, nil
 	}
 	switch msg.id {
-	case "manual_game":
-		m.openGameEditor(-1)
 	case "quit":
 		return m.requestExit()
 	case "back":
 		m.screen = screenSetup
 		m.setupField = setupFieldAddGame
 	case "navigate_up", "navigate_down", "previous_field", "next_field":
-		m.importPreviewSelected = !m.importPreviewSelected
+		m.importCustomSelected = !m.importCustomSelected
 	case "confirm":
-		if !m.importPreviewSelected {
+		if m.importCustomSelected {
+			// Custom intent is explicit. Never turn an unsuccessful search
+			// (or a path still in the input) into an unverified launch entry.
+			m.openGameEditor(-1)
+		} else {
 			m.importEditing = true
 			m.importBuffer = m.importPattern
 			m.editCursor = 0
-			return m, nil
 		}
-		if strings.TrimSpace(m.importPattern) == "" {
-			m.status = "IMPORT: ENTER A PATH OR PATTERN"
-			m.importPreviewSelected = false
-			return m, nil
-		}
-		candidates, skipped, err := discoverImportCandidates(m.importPattern, m.cfg.Games)
-		if err != nil {
-			m.status = "IMPORT ERROR: " + err.Error()
-			return m, nil
-		}
-		if len(candidates) == 0 {
-			m.status = fmt.Sprintf("IMPORT: NO SUPPORTED FILES · %d SKIPPED", skipped)
-			return m, nil
-		}
-		m.importCandidates = candidates
-		m.importSkipped = skipped
-		m.importCursor = 0
-		m.importConfirm = false
-		m.screen = screenGameImportPreview
-		m.status = fmt.Sprintf("IMPORT PREVIEW · %d MATCHES", len(candidates))
 	}
 	return m, nil
+}
+
+// Applying a nonempty path is the discovery action, not a save. Only literal
+// regular-file input opens the singleton editor; one result from a scan is
+// still a batch preview, including recursive and Steam discoveries.
+func (m *Model) discoverGameImport() {
+	m.importCandidates = nil
+	m.importCursor, m.importSkipped = 0, 0
+	m.importConfirm = false
+	candidates, skipped, err := discoverImportCandidates(m.importPattern, m.cfg.Games)
+	if err != nil {
+		m.status = "IMPORT ERROR: " + err.Error()
+		return
+	}
+	if len(candidates) == 0 {
+		m.status = fmt.Sprintf("IMPORT: NO SUPPORTED FILES · %d SKIPPED", skipped)
+		return
+	}
+	if len(candidates) == 1 && candidates[0].direct {
+		c := candidates[0]
+		m.openGameEditor(-1)
+		m.gameDraft = c.game
+		m.gameImportOrigin = &c
+		if c.duplicate {
+			m.status = "GAME ALREADY ADDED · CHANGE LAUNCH DETAILS OR CANCEL"
+		}
+		return
+	}
+	m.importCandidates = candidates
+	m.importSkipped = skipped
+	m.screen = screenGameImportPreview
+	m.status = fmt.Sprintf("IMPORT PREVIEW · %d MATCHES", len(candidates))
 }
 
 func (m Model) updateGameImportPreview(input keyInput) (tea.Model, tea.Cmd) {
@@ -186,8 +202,7 @@ func (m *Model) commitGameImport() tea.Cmd {
 		m.status = "IMPORT DISABLED IN DEMO MODE"
 		return nil
 	}
-	next := m.cfg
-	next.Games = append([]config.GameConfig(nil), m.cfg.Games...)
+	next := m.gameConfigForSave()
 	seen := make(map[string]bool, len(next.Games)+len(m.importCandidates))
 	for _, g := range next.Games {
 		seen[gameImportKey(g)] = true
@@ -198,8 +213,7 @@ func (m *Model) commitGameImport() tea.Cmd {
 			continue
 		}
 		// A shortcut can disappear after preview (or be replaced by a directory).
-		st, err := os.Stat(c.path)
-		if err != nil || !st.Mode().IsRegular() || (c.kind == "EXECUTABLE" && !importableExecutable(c.path, st.Mode())) {
+		if !importCandidateAvailable(c) {
 			skipped++
 			continue
 		}
@@ -208,7 +222,9 @@ func (m *Model) commitGameImport() tea.Cmd {
 			skipped++
 			continue
 		}
-		next.Games = append(next.Games, c.game)
+		game := c.game
+		game.Args = append([]string(nil), game.Args...)
+		next.Games = append(next.Games, game)
 		seen[key] = true
 		added++
 	}
@@ -234,9 +250,15 @@ func (m *Model) commitGameImport() tea.Cmd {
 	m.setupField = setupFieldAddGame
 	m.status = fmt.Sprintf("IMPORT COMPLETE · %d ADDED · %d SKIPPED", added, skipped+m.importSkipped)
 	if added == 1 {
-		return m.showTemporaryNotice("GAME ADDED")
+		return tea.Batch(m.showTemporaryNotice("GAME ADDED"), m.gameMetadataCmd())
 	}
-	return m.showTemporaryNotice(fmt.Sprintf("%d GAMES ADDED", added))
+	return tea.Batch(m.showTemporaryNotice(fmt.Sprintf("%d GAMES ADDED", added)), m.gameMetadataCmd())
+}
+
+// Both direct-file and batch saves use the same on-disk revalidation.
+func importCandidateAvailable(c importCandidate) bool {
+	st, err := os.Stat(c.path)
+	return err == nil && st.Mode().IsRegular() && (c.kind != "EXECUTABLE" || importableExecutable(c.path, st.Mode()))
 }
 
 func (m Model) importRowsVisible() int {
@@ -268,7 +290,9 @@ func (m Model) renderGameImport(width, height int) string {
 	innerW := max(46, width-8)
 	var b strings.Builder
 	b.WriteString(accent.Render("ADD GAMES"))
-	b.WriteString(muted.Render("  // PATH / PATTERN · NO FILE BROWSER"))
+	if m.screen == screenGameImportPreview {
+		b.WriteString(muted.Render("  // IMPORT PREVIEW"))
+	}
 	b.WriteString("\n\n")
 	if m.screen == screenGameImportPath {
 		if m.virtualSearch && (strings.HasPrefix(m.status, "IMPORT ERROR") || strings.HasPrefix(m.status, "IMPORT: ")) {
@@ -281,33 +305,26 @@ func (m Model) renderGameImport(width, height int) string {
 			line = m.renderEditValue(m.importBuffer, innerW-2)
 		}
 		pathLine := "> " + pad(trim(line, innerW-2), innerW-2)
-		if m.importPreviewSelected && !m.importEditing {
+		if m.importCustomSelected && !m.importEditing {
 			b.WriteString(text.Render(pathLine))
 		} else {
 			b.WriteString(selected.Render(pathLine))
 		}
 		b.WriteString("\n\n")
-		if m.importPreviewSelected && !m.importEditing {
-			b.WriteString(selected.Render(" PREVIEW MATCHES "))
+		if m.importCustomSelected && !m.importEditing {
+			b.WriteString(selected.Render(" CUSTOM GAME "))
 		} else {
-			b.WriteString(text.Render(" PREVIEW MATCHES "))
+			b.WriteString(text.Render(" CUSTOM GAME "))
 		}
+		b.WriteString(muted.Render("  Command, arguments, working directory"))
 		b.WriteString("\n\n")
 		b.WriteString(text.Render(importExample()))
 		b.WriteByte('\n')
 		b.WriteString(muted.Render(importExampleSecondary()))
 		b.WriteString("\n\n")
-		b.WriteString(muted.Render("Exact path, directory, simple glob, or directory/** for recursive scan."))
+		b.WriteString(muted.Render("File: configure one game. Directory or pattern: preview matches."))
 		b.WriteByte('\n')
-		b.WriteString(muted.Render("Recursive results start unselected; choose only trusted game launchers."))
-		b.WriteString("\n\n")
-		if !m.virtualSearch {
-			if m.controllerHints {
-				b.WriteString(muted.Render(m.pRef("manual_game") + ": manually configure a game"))
-			} else {
-				b.WriteString(muted.Render(m.kRef("manual_game") + ": manually configure a game"))
-			}
-		}
+		b.WriteString(muted.Render("Append /** for recursive scan; results start unselected."))
 		if !m.virtualSearch && (strings.HasPrefix(m.status, "IMPORT ERROR") || strings.HasPrefix(m.status, "IMPORT: ")) {
 			b.WriteString("\n\n\n")
 			b.WriteString(warn.Render(trim(m.status, innerW)))
@@ -377,17 +394,17 @@ func (m Model) renderGameImportFooter(width int) string {
 		}
 		if m.importEditing {
 			return m.pickHints(
-				[]shortcutHint{{m.kLabel("text_accept"), "ACCEPT"}, {m.kLabel("text_clear"), "CLEAR"}, {m.kLabel("text_toggle_hints"), "HINTS"}, {m.kLabel("text_cancel"), "CANCEL"}, {m.kLabel("contextual_help"), "HELP"}},
-				[]shortcutHint{{m.directionLabel(true), "CURSOR"}, {m.pLabel("text_apply"), "ACCEPT"}, {m.pLabel("confirm"), "KEYBOARD"}, {m.pLabel("text_toggle_hints"), "HINTS"}, {m.pLabel("back"), "CANCEL"}, {m.helpPadLabel(), "HELP"}},
+				[]shortcutHint{{m.kLabel("text_accept"), "CONTINUE"}, {m.kLabel("text_clear"), "CLEAR"}, {m.kLabel("text_toggle_hints"), "HINTS"}, {m.kLabel("text_cancel"), "CANCEL"}, {m.kLabel("contextual_help"), "HELP"}},
+				[]shortcutHint{{m.directionLabel(true), "CURSOR"}, {m.pLabel("text_apply"), "CONTINUE"}, {m.pLabel("confirm"), "KEYBOARD"}, {m.pLabel("text_toggle_hints"), "HINTS"}, {m.pLabel("back"), "CANCEL"}, {m.helpPadLabel(), "HELP"}},
 			)
 		}
 		action := "EDIT"
-		if m.importPreviewSelected {
-			action = "PREVIEW"
+		if m.importCustomSelected {
+			action = "CONFIGURE"
 		}
 		return m.pickHints(
-			[]shortcutHint{{m.directionLabel(false), "SELECT"}, {m.kLabel("confirm"), action}, {m.kLabel("manual_game"), "MANUAL GAME"}, {m.kLabel("toggle_hints"), "HINTS"}, {m.kLabel("back"), "BACK"}, {m.kLabel("open_help"), "HELP"}},
-			[]shortcutHint{{m.directionLabel(false), "SELECT"}, {m.pLabel("confirm"), action}, {m.pLabel("manual_game"), "MANUAL GAME"}, {m.pLabel("toggle_hints"), "HINTS"}, {m.pLabel("back"), "BACK"}, {m.helpPadLabel(), "HELP"}},
+			[]shortcutHint{{m.directionLabel(false), "SELECT"}, {m.kLabel("confirm"), action}, {m.kLabel("toggle_hints"), "HINTS"}, {m.kLabel("back"), "BACK"}, {m.kLabel("open_help"), "HELP"}},
+			[]shortcutHint{{m.directionLabel(false), "SELECT"}, {m.pLabel("confirm"), action}, {m.pLabel("toggle_hints"), "HINTS"}, {m.pLabel("back"), "BACK"}, {m.helpPadLabel(), "HELP"}},
 		)
 	}
 	if m.importConfirm {
@@ -442,6 +459,7 @@ func discoverImportCandidates(pattern string, existing []config.GameConfig) ([]i
 		return finalizeImportCandidates(rows, existing, false), skipped, nil
 	}
 	var paths []string
+	direct := false
 	recursive := strings.HasSuffix(pattern, string(filepath.Separator)+"**") || strings.HasSuffix(pattern, "/**")
 	if recursive {
 		root := filepath.Clean(strings.TrimSuffix(pattern, "**"))
@@ -501,6 +519,7 @@ func discoverImportCandidates(pattern string, existing []config.GameConfig) ([]i
 			}
 		} else {
 			paths = []string{pattern}
+			direct = st.Mode().IsRegular()
 		}
 	}
 	if len(paths) > maxImportMatches {
@@ -546,6 +565,7 @@ func discoverImportCandidates(pattern string, existing []config.GameConfig) ([]i
 			c.kind = "EXECUTABLE"
 			c.game = config.GameConfig{Name: nativeImportName(abs), Command: abs, WorkingDir: filepath.Dir(abs)}
 		}
+		c.direct = direct
 		candidates = append(candidates, c)
 	}
 	if missingGio && len(candidates) == 0 {
@@ -636,7 +656,7 @@ func desktopImportName(path string) (string, bool) {
 }
 
 // Exclude Windows-specific shortcuts/executables and shared libraries from
-// automatic discovery. Manual ADD GAME still permits Wine/Proton wrappers.
+// automatic discovery. CUSTOM GAME still permits Wine/Proton wrappers.
 func nativeImportFile(path string) bool {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".exe", ".lnk", ".url", ".bat", ".cmd", ".msi", ".dll", ".so":

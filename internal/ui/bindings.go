@@ -45,7 +45,7 @@ const (
 	bindExit
 	bindOpenPlaylist // controller-only context; keyboard uses bindLibrary
 	bindVirtual
-	bindImportPath // selected path/preview, with no active text
+	bindImportPath // selected path/custom game, with no active text
 )
 const (
 	bindOrdinary = bindLibrary | bindPlaylists | bindCategories | bindInfo | bindGuide | bindCredits | bindAppearance | bindSetup
@@ -114,7 +114,6 @@ func keyboardDefaults(windows bool) []bindingDef {
 		kb("delete_playlist", bindPlaylists, "d shift+d"),
 		kb("remove_all_games", bindGamePicker, "a shift+a"),
 		kb("save_configuration", bindSetup|bindGameEditor|bindSetupText|bindGameText, "ctrl+s"),
-		kb("manual_game", bindImportPath|bindImportText, "ctrl+n"),
 		kb("toggle_candidate", bindImportPreview, "space"),
 		kb("select_all_candidates", bindImportPreview, "a"),
 		kb("select_no_candidates", bindImportPreview, "n"),
@@ -186,7 +185,6 @@ func controllerDefaults(windows bool) []padDef {
 		padBinding("select_no_candidates", bindImportPreview, gamepad.ActionTheme, "rb", false),
 		padBinding("import_candidates", bindImportPreview, gamepad.ActionMenu, "menu", true),
 		padBinding("save_configuration", bindSetup|bindGameEditor, gamepad.ActionMenu, "menu", true),
-		padBinding("manual_game", bindImportPath, gamepad.ActionMenu, "menu", true),
 		padBinding("remove_all_games", bindGamePicker, gamepad.ActionMenu, "menu", true),
 	}
 	d = append(d,
@@ -630,6 +628,15 @@ func loadPlatformBindings(dir string, windows bool) (*bindingRegistry, error) {
 	if err = dec.Decode(&v); err != nil {
 		return base, fmt.Errorf("%s: %w; fix or rename the file and restart", path, err)
 	}
+	warning := exampleErr
+	// The former configurable shortcut is a known retired ID, not an
+	// unknown action. Ignore it in memory with a migration warning so
+	// previously valid unrelated overrides keep working. The user file
+	// stays untouched and all remaining assignments validate atomically.
+	if _, retired := v.Keyboard["manual_game"]; retired {
+		delete(v.Keyboard, "manual_game")
+		warning = errors.Join(warning, errors.New("keyboard.manual_game: retired; remove this assignment and select CUSTOM GAME in ADD GAMES"))
+	}
 	for id, keys := range v.Keyboard {
 		for i, k := range keys {
 			keys[i] = normalizeKey(k)
@@ -643,9 +650,9 @@ func loadPlatformBindings(dir string, windows bool) (*bindingRegistry, error) {
 	effective.KeyboardOverrides = v.Keyboard
 	effective.ControllerOverrides = v.Controller
 	if err = effective.validate(); err != nil {
-		return base, fmt.Errorf("%s: %w; rename or fix file and restart", path, err)
+		return base, errors.Join(fmt.Errorf("%s: %w; rename or fix file and restart", path, err), warning)
 	}
-	return effective, exampleErr
+	return effective, warning
 }
 
 func (m Model) bindings() *bindingRegistry {

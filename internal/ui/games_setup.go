@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -46,6 +47,7 @@ func (m Model) configuredGames() []configuredGame {
 // Reuse this both at startup and after editing config.toml. Invalid manual
 // entries remain editable in Setup, but never become broken launch targets.
 func (m *Model) reloadGames() {
+	m.gameMetadataGeneration++
 	m.games = nil
 	for _, game := range m.cfg.Games {
 		if strings.TrimSpace(game.Name) == "" || strings.TrimSpace(game.Command) == "" {
@@ -84,6 +86,7 @@ func (m *Model) openGameEditor(index int) {
 	if m.gameAddFromImport {
 		m.importEditCursor = m.editCursor
 	}
+	m.gameImportOrigin = nil
 	m.gameIndex = index
 	m.gameDraft = config.GameConfig{}
 	if index >= 0 {
@@ -245,7 +248,8 @@ func (m Model) updateGameEditor(input keyInput) (tea.Model, tea.Cmd) {
 			m.screen = screenGameImportPath
 			m.editCursor = m.importEditCursor
 			m.gameAddFromImport = false
-			m.status = "IMPORT PATH"
+			m.gameImportOrigin = nil
+			m.status = "ADD GAMES"
 			return m, nil
 		} else {
 			m.screen = screenSetup
@@ -266,6 +270,18 @@ func (m Model) updateGameEditor(input keyInput) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// Config.Normalize and Save may edit slice elements. Copy the mutable
+// launch data so a failed game save never modifies the live config or draft.
+func (m Model) gameConfigForSave() config.Config {
+	next := m.cfg
+	next.Arcade.ROMPaths = slices.Clone(next.Arcade.ROMPaths)
+	next.Games = slices.Clone(next.Games)
+	for i := range next.Games {
+		next.Games[i].Args = slices.Clone(next.Games[i].Args)
+	}
+	return next
+}
+
 func (m *Model) saveConfiguredGame() tea.Cmd {
 	if m.demo {
 		m.status = "GAME SAVE DISABLED IN DEMO MODE"
@@ -280,19 +296,41 @@ func (m *Model) saveConfiguredGame() tea.Cmd {
 		return nil
 	}
 
-	next := m.cfg
-	next.Games = append([]config.GameConfig(nil), m.cfg.Games...)
+	next := m.gameConfigForSave()
+	draft := m.gameDraft
+	draft.Args = slices.Clone(draft.Args)
 	isAdd := m.gameIndex < 0
 	if isAdd {
-		next.Games = append(next.Games, m.gameDraft)
+		if m.gameImportOrigin != nil && !importCandidateAvailable(*m.gameImportOrigin) {
+			m.status = "GAME IMPORT TARGET NO LONGER AVAILABLE"
+			return nil
+		}
+		next.Games = append(next.Games, draft)
 	} else {
 		if m.gameIndex >= len(next.Games) {
 			m.status = "GAME NO LONGER AVAILABLE"
 			return nil
 		}
-		next.Games[m.gameIndex] = m.gameDraft
+		old := next.Games[m.gameIndex]
+		if old.Command != draft.Command || old.WorkingDir != draft.WorkingDir || !slices.Equal(old.Args, draft.Args) {
+			if draft.MetadataRef != "none" {
+				draft.MetadataRef = ""
+			}
+		}
+		next.Games[m.gameIndex] = draft
 	}
 	next.Normalize()
+	if isAdd && m.gameImportOrigin != nil {
+		// Direct-file discovery uses the same launch-identity policy as
+		// batch import, but editing arguments can create a distinct game.
+		key := gameImportKey(next.Games[len(next.Games)-1])
+		for _, existing := range next.Games[:len(next.Games)-1] {
+			if gameImportKey(existing) == key {
+				m.status = "GAME ALREADY ADDED · CHANGE LAUNCH DETAILS OR CANCEL"
+				return nil
+			}
+		}
+	}
 	if err := next.EnsureGameIDs(); err != nil {
 		m.status = "GAME ID FAILED: " + err.Error()
 		return nil
@@ -306,13 +344,14 @@ func (m *Model) saveConfiguredGame() tea.Cmd {
 	m.screen = screenSetup
 	if isAdd {
 		m.gameAddFromImport = false
+		m.gameImportOrigin = nil
 		m.setupField = setupFieldAddGame
 		m.status = "GAME ADDED · " + m.gameDraft.Name
-		return m.showTemporaryNotice("GAME ADDED")
+		return tea.Batch(m.showTemporaryNotice("GAME ADDED"), m.gameMetadataCmd())
 	} else {
 		m.setupField = setupFieldEditGame
 		m.status = "GAME UPDATED · " + m.gameDraft.Name
-		return m.showTemporaryNotice("GAME UPDATED")
+		return tea.Batch(m.showTemporaryNotice("GAME UPDATED"), m.gameMetadataCmd())
 	}
 }
 
@@ -344,7 +383,7 @@ func (m *Model) removeConfiguredGame(index int) tea.Cmd {
 	m.gameDeletePending = false
 	m.gameDeleteAllPending = false
 	m.status = "GAME REMOVED · " + name
-	return m.showTemporaryNotice("GAME REMOVED")
+	return tea.Batch(m.showTemporaryNotice("GAME REMOVED"), m.gameMetadataCmd())
 }
 
 // Remove all configured GAMES entries in one atomic config save.
@@ -372,7 +411,7 @@ func (m *Model) removeAllConfiguredGames() tea.Cmd {
 	m.screen = screenSetup
 	m.setupField = setupFieldRemoveGame
 	m.status = fmt.Sprintf("GAME LIBRARY CLEARED · %d ENTRIES REMOVED", count)
-	return m.showTemporaryNotice("GAMES CLEARED")
+	return tea.Batch(m.showTemporaryNotice("GAMES CLEARED"), m.gameMetadataCmd())
 }
 
 // Single-command-line arguments with quotes; do not invoke a shell.

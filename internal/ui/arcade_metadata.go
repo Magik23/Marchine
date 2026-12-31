@@ -63,10 +63,10 @@ func arcadeDetailLines(g library.Game, width int) []string {
 			joined := strings.Join(parts, " · ")
 			if len(parts) > 1 && ansi.StringWidth(joined) > width {
 				for _, part := range parts {
-					lines = append(lines, trim(part, width))
+					lines = append(lines, strings.Split(ansi.Wrap(part, width, ""), "\n")...)
 				}
 			} else {
-				lines = append(lines, trim(joined, width))
+				lines = append(lines, strings.Split(ansi.Wrap(joined, width, ""), "\n")...)
 			}
 		}
 	}

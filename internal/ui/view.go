@@ -718,7 +718,7 @@ func (m Model) renderCategoriesFooter(width int) string {
 
 // Metadata-only panels return space to the name-first list.
 func mainPanelWidths(width int, artwork bool) (left, right int) {
-	right = min(48, max(32, width*30/100), width-46)
+	right = min(48, max(32, width*40/100), width-46)
 	if artwork && width >= sculpturePanelWidth()+46 {
 		right = sculpturePanelWidth()
 	}
@@ -768,10 +768,10 @@ func (m Model) renderMainItemsWithArtwork(width, height int, items []library.Gam
 	if m.searchMode {
 		g, ok = m.librarySearchOrigin().selected()
 	}
-	// Decide using the same detail rows that will actually be rendered.
+	// Reserve a selection-independent detail area before deciding artwork visibility.
 	_, artH := sculptureDimensions()
 	artW := sculpturePanelWidth()
-	artwork := allowArtwork && width >= artW+46 && height >= artH+3+len(m.detailGameLines(artW, g, ok))
+	artwork := allowArtwork && width >= artW+46 && height >= artH+3+m.artworkDetailReserve(artW)
 	leftW, rightW := mainPanelWidths(width, artwork)
 	left := m.renderListItems(leftW, height, items)
 	right := m.renderDetailGameWithArtwork(rightW, height, g, ok, artwork)
@@ -933,30 +933,85 @@ func (m Model) renderDetailGame(width, height int, g library.Game, ok bool) stri
 	return m.renderDetailGameWithArtwork(width, height, g, ok, true)
 }
 
+// artworkDetailReserve protects only essential rows, never optional metadata.
+func (m Model) artworkDetailReserve(width int) int {
+	rows := 2 // title, breathing room
+	if m.source == library.SourcePlaylists {
+		rows++
+	}
+	// Status rows are shared by the view, not by the selected game.
+	return rows + len(m.detailGameLines(width, library.Game{}, false)) - 1
+}
+
 func (m Model) renderDetailGameWithArtwork(width, height int, g library.Game, ok, artwork bool) string {
 	t := m.theme
 	panel := lipgloss.NewStyle().Border(lipgloss.NormalBorder()).BorderForeground(t.Border).Width(width).Height(height)
 	innerW := width - 2
 	detail := m.detailGameLines(width, g, ok)
-	if artwork {
-		art := FightstickSculpture(innerW-2, height-2-len(detail)-1, t)
+	// Compose the fixed artwork prefix first. Its spacing must not depend on
+	// optional metadata, including descriptions arriving asynchronously.
+	var prefix []string
+	artW, artH := sculptureDimensions()
+	reserve := m.artworkDetailReserve(width)
+	if artwork && innerW-2 >= artW && height-2 >= artH+1+reserve {
+		art := FightstickSculpture(innerW-2, artH, t)
 		if art != "" {
-			var artLines []string
 			for _, line := range strings.Split(art, "\n") {
-				artLines = append(artLines, " "+line+" ")
+				prefix = append(prefix, " "+line+" ")
 			}
-			// Retain the original breathing room when possible, but never crop art.
-			spare := height - 2 - len(detail) - len(artLines) - 1
-			if spare >= 2 {
-				artLines = append(artLines, "")
-			}
-			artLines = append(artLines, lipgloss.NewStyle().Foreground(t.Muted).Render(strings.Repeat("─", innerW)))
-			if spare >= 1 {
-				artLines = append(artLines, "")
-			}
-			detail = append(artLines, detail...)
+			prefix = append(prefix, lipgloss.NewStyle().Foreground(t.Accent2).Render(strings.Repeat("─", innerW)))
 		}
 	}
+	// Keep the artwork layout unchanged. Without artwork, spend spare rows
+	// on the full title before optional metadata.
+	titleRows := 1
+	if ok && len(prefix) == 0 {
+		optional := 0
+		if g.Source == library.SourceArcade {
+			optional = len(arcadeDetailLines(g, innerW))
+		}
+		budget := max(1, height-2-len(detail)+optional+1)
+		wrapped := strings.Split(ansi.Wrap(g.Name, innerW, ""), "\n")
+		if len(wrapped) <= budget {
+			style := lipgloss.NewStyle().Foreground(t.Accent).Bold(true)
+			for i := range wrapped {
+				wrapped[i] = style.Render(wrapped[i])
+			}
+			detail = append(wrapped, detail[1:]...)
+			titleRows = len(wrapped)
+		}
+	}
+	if ok && g.Source == library.SourceArcade {
+		// Trim only optional arcade rows, preserving the title and status.
+		pos := titleRows + 1
+		if m.source == library.SourcePlaylists {
+			pos++
+		}
+		count := len(arcadeDetailLines(g, innerW))
+		keep := min(count, max(0, height-2-len(prefix)-len(detail)+count))
+		if keep < count {
+			detail = append(detail[:pos+keep], detail[pos+count:]...)
+		}
+	}
+	if ok && g.Source == library.SourceGames && g.PCMetadata != nil {
+		budget := height - 2 - len(prefix) - len(detail)
+		lines := pcMetadataDetailLines(g.PCMetadata, innerW, budget)
+		if len(lines) > 0 {
+			pos := titleRows + 1
+			if m.source == library.SourcePlaylists {
+				pos++
+			}
+			metaStyle := lipgloss.NewStyle().Foreground(t.Text)
+			for i, line := range lines {
+				lines[i] = metaStyle.Render(line)
+			}
+			merged := make([]string, 0, len(detail)+len(lines))
+			merged = append(merged, detail[:pos]...)
+			merged = append(merged, lines...)
+			detail = append(merged, detail[pos:]...)
+		}
+	}
+	detail = append(prefix, detail...)
 	return panel.Render(strings.Join(detail, "\n"))
 }
 
@@ -969,8 +1024,7 @@ func (m Model) detailGameLines(width int, g library.Game, ok bool) []string {
 	innerW := width - 2
 	var detail []string
 	if ok {
-		detail = append(detail, accent.Render(trim(g.Name, innerW)),
-			muted.Render(strings.Repeat("─", min(innerW, max(12, lipgloss.Width(g.Name))))), "")
+		detail = append(detail, accent.Render(trim(g.Name, innerW)), "")
 		if m.source == library.SourcePlaylists {
 			switch g.Source {
 			case library.SourceArcade, library.SourceGames:
@@ -1395,7 +1449,7 @@ func (m Model) renderCredits(width, height int) string {
 	muted := lipgloss.NewStyle().
 		Foreground(t.Muted)
 
-	creditsText := "MARCHINE — Game Machinery.\nTerminal-native game launcher.\n\nCreated and developed by Pierre Dionne.\nAn Albenoir Studio project.\n\nCopyright © 2026 Pierre Dionne (Albenoir Studio).\n\nLicense: GNU GPLv3.\nDownload: itch.io (project URL pending)\nSource: github.com/Magik23/Marchine\n\nCREDITS\nArcade metadata: CatVer 0.289\nAntoPISA / progetto-SNAPS\nwww.progettosnaps.net"
+	creditsText := "MARCHINE — Game Machinery.\nTerminal-native game launcher.\n\nCreated and developed by Pierre Dionne.\nAn Albenoir Studio project.\n\nCopyright © 2026 Pierre Dionne (Albenoir Studio).\n\nLicense: GNU GPLv3.\nDownload: itch.io (project URL pending)\nSource: github.com/Magik23/Marchine\n\nCREDITS\nArcade metadata: CatVer 0.289\nAntoPISA / progetto-SNAPS\nwww.progettosnaps.net\nPC metadata: Wikidata (CC0)"
 
 	studioLink := lipgloss.NewStyle().
 		Foreground(t.Accent2).

@@ -8,7 +8,13 @@ const (
 	SourcePlaylists Source = "playlists"
 )
 
+// PCMetadata is optional descriptive information for GAMES, not launch state.
+type PCMetadata struct {
+	CatalogID, Year, Developer, Genre, Mode, Description string
+}
+
 type Game struct {
+	PCMetadata   *PCMetadata `json:",omitempty"`
 	ID           string
 	Name         string
 	Source       Source

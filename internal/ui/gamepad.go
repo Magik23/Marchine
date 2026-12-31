@@ -191,9 +191,6 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 	// Arcade paths only here, and RB renames only in the playlist manager.
 	switch m.screen {
 	case screenGameImportPath:
-		if action == gamepad.ActionMenu {
-			return m.Update(actionKey("manual_game"))
-		}
 		if action == gamepad.ActionConfirm {
 			return m.controllerOpenField("confirm")
 		}

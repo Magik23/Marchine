@@ -39,17 +39,16 @@ func TestImportSelectionTextAndFooterModes(t *testing.T) {
 		t.Fatal("D-pad caret: " + m.importBuffer)
 	}
 	keyboardSend(&m, specialKey(tea.KeyEnter))
-	if m.importEditing || m.importPattern != "af" || !m.importPreviewSelected {
+	if m.importEditing || m.importPattern != "af" || m.importCustomSelected || m.screen != screenGameImportPath {
 		t.Fatal("accept did not transfer draft")
 	}
-	controllerSend(&m, gamepad.ActionUp)
 	controllerSend(&m, gamepad.ActionConfirm)
 	if !m.virtualSearch {
 		t.Fatal("A did not open VK")
 	}
 	vkPress(t, &m, "CLEAR")
 	controllerSend(&m, gamepad.ActionMenu)
-	if m.importEditing || m.virtualSearch || m.importPattern != "" || m.importPreviewSelected {
+	if m.importEditing || m.virtualSearch || m.importPattern != "" || m.importCustomSelected {
 		t.Fatal("blank path could not be accepted")
 	}
 	m.importPattern = "original"

@@ -98,8 +98,8 @@ func (m Model) infoDirectory() []infoEntry {
 		{"SETUP & GAME EDITOR", m.kRef("text_accept", "text_cancel"), "Accept / cancel text edit", ""},
 		{"SETUP & GAME EDITOR", m.kRef("remove_all_games"), "Remove all games (Remove Game list)", "delete"},
 		{"SETUP & GAME EDITOR", m.kRef("confirm_yes", "confirm_no"), "Confirm / cancel removal", ""},
-		{"IMPORT GAMES", m.kRef("manual_game"), "Manual game entry from import path", "add"},
-		{"IMPORT GAMES", m.kRef("text_accept", "text_cancel"), "Accept / cancel path edit; select PREVIEW MATCHES then confirm to scan", ""},
+		{"IMPORT GAMES", m.kRef("confirm"), "Edit path or select CUSTOM GAME for explicit command entry", "add custom manual"},
+		{"IMPORT GAMES", m.kRef("text_accept", "text_cancel"), "Apply / cancel path; nonempty path discovers a file or previews a scan", ""},
 		{"IMPORT GAMES", m.kRef("navigate_up", "navigate_down", "next_field", "previous_field"), "Navigate preview", ""},
 		{"IMPORT GAMES", m.kRef("first", "last", "page_up", "page_down"), "First / last candidate; page navigation", ""},
 		{"IMPORT GAMES", m.kRef("toggle_candidate", "confirm"), "Toggle selected candidate", ""},
@@ -131,7 +131,8 @@ func (m Model) infoDirectory() []infoEntry {
 
 		{"CONTROLLER — CONTEXTUAL ACTIONS", m.pRef("text_toggle_hints"), "Switch footer hints during physical text editing", "footer"},
 		{"CONTROLLER — CONTEXTUAL ACTIONS", m.pRef("contextual_help"), "Help during physical form input", "resume"},
-		{"CONTROLLER — CONTEXTUAL ACTIONS", "Menu", "Manual entry (import path); import confirmation (preview); remove all (Remove Game list)", ""},
+		{"CONTROLLER — CONTEXTUAL ACTIONS", m.pRef("import_candidates"), "Import confirmation (preview); remove all (Remove Game list)", ""},
+		{"CONTROLLER — CONTEXTUAL ACTIONS", m.pRef("confirm"), "ADD GAMES: edit path or select CUSTOM GAME", "add custom"},
 		{"CONTROLLER — CONTEXTUAL ACTIONS", m.pRef("confirm", "back"), "Open keyboard for editable form field / cancel", "text path"},
 		{"CONTROLLER — CONTEXTUAL ACTIONS", m.pRef("save_configuration", "refresh_arcade"), "Arcade Setup: save paths / refresh saved paths (path rows)", "configuration"},
 		{"CONTROLLER — CONTEXTUAL ACTIONS", m.pRef("save_configuration"), "Game editor: save game after applying fields", "configuration"},
@@ -144,7 +145,7 @@ func (m Model) infoDirectory() []infoEntry {
 		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("virtual_delete", "virtual_space"), "Delete before cursor / insert space", ""},
 		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("virtual_case", "virtual_symbols"), "Switch case / toggle symbols and digits", "uppercase lowercase punctuation"},
 		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("text_caret_left", "text_caret_right"), "Move text cursor left / right", "caret"},
-		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("virtual_apply"), "Accept field or search; accept path without scanning; save playlist name", ""},
+		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("virtual_apply"), "Apply field or search; discover entered path; save playlist name", ""},
 		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("virtual_help"), "Open Help from a form keyboard; Back restores the draft and keyboard", "resume"},
 		{"CONTROLLER — VIRTUAL KEYBOARD", m.pRef("virtual_cancel"), "Cancel edit and restore previous state; Back again leaves form", ""},
 	}...)
@@ -160,7 +161,7 @@ func (m Model) infoDirectory() []infoEntry {
 		infoEntry{"CONTROLLER — USER GUIDE", m.pRef("confirm", "back"), "Read / return to directory (A); return to origin (B)", ""},
 		infoEntry{"CONTROLLER — CONTEXTUAL ACTIONS", "A / Menu / B", "Physical search: A or Menu applies; B cancels", "filter"},
 		infoEntry{"CONTROLLER — CONTEXTUAL ACTIONS", "LT / RT", "Physical search or field: move text cursor (D-pad Left/Right also works)", "caret"},
-		infoEntry{"CONTROLLER — CONTEXTUAL ACTIONS", "Menu", "Physical form field: accept; import selection: manual game", "field"},
+		infoEntry{"CONTROLLER — CONTEXTUAL ACTIONS", m.pRef("text_apply"), "Physical form field: apply; ADD GAMES path: discover", "field"},
 		infoEntry{"CONTROLLER — CONTEXTUAL ACTIONS", "↑ / ↓ / ← / →", "Exit prompt: choose NO / YES; A accepts, B cancels", "exit"},
 	)
 	if runtime.GOOS == "windows" {

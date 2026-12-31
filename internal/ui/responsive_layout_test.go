@@ -66,7 +66,7 @@ func TestResponsiveScreens(t *testing.T) {
 					want   []string
 					change func(*Model)
 				}{
-					{screenLibrary, []string{"Test Arcade", "Capcom", "59.64 Hz", "EXTERNAL CATVER INVALID", "Q QUIT"}, nil},
+					{screenLibrary, []string{"Test Arcade", "Capcom", "EXTERNAL CATVER INVALID", "Q QUIT"}, nil},
 					{screenLibrary, []string{"Hades", "Q QUIT"}, func(m *Model) { m.source = library.SourceGames }},
 					{screenCategories, []string{"ARCADE CATEGORIES", "ENTER APPLY"}, nil},
 					{screenSetup, []string{"ARCADE SETUP", "REMOVE GAME", "ESC BACK"}, nil},
@@ -92,6 +92,12 @@ func TestResponsiveScreens(t *testing.T) {
 						t.Fatalf("case %d: viewport %dx%d", i, lipgloss.Width(view), lipgloss.Height(view))
 					}
 					plain := ansi.Strip(view)
+					// Optional arcade metadata must remain available when space permits.
+					if i == 0 && dim.w == 237 && dim.h == 79 {
+						if !strings.Contains(plain, "59.64 Hz") {
+							t.Fatal("spacious arcade detail lost refresh rate")
+						}
+					}
 					for _, want := range tc.want {
 						if !strings.Contains(plain, want) {
 							t.Fatalf("case %d missing %q:\n%s", i, want, plain)
@@ -221,6 +227,132 @@ func TestLibraryArtworkTransitions(t *testing.T) {
 			}
 			if h == 85 && rows != artH {
 				t.Fatal("large viewport lost sculpture")
+			}
+		}
+	}
+}
+
+func TestLibraryArtworkSelectionStable(t *testing.T) {
+	m := NewModel(config.Default(), "", false, true)
+	m.status = "READY"
+	pc := library.Game{Name: "Stable title", Source: library.SourceGames}
+	rich := pc
+	rich.PCMetadata = &library.PCMetadata{Year: "2023", Developer: "Developer", Genre: "Action", Mode: "Local multiplayer", Description: strings.Repeat("Explore the city. ", 8)}
+	arcade := library.Game{Name: pc.Name, Source: library.SourceArcade}
+	long := arcade
+	long.Year, long.Manufacturer = "1991", strings.Repeat("Manufacturer ", 8)
+	long.Category, long.Players = strings.Repeat("Category ", 10), 2
+	long.Orientation, long.Video, long.Controls = "H", strings.Repeat("Video ", 15), "Joystick"
+	for _, source := range []library.Source{library.SourceGames, library.SourceArcade, library.SourcePlaylists} {
+		m.source = source
+		games := []library.Game{pc, rich}
+		if source == library.SourceArcade {
+			games = []library.Game{arcade, long}
+		} else if source == library.SourcePlaylists {
+			games = append(games, arcade, long)
+		}
+		for _, width := range []int{80, 124, 150} {
+			for height := 24; height <= 60; height++ {
+				var first string
+				for i := range games {
+					m.cursor = i
+					plain := ansi.Strip(m.renderMainItemsWithArtwork(width, height, games, true))
+					// The title appears in the list too; inspect the right panel only.
+					var signature string
+					for row, line := range strings.Split(plain, "\n") {
+						if strings.Contains(line, fightstickPlainLines()[0]) {
+							signature += fmt.Sprintf("art:%d;", row)
+						}
+						cells := strings.Split(line, "│")
+						if len(cells) >= 5 && strings.TrimSpace(cells[len(cells)-2]) == "Stable title" {
+							signature += fmt.Sprintf("title:%d;", row)
+						}
+					}
+					if i == 0 {
+						first = signature
+					} else if signature != first {
+						t.Fatalf("%s %dx%d selection %d: %q != %q", source, width, height, i, signature, first)
+					}
+					if signature == "" {
+						t.Fatal("missing detail title")
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestArtworkPriorityOverOptionalMetadata(t *testing.T) {
+	m := NewModel(config.Default(), "", false, true)
+	m.status = "READY"
+	_, artH := sculptureDimensions()
+	for _, source := range []library.Source{library.SourceArcade, library.SourceGames, library.SourcePlaylists} {
+		m.source = source
+		g := library.Game{Name: "Priority title", Source: library.SourceArcade, Year: "1991", Manufacturer: "Capcom", Category: "Fighting", Players: 2, Orientation: "H", Video: "384x224", Controls: "Joystick"}
+		if source == library.SourceGames {
+			g.Source = library.SourceGames
+			g.PCMetadata = &library.PCMetadata{Year: "2023", Developer: "Developer", Genre: "Action", Description: "A long description."}
+		}
+		height := artH + 6
+		if source == library.SourcePlaylists {
+			height++
+		}
+		m.cursor = 0
+		view := m.renderMainItemsWithArtwork(150, height, []library.Game{g}, true)
+		plain := ansi.Strip(view)
+		if !strings.Contains(plain, fightstickPlainLines()[0]) || !strings.Contains(plain, fightstickPlainLines()[artH-1]) {
+			t.Fatalf("%s: optional metadata displaced artwork", source)
+		}
+		if lipgloss.Height(view) != height {
+			t.Fatalf("%s: panel overflow: %d", source, lipgloss.Height(view))
+		}
+	}
+}
+
+func TestSharedDetailPanelSpacing(t *testing.T) {
+	m := NewModel(config.Default(), "", false, true)
+	m.status = "READY"
+	_, artH := sculptureDimensions()
+	for _, source := range []library.Source{library.SourceArcade, library.SourceGames, library.SourcePlaylists} {
+		m.source = source
+		for _, gameSource := range []library.Source{library.SourceArcade, library.SourceGames} {
+			g := library.Game{Name: "Spacing title", Source: gameSource, Year: "1991", Manufacturer: "Developer", PCMetadata: &library.PCMetadata{Year: "2023", Developer: "Developer", Genre: "Action"}}
+			for _, height := range []int{artH + 6, artH + 12, 60} {
+				lines := strings.Split(ansi.Strip(m.renderDetailGameWithArtwork(70, height, g, true, true)), "\n")
+				cell := func(row int) string { return strings.TrimSpace(strings.Trim(lines[row], "│")) }
+				if cell(artH+1) != strings.Repeat("─", 68) || cell(artH+2) != g.Name || cell(artH+3) != "" {
+					t.Fatalf("%s/%s height %d: inconsistent artwork separator/title spacing", source, gameSource, height)
+				}
+				for row := artH + 3; row < len(lines)-1; row++ {
+					if strings.Contains(cell(row), "──") {
+						t.Fatalf("unexpected title underline at row %d", row)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestNarrowDetailWrapsWithoutArtwork(t *testing.T) {
+	m := NewModel(config.Default(), "", false, true)
+	m.status = "READY"
+	m.source = library.SourceGames
+	g := library.Game{Name: "Skinny and Franko Fists of Violence", Source: library.SourceGames, PCMetadata: &library.PCMetadata{Year: "2023", Developer: "Blue Sunset Games and Console Labs", Genre: "Action Adventure Casual", Mode: "Local multiplayer", Description: "Gameplay and themes: Arcade, Metroidvania, Side Scroller, Story Rich, 2D."}}
+	for _, width := range []int{78, 90, 108} {
+		_, right := mainPanelWidths(width, false)
+		view := m.renderDetailGameWithArtwork(right, 24, g, true, false)
+		plain := ansi.Strip(view)
+		if lipgloss.Width(view) != right || lipgloss.Height(view) != 24 || strings.Contains(plain, "…") {
+			t.Fatalf("clipped or overflowing detail: %s", plain)
+		}
+		var rows []string
+		for _, line := range strings.Split(plain, "\n")[1:23] {
+			rows = append(rows, strings.TrimSpace(strings.Trim(line, "│")))
+		}
+		text := strings.Join(strings.Fields(strings.Join(rows, " ")), " ")
+		for _, want := range []string{g.Name, g.PCMetadata.Developer, g.PCMetadata.Mode, g.PCMetadata.Description} {
+			if !strings.Contains(text, want) {
+				t.Fatalf("missing %q: %s", want, text)
 			}
 		}
 	}
