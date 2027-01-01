@@ -130,8 +130,8 @@ func TestSetupAndRemovalShowConciseInstructions(t *testing.T) {
 	m.cfg.Games = []config.GameConfig{{Name: "Example", Command: "/bin/true"}}
 	m.openGamePicker(setupFieldRemoveGame)
 	m.gameDeletePending = true
-	confirm := ansiEscape.ReplaceAllString(m.renderGamePicker(122, 35), "")
-	for _, want := range []string{"REMOVE 'Example' FROM MARCHINE?", "Y YES", "N NO"} {
+	confirm := ansiEscape.ReplaceAllString(m.View().Content, "")
+	for _, want := range []string{"REMOVE GAME?", "Example", "YES", "NO"} {
 		if !strings.Contains(confirm, want) {
 			t.Fatalf("Remove confirmation missing %q", want)
 		}
@@ -374,7 +374,7 @@ func TestRemoveAllConfiguredGamesRequiresConfirmationAndPreservesFiles(t *testin
 		t.Fatal("A must request, but not execute, Remove All")
 	}
 	plain := ansiEscape.ReplaceAllString(m.View().Content, "")
-	for _, text := range []string{"REMOVE ALL 200 GAMES", "no files deleted", "Y YES", "N NO"} {
+	for _, text := range []string{"REMOVE ALL 200 GAMES", "no files deleted", "YES", "NO"} {
 		if !strings.Contains(plain, text) {
 			t.Fatalf("Remove All warning missing %q", text)
 		}
@@ -467,9 +467,11 @@ func TestControllerRemoveAllNeedsTwoActions(t *testing.T) {
 	m = next.(Model)
 	next, _ = m.updateGamepad(gamepad.ActionConfirm)
 	m = next.(Model)
-	if !m.gameDeletePending || !m.gameDeleteAllPending || len(m.cfg.Games) != 1 {
+	if m.gameDeletePending || m.gameDeleteAllPending || len(m.cfg.Games) != 1 {
 		t.Fatal("controller Confirm must not bypass explicit deletion confirmation")
 	}
+	next, _ = m.updateGamepad(gamepad.ActionMenu)
+	m = next.(Model)
 	// The deliberate keyboard Y remains a valid explicit confirmation.
 	next, _ = m.updateGamePicker(textKey("y"))
 	m = next.(Model)

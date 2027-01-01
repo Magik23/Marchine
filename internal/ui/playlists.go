@@ -349,12 +349,7 @@ func (m Model) playlistRemovalName() string {
 }
 
 func (m Model) renderPlaylistRemoval(background string, w, h int) string {
-	title := lipgloss.NewStyle().Foreground(m.theme.Accent).Bold(true).Render("REMOVE FROM PLAYLIST?")
-	name := lipgloss.NewStyle().Foreground(m.theme.Text).Render(trim(displayText(m.playlistRemovalName()), min(42, w-10)))
-	box := lipgloss.NewStyle().Border(lipgloss.NormalBorder()).BorderForeground(m.theme.Border).
-		Width(min(46, w-4)).Padding(1, 2).Align(lipgloss.Center).
-		Render(title + "\n" + name + "\n\n" + m.confirmationChoices())
-	return centerOverlay(background, box, w, h)
+	return m.renderConfirmation(background, w, h, "REMOVE FROM PLAYLIST?", displayText(m.playlistRemovalName()), m.confirmYes)
 }
 
 func (m *Model) removePlaylistSelected() tea.Cmd {
@@ -450,9 +445,6 @@ func (m Model) renderPlaylists(width, height int) string {
 		rows = append(rows, pad(trim(displayText(p.Name), nameWidth), nameWidth)+"  "+count)
 	}
 	notice := ""
-	if m.playlistDeletePending && m.playlistCursor >= 0 && m.playlistCursor < len(m.cfg.Playlists) {
-		notice = "DELETE '" + displayText(m.cfg.Playlists[m.playlistCursor].Name) + "'?    " + m.confirmationChoices()
-	}
 	if strings.Contains(m.status, "FAILED") && notice == "" {
 		notice = displayText(m.status)
 	}

@@ -8,26 +8,36 @@ import (
 	"github.com/magik23/marchine/internal/library"
 )
 
-type arcadeColumn struct {
+type libraryColumn struct {
 	label string
 	width int
 }
 
 // Widths are terminal cells, not pixels. Keep secondary metadata out of
 // compact lists and reveal manufacturer and category together on wide lists.
-func arcadeListColumns(width int) []arcadeColumn {
+func libraryListColumns(width int, source library.Source) []libraryColumn {
 	if width < 120 {
-		return []arcadeColumn{{"NAME", width}}
+		return []libraryColumn{{"NAME", width}}
 	}
 	// Allocate the usable cells after the three inter-column separators.
 	usable := width - 3
 	year := usable * 8 / 100
 	maker := usable * 27 / 100
 	category := usable * 15 / 100
-	return []arcadeColumn{{"NAME", usable - year - maker - category}, {"YEAR", year}, {"MANUFACTURER", maker}, {"CATEGORY", category}}
+	makerLabel := "MANUFACTURER"
+	if source == library.SourceGames {
+		makerLabel = "DEVELOPER"
+	} else if source == library.SourcePlaylists {
+		makerLabel = "COMPANY"
+	}
+	return []libraryColumn{{"NAME", usable - year - maker - category}, {"YEAR", year}, {makerLabel, maker}, {"CATEGORY", category}}
 }
 
-func arcadeListRow(cols []arcadeColumn, g library.Game, marker string, header bool) string {
+func libraryListRow(cols []libraryColumn, g library.Game, source library.Source, marker string, header bool) string {
+	// Mixed playlists retain each game’s original source.
+	if source == library.SourcePlaylists {
+		source = g.Source
+	}
 	var cells []string
 	for _, c := range cols {
 		var v string
@@ -38,11 +48,29 @@ func arcadeListRow(cols []arcadeColumn, g library.Game, marker string, header bo
 			case "NAME":
 				v = marker + trim(displayText(g.Name), c.width-2)
 			case "YEAR":
-				v = g.Year
+				if source == library.SourceGames {
+					if g.PCMetadata != nil {
+						v = g.PCMetadata.Year
+					}
+				} else {
+					v = g.Year
+				}
 			case "MANUFACTURER":
 				v = g.Manufacturer
+			case "DEVELOPER", "COMPANY":
+				if source == library.SourceGames {
+					if g.PCMetadata != nil {
+						v = g.PCMetadata.Developer
+					}
+				} else if source == library.SourceArcade {
+					v = g.Manufacturer
+				}
 			case "CATEGORY":
-				v = g.Category
+				if source == library.SourceGames {
+					v = strings.Join(g.PCCategories, ", ")
+				} else {
+					v = g.Category
+				}
 			}
 		}
 		cells = append(cells, pad(displayText(v), c.width))

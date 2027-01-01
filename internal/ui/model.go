@@ -90,6 +90,7 @@ type Model struct {
 	arcade                 []library.Game
 	source                 library.Source
 	filter                 string
+	pcFilter               string
 	cursor                 int
 	search                 string
 	searchMode             bool
@@ -230,12 +231,12 @@ func NewModel(cfg config.Config, configPath string, forceRescan, demo bool) Mode
 		m.games = demoGames()
 		m.loading = false
 		m.arcadeMeta = mame.Result{MAMEVersion: "0.289", Warning: "DEMO MODE"}
-		if cfg.Arcade.HideJunk {
-			m.filter = filterArcade
-		}
 	}
 	if strings.EqualFold(cfg.StartupSource, "arcade") && (cfg.Arcade.Enabled || demo) {
 		m.source = library.SourceArcade
+		if demo && cfg.Arcade.HideJunk {
+			m.filter = filterArcade
+		}
 	}
 	return m
 }
@@ -336,19 +337,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		previousCategories := m.filters()
 		previousCategory := previousCategories[min(max(0, m.categoryCursor), len(previousCategories)-1)]
 		m.arcade = msg.Result.Games
-		m.categoryCursor = 0
-		for i, category := range m.filters() {
-			if category == m.activeFilter() {
-				m.categoryCursor = i
+		if m.source == library.SourceArcade {
+			m.categoryCursor = 0
+			for i, category := range m.filters() {
+				if category == m.activeFilter() {
+					m.categoryCursor = i
+				}
+			}
+			for i, category := range m.filters() {
+				if category == previousCategory {
+					m.categoryCursor = i
+					break
+				}
 			}
 		}
-		for i, category := range m.filters() {
-			if category == previousCategory {
-				m.categoryCursor = i
-				break
-			}
-		}
-		if m.filter == "" && m.cfg.Arcade.HideJunk {
+		if m.source == library.SourceArcade && m.filter == "" && m.cfg.Arcade.HideJunk {
 			m.filter = filterArcade
 		}
 		if msg.Result.Warning != "" {
@@ -503,6 +506,29 @@ func (m Model) dispatchKeyboard(msg routedKey) (tea.Model, tea.Cmd) {
 	}
 	if m.confirmationPending() && (msg.Key().IsRepeat || (m.width > 0 && m.height > 0 && terminalTooSmall(m.width, m.height))) {
 		return m, nil
+	}
+
+	if m.confirmationPending() {
+		switch msg.id {
+		case "exit_no":
+			m.confirmYes = false
+			return m, nil
+		case "exit_yes":
+			m.confirmYes = true
+			return m, nil
+		case "exit_toggle":
+			m.confirmYes = !m.confirmYes
+			return m, nil
+		case "exit_accept":
+			if m.confirmYes {
+				msg = actionKey("confirm_yes")
+			} else {
+				msg = actionKey("confirm_no")
+			}
+		case "confirm_yes", "confirm_no":
+		default:
+			return m, nil
+		}
 	}
 
 	// Removal from a playlist is a deliberate two-step action. Never remove
@@ -692,7 +718,7 @@ func (m Model) dispatchKeyboard(msg routedKey) (tea.Model, tea.Cmd) {
 		}
 
 	case "categories":
-		if m.source == library.SourceArcade {
+		if m.source != library.SourcePlaylists {
 			m.openCategories()
 		}
 	case "navigate_up":
@@ -889,7 +915,7 @@ func (m *Model) toggleHideNonArcade() tea.Cmd {
 }
 
 func (m *Model) openCategories() {
-	if m.source != library.SourceArcade {
+	if m.source != library.SourceArcade && m.source != library.SourceGames {
 		return
 	}
 	filters := m.filters()
@@ -922,6 +948,9 @@ func (m Model) updateCategories(input keyInput) (tea.Model, tea.Cmd) {
 		m.screen = screenLibrary
 		m.status = "READY"
 	case "hide_non_arcade":
+		if m.source != library.SourceArcade {
+			return m, nil
+		}
 		cmd := m.toggleHideNonArcade()
 		return m, cmd
 	case "navigate_up":
@@ -941,8 +970,8 @@ func (m Model) updateCategories(input keyInput) (tea.Model, tea.Cmd) {
 	case "confirm":
 		choice := filters[m.categoryCursor]
 		var cmd tea.Cmd
-		changed := (choice == filterAll && m.cfg.Arcade.HideJunk) ||
-			(choice == filterArcade && !m.cfg.Arcade.HideJunk)
+		changed := m.source == library.SourceArcade && ((choice == filterAll && m.cfg.Arcade.HideJunk) ||
+			(choice == filterArcade && !m.cfg.Arcade.HideJunk))
 		if changed {
 			before := m.cfg.Arcade.HideJunk
 			cmd = m.toggleHideNonArcade()
@@ -951,7 +980,9 @@ func (m Model) updateCategories(input keyInput) (tea.Model, tea.Cmd) {
 				return m, cmd
 			}
 		}
-		if choice == filterAll {
+		if m.source == library.SourceGames {
+			m.pcFilter = choice
+		} else if choice == filterAll {
 			m.filter = ""
 		} else {
 			m.filter = choice
@@ -1356,7 +1387,7 @@ func (m *Model) toggleSource() {
 	case library.SourceArcade:
 		m.source = library.SourceGames
 		m.screen = screenLibrary
-		m.filter = ""
+		m.pcFilter = ""
 	case library.SourceGames:
 		m.resumePlaylistSource()
 		return
@@ -1430,6 +1461,12 @@ func (m Model) selected() (library.Game, bool) {
 }
 
 func (m Model) activeFilter() string {
+	if m.source == library.SourceGames {
+		if m.pcFilter == "" {
+			return filterAll
+		}
+		return m.pcFilter
+	}
 	if m.source == library.SourceArcade && m.cfg.Arcade.HideJunk {
 		if m.filter == "" || m.filter == filterAll || m.filter == filterNonArcade {
 			return filterArcade
@@ -1442,6 +1479,16 @@ func (m Model) activeFilter() string {
 }
 
 func (m Model) filters() []string {
+	if m.source == library.SourceGames {
+		counts := m.pcCategoryCounts()
+		out := []string{filterAll}
+		for _, c := range pcCategories {
+			if counts[c] > 0 || c == m.pcFilter {
+				out = append(out, c)
+			}
+		}
+		return out
+	}
 	if len(m.arcade) == 0 {
 		return []string{filterAll, filterArcade}
 	}
@@ -1513,7 +1560,10 @@ func (m Model) filtered() []library.Game {
 	}
 	q := strings.ToLower(strings.TrimSpace(m.search))
 	filter := m.filter
-	if q == "" && m.source != library.SourceArcade {
+	if m.source == library.SourceGames {
+		filter = m.pcFilter
+	}
+	if q == "" && m.source != library.SourceArcade && (m.source != library.SourceGames || filter == "" || filter == filterAll) {
 		return src
 	}
 	out := make([]library.Game, 0, len(src))
@@ -1521,8 +1571,11 @@ func (m Model) filtered() []library.Game {
 		if m.source == library.SourceArcade && !matchesArcadeFilter(g, filter, m.cfg.Arcade.HideJunk) {
 			continue
 		}
+		if m.source == library.SourceGames && !matchesPCFilter(g, filter) {
+			continue
+		}
 		if q != "" {
-			hay := strings.ToLower(g.Name + " " + g.ROM + " " + g.Manufacturer + " " + g.Year + " " + g.Category + " " + g.RawCategory + pcMetadataSearch(g))
+			hay := strings.ToLower(g.Name + " " + g.ROM + " " + g.Manufacturer + " " + g.Year + " " + g.Category + " " + g.RawCategory + pcMetadataSearch(g) + " " + strings.Join(g.PCCategories, " "))
 			if !containsAll(hay, q) {
 				continue
 			}
@@ -1567,10 +1620,10 @@ func demoArcade() []library.Game {
 
 func demoGames() []library.Game {
 	return []library.Game{
-		{ID: "game:1", Name: "Hades", Source: library.SourceGames, Command: "hades"},
-		{ID: "game:2", Name: "OpenTyrian", Source: library.SourceGames, Command: "opentyrian"},
-		{ID: "game:3", Name: "Quake", Source: library.SourceGames, Command: "quake"},
-		{ID: "game:4", Name: "Terminator 2D", Source: library.SourceGames, Command: "steam", Args: []string{"-applaunch", "1718460"}},
-		{ID: "game:5", Name: "VVVVVV", Source: library.SourceGames, Command: "vvvvvv"},
+		{ID: "game:1", Name: "Hades", PCCategories: []string{"ACTION", "RPG"}, Source: library.SourceGames, Command: "hades"},
+		{ID: "game:2", Name: "OpenTyrian", PCCategories: []string{"SHMUPS"}, Source: library.SourceGames, Command: "opentyrian"},
+		{ID: "game:3", Name: "Quake", PCCategories: []string{"SHOOTER"}, Source: library.SourceGames, Command: "quake"},
+		{ID: "game:4", Name: "Terminator 2D", PCCategories: []string{"RUN&GUN"}, Source: library.SourceGames, Command: "steam", Args: []string{"-applaunch", "1718460"}},
+		{ID: "game:5", Name: "VVVVVV", PCCategories: []string{"PLATFORM"}, Source: library.SourceGames, Command: "vvvvvv"},
 	}
 }

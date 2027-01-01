@@ -172,6 +172,17 @@ func (m Model) viewWithTopGutter(top int) tea.View {
 		content = m.renderExit(content, w, h)
 	} else if m.screen == screenLibrary && m.playlistRemovePending {
 		content = m.renderPlaylistRemoval(content, w, h)
+	} else if m.gameDeletePending {
+		rows := m.configuredGames()
+		if m.gameDeleteAllPending {
+			content = m.renderConfirmation(content, w, h, fmt.Sprintf("REMOVE ALL %d GAMES?", len(rows)), "Marchine entries only; no files deleted.", m.confirmYes)
+		} else if len(rows) > 0 {
+			content = m.renderConfirmation(content, w, h, "REMOVE GAME?", displayText(rows[min(max(0, m.gamePickerCursor), len(rows)-1)].name), m.confirmYes)
+		}
+	} else if m.playlistDeletePending && len(m.cfg.Playlists) > 0 {
+		content = m.renderConfirmation(content, w, h, "DELETE PLAYLIST?", displayText(m.cfg.Playlists[min(max(0, m.playlistCursor), len(m.cfg.Playlists)-1)].Name), m.confirmYes)
+	} else if m.importConfirm {
+		content = m.renderConfirmation(content, w, h, fmt.Sprintf("IMPORT %d SELECTED GAMES?", m.importSelectedCount()), "", m.confirmYes)
 	} else if !m.confirmationPending() && !m.searchMode && !m.infoSearching && !m.virtualSearch {
 		content = m.renderThemeNotice(content, w, lipgloss.Height(parts[len(parts)-1]))
 	}
@@ -499,7 +510,7 @@ func (m Model) renderSourceTabsCount(width, gameCount int) string {
 		if count == 1 {
 			label = "GAME"
 		}
-		if strings.TrimSpace(m.search) != "" || (m.source == library.SourceArcade && m.filter != "" && m.filter != filterAll && (m.filter != filterArcade || !m.cfg.Arcade.HideJunk)) {
+		if strings.TrimSpace(m.search) != "" || (m.source == library.SourceGames && m.activeFilter() != filterAll) || (m.source == library.SourceArcade && m.filter != "" && m.filter != filterAll && (m.filter != filterArcade || !m.cfg.Arcade.HideJunk)) {
 			label = "MATCHES"
 			if count == 1 {
 				label = "MATCH"
@@ -578,25 +589,29 @@ func (m Model) renderCategoryBox(height int) string {
 	}
 
 	counts := make(map[string]int, len(filters))
-	for _, g := range m.arcade {
-		counts[filterAll]++
-		if !g.NonArcade {
-			counts[filterArcade]++
+	if m.source == library.SourceGames {
+		counts = m.pcCategoryCounts()
+	} else {
+		for _, g := range m.arcade {
+			counts[filterAll]++
+			if !g.NonArcade {
+				counts[filterArcade]++
+			}
+			if m.cfg.Arcade.HideJunk && g.NonArcade {
+				continue
+			}
+			if g.Vertical {
+				counts[filterVertical]++
+			}
+			switch g.Category {
+			case filterAll, filterArcade, filterVertical, filterNonArcade:
+				// Synthetic filters are counted by their own predicates.
+			default:
+				counts[g.Category]++
+			}
 		}
-		if m.cfg.Arcade.HideJunk && g.NonArcade {
-			continue
-		}
-		if g.Vertical {
-			counts[filterVertical]++
-		}
-		switch g.Category {
-		case filterAll, filterArcade, filterVertical, filterNonArcade:
-			// Synthetic filters are counted by their own predicates.
-		default:
-			counts[g.Category]++
-		}
-	}
 
+	}
 	const innerW = 40
 	m.categoryCursor = min(max(0, m.categoryCursor), len(filters)-1)
 
@@ -626,7 +641,7 @@ func (m Model) renderCategoryBox(height int) string {
 	var b strings.Builder
 
 	b.WriteString(
-		accent.Render("ARCADE CATEGORIES"),
+		accent.Render(strings.ToUpper(string(m.source)) + " CATEGORIES"),
 	)
 
 	b.WriteByte('\n')
@@ -742,7 +757,11 @@ func (m Model) renderSearch(width int) string {
 	if m.letterJump != "" {
 		return m.renderSearchField(width, "INDEX · "+m.letterJump, "", false)
 	}
-	return m.renderSearchField(width, m.search, "Search games", m.searchMode)
+	placeholder := "Search games"
+	if m.source == library.SourceGames && m.activeFilter() != filterAll {
+		placeholder = m.activeFilter() + " · Search games"
+	}
+	return m.renderSearchField(width, m.search, placeholder, m.searchMode)
 }
 
 func (m Model) renderMainItemsWithArtwork(width, height int, items []library.Game, allowArtwork bool) string {
@@ -808,82 +827,41 @@ func (m Model) renderListItems(width, height int, items []library.Game) string {
 
 	var b strings.Builder
 
-	if m.source == library.SourceArcade {
-		columns := arcadeListColumns(innerW)
-		b.WriteString(muted.Render(arcadeListRow(columns, library.Game{}, "", true)))
+	columns := libraryListColumns(innerW, m.source)
+	b.WriteString(muted.Render(libraryListRow(columns, library.Game{}, m.source, "", true)))
 
-		b.WriteByte('\n')
+	b.WriteByte('\n')
 
-		b.WriteString(
-			borderStyle.Render(
-				strings.Repeat("─", innerW),
-			),
-		)
+	b.WriteString(
+		borderStyle.Render(
+			strings.Repeat("─", innerW),
+		),
+	)
 
-		b.WriteByte('\n')
+	b.WriteByte('\n')
 
-		for i := start; i < end; i++ {
-			g := items[i]
-			marker := "  "
+	for i := start; i < end; i++ {
+		g := items[i]
+		marker := "  "
 
-			if i == m.cursor {
-				marker = "> "
-			}
-
-			row := arcadeListRow(columns, g, marker, false)
-
-			if i == m.cursor {
-				b.WriteString(
-					selected.Render(row),
-				)
-			} else {
-				b.WriteString(
-					textStyle.Render(row),
-				)
-			}
-
-			if i < end-1 {
-				b.WriteByte('\n')
-			}
+		if i == m.cursor {
+			marker = "> "
 		}
-	} else {
-		// Counts live in the source bar for both libraries. Keep this
-		// column header focused on the game names.
-		b.WriteString(muted.Render("NAME"))
 
-		b.WriteByte('\n')
+		row := libraryListRow(columns, g, m.source, marker, false)
 
-		b.WriteString(
-			borderStyle.Render(
-				strings.Repeat("─", innerW),
-			),
-		)
+		if i == m.cursor {
+			b.WriteString(
+				selected.Render(row),
+			)
+		} else {
+			b.WriteString(
+				textStyle.Render(row),
+			)
+		}
 
-		b.WriteByte('\n')
-
-		for i := start; i < end; i++ {
-			g := items[i]
-			marker := "  "
-
-			if i == m.cursor {
-				marker = "> "
-			}
-
-			row := pad(marker+trim(displayText(g.Name), innerW-2), innerW)
-
-			if i == m.cursor {
-				b.WriteString(
-					selected.Render(row),
-				)
-			} else {
-				b.WriteString(
-					textStyle.Render(row),
-				)
-			}
-
-			if i < end-1 {
-				b.WriteByte('\n')
-			}
+		if i < end-1 {
+			b.WriteByte('\n')
 		}
 	}
 
@@ -1065,7 +1043,7 @@ func (m Model) renderFooter(width int) string {
 
 	if m.controllerHints {
 		full := []shortcutHint{{m.pLabel("confirm"), "PLAY"}}
-		if m.source == library.SourceArcade {
+		if m.source != library.SourcePlaylists {
 			full = append(full, shortcutHint{m.pLabel("categories"), "CATEGORIES"})
 		}
 		full = append(full, shortcutHint{m.pLabel("search"), "SEARCH"})
@@ -1083,7 +1061,7 @@ func (m Model) renderFooter(width int) string {
 	// Screen-specific actions first, then source navigation, then global
 	// INFO/QUIT. Keep this order across all three library sources.
 	full := []shortcutHint{{m.acceptLabel(), "PLAY"}}
-	if m.source == library.SourceArcade {
+	if m.source != library.SourcePlaylists {
 		full = append(full, shortcutHint{m.kLabel("categories"), "CATEGORIES"})
 	}
 	full = append(full, shortcutHint{m.kLabel("search"), "SEARCH"})

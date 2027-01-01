@@ -20,10 +20,14 @@ func TestShortcutHintsAcrossThemes(t *testing.T) {
 				"import footer": func() string { m.importConfirm = true; return m.renderGameImportFooter(122) }(),
 				"hint":          m.renderShortcutHints(shortcutHint{"Y", "YES"}, shortcutHint{"N", "NO"}, shortcutHint{"ESC", "CANCEL"}),
 			} {
-				if plain := ansi.Strip(got); plain != want {
+				expected := want
+				if title != "hint" {
+					expected = ""
+				}
+				if plain := ansi.Strip(got); plain != expected {
 					t.Fatalf("%s: got %q, want %q", title, plain, want)
 				}
-				if lipgloss.Width(got) != lipgloss.Width(want) {
+				if lipgloss.Width(got) != lipgloss.Width(expected) {
 					t.Fatalf("%s: styled width changed", title)
 				}
 			}

@@ -55,6 +55,7 @@ type GameConfig struct {
 	Command     string   `toml:"command"`
 	Args        []string `toml:"args"`
 	WorkingDir  string   `toml:"working_dir"`
+	Categories  string   `toml:"categories,omitempty"`
 	MetadataRef string   `toml:"metadata_ref,omitempty"`
 }
 

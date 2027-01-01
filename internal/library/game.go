@@ -14,6 +14,7 @@ type PCMetadata struct {
 }
 
 type Game struct {
+	PCCategories []string    `json:",omitempty"`
 	PCMetadata   *PCMetadata `json:",omitempty"`
 	ID           string
 	Name         string

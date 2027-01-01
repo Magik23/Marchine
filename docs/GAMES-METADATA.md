@@ -17,10 +17,22 @@ copied. Pilot records are identified by their Wikidata QIDs. This describes the 
 ## Recognition and display
 
 Canonical Steam launch identities are first-class. Direct absolute executable
-or script paths may be checked for a matching local GOG base-product manifest
-and primary launch file (experimental, synthetic fixtures only; no claim of
-native GOG validation). Otherwise a meaningful, unique exact title or alias
-can match. Generic filenames, arbitrary arguments, unrecognized store IDs
+or script paths and Windows local .lnk targets may be checked for an installed
+GOG base-product manifest, using its stored product name as title evidence.
+The shortcut reader uses native read-only Shell Link COM methods without
+calling Resolve, launching the game, modifying the shortcut or using Galaxy.
+It does not follow chains of shortcuts or search network shares. The scan is
+bounded to five ancestors and 1,024 directory entries per ancestor. A primary
+file task must match the actual target and stored shortcut arguments. A
+different argument-free executable within a single base-product installation
+can identify a launcher bypass only if an existing primary task and the
+user's display title both corroborate the product. A resolved direct shortcut
+with no matching manifest may supply an alternate exact title from its game
+folder when its name differs only in formatting; no global fuzzy/compact
+catalogue matching is introduced. Conflicting identities and ambiguous title
+matches fail closed. Otherwise a meaningful, unique exact title or alias
+can match. These behaviors require real Windows sample acceptance; Linux
+keeps direct-path and exact-title handling without the Windows COM reader. Generic filenames, arbitrary arguments, unrecognized store IDs
 and ambiguous matches are not guessed. Metadata is never a launch prerequisite.
 An unresolved Steam ID remains strict. An automatically detected, verified GOG ID absent from the catalogue may fall back to a meaningful, unique exact title or alias. An ambiguous ID, explicit metadata reference or opt-out never enables this fallback.
 GOG recognition is read-only and re-evaluated on reload, not automatically
@@ -44,8 +56,10 @@ title alone preserves it. Invalid or unavailable references remain harmless.
 Metadata is loaded asynchronously once per configuration generation. The
 launcher retains only matches and does not touch the configuration on lookup.
 The detail pane places year/developer and genre/mode in existing spare cells;
-description is optional and shown only when it fits without displacing the
-original sculpture. Search also includes the known structured fields.
+description is optional and uses spare cells without displacing the
+original sculpture. Overflowing detail text is shortened with an ellipsis
+rather than being hidden completely, when at least one description row
+plus the existing separator fits. Search also includes the known structured fields.
 Missing values are not invented. Generic multiplayer does not imply local
 co-op, and description is not required. All keyboard and controller actions
 remain unchanged.
@@ -122,3 +136,159 @@ go run -mod=vendor ./cmd/marchine-metadata -input steam-normalized.jsonl -out in
 The bulk pack was validated using the generator and isolated standard-library
 metadata tests with Go 1.23.2. Go 1.26.0 could not be downloaded in the execution
 environment, so full application regression and Windows acceptance remain pending.
+
+### Multi-snapshot Steam catalogue candidate (2027-01-01)
+
+Steam is the primary broad PC-game reference source. The development builder
+now processes a current snapshot and optional older snapshots in explicitly
+newest-to-oldest order. Historical rows can recover retired or delisted
+Steam AppIDs; a previously observed but rejected ID is not resurrected.
+For an existing AppID, older tags backfill missing tags only when the
+case/whitespace-normalized title agrees. No title-only cross-edition merge,
+unverified GOG mapping, or runtime network lookup is introduced. Historical
+editions can create new exact-title collisions; the resolver still refuses
+ambiguous matches. Review the audit before promoting a new pack.
+
+The source's recognized gameplay tags are now retained independently as a
+bounded structured `tags` array. Controlled apostrophe/dash/case variants,
+including Shoot 'Em Up, Beat 'em up and Run and Gun, are normalized. The
+six-tag display limit no longer discards classification evidence. The UI
+builds the familiar tag summary only if a reviewed description is absent.
+Legacy packs without structured tags remain readable; no TOML migration.
+A standalone Bullet Hell label in new structured data does not assert SHMUPS.
+
+On Windows, run the developer-only preparation script from the repository
+root; Python 3.8+ and curl.exe are required only for this operation:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\prepare-steam-catalog.ps1
+```
+
+It downloads and checks the provider SHA-256 for the December 27, 2026 CSV
+(revision c0d8e25) and April 26, 2025 CSV
+(revision 4e097c3a4fa5dbab56e1d2f24170a50160b8ef8c), which precedes the
+October 2025 Psikyo delistings. The two files total approximately 884 MB.
+They are cached outside the repository in the Marchine development directory.
+The resulting `steam-candidate.jsonl` and `steam-candidate.audit.json` are also
+stored there. No embedded pack is replaced. The audit includes source
+hashes, raw/prose availability counts (not prose), tag completeness,
+historical additions/backfills, title conflicts and baseline differences.
+Exact monitored AppIDs report candidate data or null, not guessed matches.
+
+The equivalent offline builder accepts plain CSV or ZIP containing games.csv
+on Windows and Linux:
+
+```text
+python scripts/build-steam-catalog.py current.csv candidate.jsonl --historical historical.csv --baseline internal/gamemetadata/catalog.jsonl.gz --audit candidate.audit.json
+python scripts/test-build-steam-catalog.py
+```
+
+Repeat --historical for further descending-date inputs. Optional --summaries
+accepts a reviewed local JSONL with `id`, `description` (at most 220 runes)
+and `source` per entry, keyed by the candidate's exact catalogue ID.
+Only independently authored or properly licensed summaries may be used;
+the bulk source prose is counted but never imported. Store and data rights
+remain a release gate. Do not set -status qualified until the independent
+benchmark and performance/rights review have passed. This change prepares
+a candidate; the 142,320-record embedded pack has not yet been replaced.
+
+### Store identities, demos and local acceptance (2027-01-01)
+
+The developer generator loads reviewed same-edition GOG identity links from
+`internal/gamemetadata/reviewed-store-links.jsonl` and verified Steam demos
+from `internal/gamemetadata/reviewed-steam-demos.jsonl`. Evidence URLs and
+review context are required. The first links the Toaplan/Bitwave Hellfire
+edition (Steam AppID 2237190, GOG product 1826514265), not the unrelated
+Steam title sharing its name. The second adds Contra: Operation Galuga Demo
+(AppID 2400350, parent 2235020) as an independent catalogue record with
+verified demo-specific year and developer. It may inherit work-level
+genre/gameplay classification, never the parent's modes, year or prose.
+These are development-time data inputs, not hard-coded runtime exceptions.
+The normal builder rejects unrecognized identities and conflicting store
+IDs. The audit includes review counts and source file hashes. Further
+reviewed store links/parent relationships can be added without runtime code
+changes. Unknown IDs remain strict; automatic demo-suffix stripping is
+not supported. Source rights and release qualification remain open.
+
+After regenerating the candidate with the preparation script, a developer
+may explicitly activate it as the **local development** embedded pack:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\prepare-steam-catalog.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\activate-steam-candidate.ps1
+```
+
+Activation verifies hashes, the previous pack identity and no removed
+baseline IDs; generates a separate validated gzip; keeps a verified
+previous-pack backup outside the repository; runs the full Go regression
+suite; and audits the selected GAMES configuration using the actual request
+builder and new embedded resolver. A failure restores the previous pack.
+The audit reports matching, missing and description/summary coverage per
+identity kind, without game paths. It is read-only and can also be run
+independently:
+
+```powershell
+$env:MARCHINE_METADATA_AUDIT_CONFIG = "$env:LOCALAPPDATA\Marchine-dev\config\config.toml"
+& $go test -mod=vendor ./internal/ui -run '^TestDevGameMetadataLibrary$' -count=1 -v
+Remove-Item Env:MARCHINE_METADATA_AUDIT_CONFIG
+```
+
+The audit intentionally does not fail merely because some configured games
+remain unmatched. Review those rows before broadening identity data.
+Successful activation does not build/install binaries, modify config, push,
+commit or make the pack rights-qualified. Use the existing development
+installer separately; test real Windows shortcuts and the N100 before
+qualification. This iteration is only a local-development candidate until
+the user confirms actual results.
+
+### End-to-end development update and library benchmark (2027-01-01)
+
+The initial real Windows library audit matched 65 of 70 entries in the
+148,189-record candidate, 63 with description/tag-summary text, but the
+installed executable did not contain that catalogue. This is distinct from
+upstream incompleteness. A source pack and successful Go tests do not prove
+that the installed executable was rebuilt.
+
+The same reviewed store-link input now accepts exact, collision-checked
+aliases and additional same-edition GOG identities (Fixeight, Oniken:
+Unstoppable Edition, NINJA GAIDEN: Ragebound and Vengeful Guardian:
+Moonrider). This does not broaden runtime fuzzy matching. The demo input
+can include independently reviewed, controlled genres and tags when the
+verified full-game parent is not present in the snapshot; the Toxic
+Crusaders demo (2431060) is such a case. The full-game release date and
+modes remain separate. The new reviewed-gameplay input is an exact-ID
+development-time classification overlay, with evidence URLs, controlled
+labels and collision/limit checks. It can fill missing tag lists or add
+verified classifications without importing store prose. The audit includes
+its SHA-256 and count; activation verifies it alongside the other reviews.
+
+Use the coordinated Windows development workflow after closing Marchine
+and its private Terminal host:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\update-steam-catalog.ps1
+```
+
+It prepares the candidate using cached verified snapshots, validates and
+activates the source pack (with the existing regression-test rollback),
+runs the real-library audit, then invokes the existing development
+installer. Finally, it verifies that the exact compressed source pack
+is present in the installed executable. No success is reported for a
+stale binary or failed installation. A failed installer may leave the
+validated updated source pack in place; the previous application
+installation is handled by the existing installer rollback policy.
+
+Optional `-RequireCompleteLibrary` makes the selected library an explicit
+strict acceptance benchmark: every non-opt-out configured entry must
+resolve and have an editorial description or structured tag summary.
+This is useful for the developer's 70-entry regression library but is
+not a normal requirement for other users' arbitrary games. Unresolved
+games remain launchable. The check does not qualify the entire catalogue,
+verify the visual layout at every screen size or resolve third-party
+redistribution rights.
+
+### GAMES categories
+
+Classification uses exact recognized genres and structured gameplay tags when present; legacy packs fall back to the controlled `Gameplay and themes:` prefix, not arbitrary prose or fuzzy title guesses. Tag coverage is limited by the existing catalogue; manual overrides are useful for missing or inaccurate categories. Categories are independent of launch identity and ARCADE Hide Non-Arcade. PLAYLISTS has no category filter.
+
+In ADD/EDIT GAME, leave CATEGORIES blank for automatic classification, or enter a comma-separated list of these names (case-insensitive): ACTION, ADVENTURE, BEAT'EM UP, FIGHTING, HORROR, METROIDVANIA, PLATFORM, PUZZLE, RACING, RHYTHM, RPG, RUN&GUN, SHMUPS, SHOOTER, SIMULATION, SPORTS, STRATEGY, PINBALL. UNCATEGORIZED alone explicitly suppresses automatic classification. The optional `categories` TOML string stores the override. Unknown names are rejected in the editor; invalid externally edited overrides are treated as uncategorized until corrected. ALL is a filter, not a category assignment.

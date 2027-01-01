@@ -154,12 +154,14 @@ func TestControllerSetupAndGameEditorWorkflow(t *testing.T) {
 	controllerSend(&m, gamepad.ActionDown)
 	controllerSend(&m, gamepad.ActionConfirm)
 	controllerSend(&m, gamepad.ActionConfirm)
+	if !m.gameDeletePending || m.confirmYes {
+		t.Fatal("removal did not open on NO")
+	}
 	controllerSend(&m, gamepad.ActionRepeatRight)
 	controllerSend(&m, gamepad.ActionConfirm)
-	if !m.gameDeletePending || len(m.cfg.Games) != 1 || m.confirmYes {
+	if m.gameDeletePending || len(m.cfg.Games) != 1 || m.confirmYes {
 		t.Fatal("unselected or repeated confirmation was accepted")
 	}
-	controllerSend(&m, gamepad.ActionBack)
 	controllerSend(&m, gamepad.ActionMenu)
 	if !m.gameDeleteAllPending || m.confirmYes {
 		t.Fatal("Remove All did not start on NO")
@@ -201,9 +203,10 @@ func TestControllerImportAndPlaylistWorkflow(t *testing.T) {
 	}
 	controllerSend(&m, gamepad.ActionMenu)
 	controllerSend(&m, gamepad.ActionConfirm)
-	if !m.importConfirm || len(m.cfg.Games) != 0 {
+	if m.importConfirm || len(m.cfg.Games) != 0 {
 		t.Fatal("import committed without explicit selection")
 	}
+	controllerSend(&m, gamepad.ActionMenu)
 	controllerSend(&m, gamepad.ActionRight)
 	controllerSend(&m, gamepad.ActionBack)
 	if m.importConfirm || len(m.cfg.Games) != 0 {
@@ -253,9 +256,10 @@ func TestControllerImportAndPlaylistWorkflow(t *testing.T) {
 	controllerSend(&m, gamepad.ActionBack)
 	controllerSend(&m, gamepad.ActionHideNonArcade)
 	controllerSend(&m, gamepad.ActionConfirm)
-	if !m.playlistDeletePending || len(m.cfg.Playlists) != 1 {
+	if m.playlistDeletePending || len(m.cfg.Playlists) != 1 {
 		t.Fatal("unsafe playlist deletion")
 	}
+	controllerSend(&m, gamepad.ActionHideNonArcade)
 	controllerSend(&m, gamepad.ActionRight)
 	controllerSend(&m, gamepad.ActionConfirm)
 	if len(m.cfg.Playlists) != 0 || len(m.cfg.Games) != 1 {

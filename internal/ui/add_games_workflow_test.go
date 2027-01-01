@@ -131,9 +131,10 @@ func TestAddGamesScanIntentNotResultCount(t *testing.T) {
 	}
 	controllerSend(&m, gamepad.ActionMenu)
 	controllerSend(&m, gamepad.ActionConfirm)
-	if !m.importConfirm || len(m.cfg.Games) != 0 {
+	if m.importConfirm || len(m.cfg.Games) != 0 {
 		t.Fatal("batch saved without deliberate confirmation")
 	}
+	controllerSend(&m, gamepad.ActionMenu)
 	controllerSend(&m, gamepad.ActionRight)
 	controllerSend(&m, gamepad.ActionConfirm)
 	if m.screen != screenSetup || len(m.cfg.Games) != 2 {

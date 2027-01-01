@@ -390,9 +390,7 @@ func (m Model) renderGameImport(width, height int) string {
 			b.WriteByte('\n')
 		}
 		if m.importConfirm {
-			b.WriteString(warn.Render(fmt.Sprintf("IMPORT %d SELECTED GAMES INTO MARCHINE?", m.importSelectedCount())))
-			b.WriteString("\n")
-			b.WriteString(m.confirmationChoices() + "    " + m.confirmationHints())
+			// The modal owns input; hide preview actions while pending.
 		} else if m.controllerHints {
 			b.WriteString(m.renderShortcutHints(shortcutHint{m.pLabel("confirm"), "TOGGLE"}, shortcutHint{m.pLabel("select_all_candidates"), "ALL"}, shortcutHint{m.pLabel("select_no_candidates"), "NONE"}, shortcutHint{m.pLabel("import_candidates"), "IMPORT"}))
 		} else {

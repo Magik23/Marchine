@@ -45,6 +45,7 @@ type Record struct {
 	Year        int      `json:"year,omitempty"`
 	Developers  []string `json:"developers,omitempty"`
 	Genres      []string `json:"genres,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
 	Modes       []string `json:"modes,omitempty"`
 	Description string   `json:"description,omitempty"`
 }
@@ -54,6 +55,9 @@ type Request struct {
 	Key   string
 	Ref   string // verified/explicit namespaced ID
 	Title string // only when title evidence is appropriate
+	// FallbackTitle is a second exact title corroborated by local evidence.
+	// A ref or ambiguous primary title never enables it.
+	FallbackTitle string
 	// AllowMissingRefTitle is reserved for automatically discovered identities.
 	// Invalid or ambiguous IDs never fall back. Explicit references remain strict.
 	AllowMissingRefTitle bool
@@ -106,7 +110,7 @@ func ValidateRecord(r Record) error {
 	for _, set := range []struct {
 		v      []string
 		n, lim int
-	}{{r.Aliases, 24, 240}, {r.Developers, 8, 120}, {r.Genres, 4, 80}} {
+	}{{r.Aliases, 24, 240}, {r.Developers, 8, 120}, {r.Genres, 4, 80}, {r.Tags, 96, 80}} {
 		if len(set.v) > set.n {
 			return fmt.Errorf("too many fields for %s", r.ID)
 		}
@@ -193,6 +197,11 @@ func Resolve(input io.Reader, requests []Request) (map[string]Record, error) {
 			choice := requestKeys{primary: key}
 			if r.Ref != "" && r.AllowMissingRefTitle {
 				if title := NormalizeTitle(r.Title); title != "" {
+					choice.fallback = "title:" + title
+					wanted[choice.fallback] = candidate{}
+				}
+			} else if r.Ref == "" {
+				if title := NormalizeTitle(r.FallbackTitle); title != "" && "title:"+title != key {
 					choice.fallback = "title:" + title
 					wanted[choice.fallback] = candidate{}
 				}

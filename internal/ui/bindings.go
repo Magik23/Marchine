@@ -132,10 +132,10 @@ func keyboardDefaults(windows bool) []bindingDef {
 		fixed("ignore_copy", bindAll, "ctrl+c"),
 		fixed("confirm_yes", bindConfirm|bindExit, "y shift+y"),
 		fixed("confirm_no", bindConfirm|bindExit, "n shift+n esc"),
-		fixed("exit_no", bindExit, "left up"),
-		fixed("exit_yes", bindExit, "right down"),
-		fixed("exit_toggle", bindExit, "tab shift+tab"),
-		fixed("exit_accept", bindExit, "enter"),
+		fixed("exit_no", bindExit|bindConfirm, "left up"),
+		fixed("exit_yes", bindExit|bindConfirm, "right down"),
+		fixed("exit_toggle", bindExit|bindConfirm, "tab shift+tab"),
+		fixed("exit_accept", bindExit|bindConfirm, "enter"),
 	}
 	if windows {
 		d = append(d, kb("rotate_display", bindBrowse|bindText, "ctrl+r"))

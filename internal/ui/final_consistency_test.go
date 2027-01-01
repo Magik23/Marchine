@@ -188,11 +188,11 @@ func TestFinalFootersInBothModes(t *testing.T) {
 		{"help-search", screenInfo, func(m *Model) { m.beginInfoSearch() }, "ENTER APPLY", controllerSearchKey()+" KEYBOARD"},
 		{"virtual-search", screenLibrary, func(m *Model) { m.openVirtualSearch() }, "MENU APPLY", "MENU APPLY"},
 		{"virtual-form", screenSetup, func(m *Model) { m.setupEditing = true; m.openVirtualText() }, "VIEW HELP", "VIEW HELP"},
-		{"remove-confirm", screenGamePicker, func(m *Model) { m.gamePickerAction, m.gameDeletePending = setupFieldRemoveGame, true }, "Y YES", "←→ CHOOSE"},
-		{"remove-all-confirm", screenGamePicker, func(m *Model) { m.gamePickerAction, m.gameDeletePending, m.gameDeleteAllPending = setupFieldRemoveGame, true, true }, "Y YES", "←→ CHOOSE"},
-		{"import-confirm", screenGameImportPreview, func(m *Model) { m.importConfirm = true }, "Y YES", "←→ CHOOSE"},
-		{"playlist-delete-confirm", screenPlaylists, func(m *Model) { m.playlistDeletePending = true }, "Y YES", "←→ CHOOSE"},
-		{"playlist-remove-confirm", screenLibrary, func(m *Model) { m.source, m.playlistIndex, m.playlistRemovePending = library.SourcePlaylists, 0, true }, "Y YES", "←→ CHOOSE"},
+		{"remove-confirm", screenGamePicker, func(m *Model) { m.gamePickerAction, m.gameDeletePending = setupFieldRemoveGame, true }, "YES", "YES"},
+		{"remove-all-confirm", screenGamePicker, func(m *Model) { m.gamePickerAction, m.gameDeletePending, m.gameDeleteAllPending = setupFieldRemoveGame, true, true }, "YES", "YES"},
+		{"import-confirm", screenGameImportPreview, func(m *Model) { m.importConfirm = true }, "YES", "YES"},
+		{"playlist-delete-confirm", screenPlaylists, func(m *Model) { m.playlistDeletePending = true }, "YES", "YES"},
+		{"playlist-remove-confirm", screenLibrary, func(m *Model) { m.source, m.playlistIndex, m.playlistRemovePending = library.SourcePlaylists, 0, true }, "YES", "YES"},
 		{"exit-confirm", screenLibrary, func(m *Model) { m.exitPending = true }, "EXIT MARCHINE?", "EXIT MARCHINE?"},
 	}
 	for _, tc := range cases {

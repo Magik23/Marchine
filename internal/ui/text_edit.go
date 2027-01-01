@@ -187,21 +187,5 @@ func (m Model) confirmationPending() bool {
 	return m.exitPending || m.gameDeletePending || m.gameDeleteAllPending || m.importConfirm || m.playlistDeletePending || m.playlistRemovePending
 }
 
-// Confirmations keep the keyboard Y/N path intact. Controller A is accepted
-// only after explicitly selecting YES; B cancels without moving the target.
-func (m Model) confirmationHints() string {
-	if !m.controllerHints {
-		return m.renderShortcutHints(shortcutHint{m.kLabel("confirm_yes"), "YES"}, shortcutHint{m.kLabel("confirm_no"), "NO"}, shortcutHint{"ESC", "CANCEL"})
-	}
-	return m.renderShortcutHints(shortcutHint{m.directionLabel(true), "CHOOSE"}, shortcutHint{m.pLabel("confirm"), "CONFIRM"}, shortcutHint{m.pLabel("back"), "CANCEL"})
-}
-
-func (m Model) confirmationChoices() string {
-	no, yes := "NO", "YES"
-	if m.confirmYes {
-		yes = compactSelection(m.theme, yes)
-	} else {
-		no = compactSelection(m.theme, no)
-	}
-	return strings.Join([]string{no, yes}, "    ")
-}
+// Modal choices are self-contained; no confirmation shortcut legend.
+func (m Model) confirmationHints() string { return "" }

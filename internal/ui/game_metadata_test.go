@@ -59,9 +59,8 @@ func TestGameMetadataAsyncAndPlaylist(t *testing.T) {
 	}
 }
 func TestGameMetadataGOGPrimaryTask(t *testing.T) {
-	// All three scanned ancestors stay inside the fixture, not the host's
-	// shared temporary directory.
-	dir := filepath.Join(t.TempDir(), "install", "bin")
+	// All five scanned ancestors stay inside the fixture.
+	dir := filepath.Join(t.TempDir(), "a", "b", "c", "install", "bin")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -83,11 +82,11 @@ func TestGameMetadataGOGPrimaryTask(t *testing.T) {
 		t.Fatalf("got %+v", req)
 	}
 	write("123", "game.exe")
-	if ref := localGOGRef(g); ref != "" {
+	if ref := localGOGIdentity(g, gameMetadataTarget(g)).Ref; ref != "" {
 		t.Fatalf("unexpected reference for DLC: %q", ref)
 	}
 	write("1452686647", "../game.exe")
-	if ref := localGOGRef(g); ref != "" {
+	if ref := localGOGIdentity(g, gameMetadataTarget(g)).Ref; ref != "" {
 		t.Fatalf("unexpected reference for traversal: %q", ref)
 	}
 }
@@ -229,4 +228,91 @@ func TestMetadataReferenceSurvivesNameEditButNotTargetEdit(t *testing.T) {
 	edit(0, "Renamed", "original.exe", "wikidata:Q16267625")
 	edit(0, "Renamed", "different.exe", "")
 	edit(1, "Opt out renamed", "different2.exe", "none")
+}
+
+func TestMetadataDescriptionPrefersEditorialText(t *testing.T) {
+	record := gm.Record{Tags: []string{"2D", "Arcade", "Shooter", "Pixel Graphics", "Fantasy", "Space", "Fighting"}}
+	want := "Gameplay and themes: 2D, Arcade, Shooter, Pixel Graphics, Fantasy, Space."
+	if got := metadataDescription(record); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	record.Description = "An original synopsis."
+	if got := metadataDescription(record); got != record.Description {
+		t.Fatalf("editorial description ignored: %q", got)
+	}
+	if got := metadataDescription(gm.Record{}); got != "" {
+		t.Fatalf("unexpected empty-record text: %q", got)
+	}
+}
+
+func TestGameMetadataGOGManifestCanonicalTitleAndBypass(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "a", "b", "c", "Fire Shark")
+	if err := os.MkdirAll(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	launcher, game := filepath.Join(root, "launcher.exe"), filepath.Join(root, "actual.exe")
+	for _, file := range []string{launcher, game} {
+		if err := os.WriteFile(file, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manifest := func(id, name, args string) {
+		t.Helper()
+		data, _ := json.Marshal(map[string]any{"gameId": id, "rootGameId": id, "name": name,
+			"playTasks": []map[string]any{{"type": "FileTask", "isPrimary": true, "path": "launcher.exe", "arguments": args}}})
+		if err := os.WriteFile(filepath.Join(root, "goggame-"+id+".info"), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manifest("100", "Fire Shark", "")
+	g := config.GameConfig{ID: "a", Name: "FireShark", Command: game}
+	if req := gameMetadataRequest(g); req.Ref != "gog:100" || req.Title != "Fire Shark" || !req.AllowMissingRefTitle {
+		t.Fatalf("launcher bypass not recognized: %+v", req)
+	}
+	g.Name = "Fire Shark 2"
+	if req := gameMetadataRequest(g); req.Ref != "" {
+		t.Fatalf("wrong sequel associated: %+v", req)
+	}
+	g.Command = launcher
+	if req := gameMetadataRequest(g); req.Ref != "gog:100" || req.Title != "Fire Shark" {
+		t.Fatalf("primary task not recognized: %+v", req)
+	}
+	manifest("100", "Fire Shark", "-different")
+	g.Name = "FireShark"
+	if req := gameMetadataRequest(g); req.Ref != "" {
+		t.Fatalf("mismatched primary-task arguments accepted: %+v", req)
+	}
+	manifest("100", "Fire Shark", "")
+	manifest("200", "Another Game", "")
+	g.Command = game
+	if req := gameMetadataRequest(g); req.Ref != "ambiguous-gog" || req.Title != "" {
+		t.Fatalf("multi-product alternate accepted: %+v", req)
+	}
+}
+
+func TestMetadataFolderCorroboration(t *testing.T) {
+	target := metadataTarget{path: filepath.Join(t.TempDir(), "Out Zone", "bin", "game.exe"), shortcut: true}
+	if got := metadataFolderTitle("OutZone", target); got != "Out Zone" {
+		t.Fatalf("could not recover exact folder title: %q", got)
+	}
+	if got := metadataFolderTitle("OutZone 2", target); got != "" {
+		t.Fatalf("wrong edition: %q", got)
+	}
+	target.args = "--unrelated"
+	if got := metadataFolderTitle("OutZone", target); got != "" {
+		t.Fatalf("argument-bearing shortcut used: %q", got)
+	}
+}
+
+func TestPCMetadataTruncatedDescription(t *testing.T) {
+	p := &library.PCMetadata{Year: "2024", Description: strings.Repeat("Explore the city. ", 20)}
+	lines := pcMetadataDetailLines(p, 24, 4)
+	if len(lines) != 4 || lines[0] != "2024" || lines[1] != "" || !strings.HasSuffix(lines[3], "…") {
+		t.Fatalf("unexpected lines: %q", lines)
+	}
+	for _, line := range lines {
+		if ansi.StringWidth(line) > 24 {
+			t.Fatalf("over-wide line %q", line)
+		}
+	}
 }

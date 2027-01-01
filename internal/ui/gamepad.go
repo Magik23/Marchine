@@ -112,14 +112,15 @@ func (m Model) updateGamepad(action gamepad.Action) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		switch action {
-		case gamepad.ActionLeft:
+		case gamepad.ActionLeft, gamepad.ActionUp:
 			m.confirmYes = false
-		case gamepad.ActionRight:
+		case gamepad.ActionRight, gamepad.ActionDown:
 			m.confirmYes = true
 		case gamepad.ActionConfirm:
 			if m.confirmYes {
 				return m.Update(actionKey("confirm_yes"))
 			}
+			return m.Update(actionKey("confirm_no"))
 		case gamepad.ActionBack:
 			return m.Update(actionKey("confirm_no"))
 		}

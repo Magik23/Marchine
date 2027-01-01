@@ -44,25 +44,28 @@ func TestRemoveConfirmationRejectsUnselectedConfirm(t *testing.T) {
 			if !m.gameDeletePending || m.gameDeleteAllPending != tc.removeAll {
 				t.Fatal("expected remove confirmation")
 			}
-			next, _ = m.updateGamePicker(specialKey(tea.KeyEnter))
+			next, _ = m.Update(specialKey(tea.KeyEnter))
 			m = next.(Model)
-			if !m.gameDeletePending || len(m.cfg.Games) != 2 {
+			if m.gameDeletePending || len(m.cfg.Games) != 2 {
 				t.Fatal("Enter incorrectly confirmed removal")
 			}
+			m.gameDeletePending, m.gameDeleteAllPending = true, tc.removeAll
 			next, _ = m.updateGamepad(gamepad.ActionConfirm)
 			m = next.(Model)
-			if !m.gameDeletePending || len(m.cfg.Games) != 2 {
+			if m.gameDeletePending || len(m.cfg.Games) != 2 {
 				t.Fatal("controller A incorrectly confirmed removal")
 			}
 			saved, err := config.Load(path)
 			if err != nil || len(saved.Games) != 2 {
 				t.Fatalf("game config changed before Y: %#v, %v", saved.Games, err)
 			}
-			rendered := ansi.Strip(m.renderGamePicker(minTerminalWidth, minTerminalHeight))
-			if strings.Contains(rendered, "ENTER / Y YES") || strings.Contains(rendered, "ENTER YES") || !strings.Contains(rendered, "Y YES") {
+			m.gameDeletePending, m.gameDeleteAllPending = true, tc.removeAll
+			rendered := ansi.Strip(m.View().Content)
+			if strings.Contains(rendered, "ENTER / Y YES") || strings.Contains(rendered, "ENTER YES") || strings.Contains(rendered, "Y YES") {
 				t.Fatal("remove confirmation legend still advertises Enter")
 			}
-			next, _ = m.updateGamePicker(textKey("y"))
+			keyboardSend(&m, specialKey(tea.KeyRight))
+			next, _ = m.Update(specialKey(tea.KeyEnter))
 			m = next.(Model)
 			if m.gameDeletePending || len(m.cfg.Games) != tc.wantRemaining {
 				t.Fatalf("Y failed: games=%d pending=%v", len(m.cfg.Games), m.gameDeletePending)
@@ -89,21 +92,23 @@ func TestImportConfirmationRejectsUnselectedConfirm(t *testing.T) {
 	m.screen = screenGameImportPreview
 	m.importCandidates = []importCandidate{{game: config.GameConfig{Name: "Test Game", Command: executable}, path: executable, kind: "EXECUTABLE", selected: true}}
 	m.importConfirm = true
-	next, _ := m.updateGameImportPreview(specialKey(tea.KeyEnter))
+	next, _ := m.Update(specialKey(tea.KeyEnter))
 	m = next.(Model)
-	if !m.importConfirm || len(m.cfg.Games) != 0 {
+	if m.importConfirm || len(m.cfg.Games) != 0 {
 		t.Fatal("Enter incorrectly confirmed import")
 	}
+	m.importConfirm = true
 	next, _ = m.updateGamepad(gamepad.ActionConfirm)
 	m = next.(Model)
-	if !m.importConfirm || len(m.cfg.Games) != 0 {
+	if m.importConfirm || len(m.cfg.Games) != 0 {
 		t.Fatal("controller A incorrectly confirmed import")
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("config written before Y: %v", err)
 	}
+	m.importConfirm = true
 	footer := ansi.Strip(m.renderGameImportFooter(minTerminalWidth))
-	if strings.Contains(footer, "ENTER IMPORT") || !strings.Contains(footer, "Y YES") {
+	if strings.Contains(footer, "ENTER IMPORT") || strings.Contains(footer, "Y YES") {
 		t.Fatal("import legend still advertises Enter")
 	}
 	next, _ = m.updateGameImportPreview(textKey("n"))

@@ -70,3 +70,53 @@ func TestSteamRecordIdentity(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
+
+func TestStructuredTagsRoundTrip(t *testing.T) {
+	record := Record{
+		ID: "steam:12345", Title: "Example",
+		Tags: []string{"Shoot 'Em Up", "Run and Gun"},
+		Description: "An original summary.",
+	}
+	var pack bytes.Buffer
+	if err := WritePack(&pack, Header{Source: "test", Status: "pilot"}, []Record{record}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Resolve(bytes.NewReader(pack.Bytes()), []Request{{Key: "id", Ref: "steam:12345"}})
+	if err != nil || len(got["id"].Tags) != 2 || got["id"].Description != record.Description {
+		t.Fatalf("tags did not survive round trip: %+v %v", got, err)
+	}
+	record.Tags = []string{"bad\x1b[31m"}
+	if ValidateRecord(record) == nil {
+		t.Fatal("unsafe tag accepted")
+	}
+	record.Tags = make([]string, 97)
+	for i := range record.Tags {
+		record.Tags[i] = "Tag"
+	}
+	if ValidateRecord(record) == nil {
+		t.Fatal("oversized tag list accepted")
+	}
+}
+
+func TestCorroboratedFolderTitleFallback(t *testing.T) {
+	var pack bytes.Buffer
+	records := []Record{
+		{ID: "steam:1", Title: "Out Zone"},
+		{ID: "steam:2", Title: "Conflict"},
+		{ID: "steam:3", Title: "Conflict"},
+		{ID: "steam:4", Title: "Exact"},
+	}
+	if err := WritePack(&pack, Header{Source: "fixture", Status: "pilot"}, records); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Resolve(bytes.NewReader(pack.Bytes()), []Request{
+		{Key: "folder", Title: "OutZone", FallbackTitle: "Out Zone"},
+		{Key: "ambiguous", Title: "Conflict", FallbackTitle: "Out Zone"},
+		{Key: "exact", Title: "Exact", FallbackTitle: "Out Zone"},
+		{Key: "strict", Ref: "steam:999", Title: "OutZone", FallbackTitle: "Out Zone"},
+		{Key: "none", Ref: "none", Title: "OutZone", FallbackTitle: "Out Zone"},
+	})
+	if err != nil || len(got) != 2 || got["folder"].ID != "steam:1" || got["exact"].ID != "steam:4" {
+		t.Fatalf("unexpected matches: %+v %v", got, err)
+	}
+}

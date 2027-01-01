@@ -201,7 +201,7 @@ marchine --doctor --rescan
 
 ![Marchine arcade categories and local metadata filters](docs/images/marchine-categories.png)
 
-Marchine treats categories as filters over the indexed MAME library, separate from user-created collections in PLAYLISTS. Press `C` to open the centered category overlay without leaving the arcade library. `Enter` applies the filter; `Esc` returns to the unchanged selection.
+Marchine treats categories as filters over ARCADE and GAMES, separate from user-created collections in PLAYLISTS. GAMES derives categories from offline metadata genres and controlled tags. Multiple categories are allowed; missing classifications appear in UNCATEGORIZED. ADD/EDIT GAME accepts a comma-separated manual override; blank restores automatic classification. Press `C` to open the centered category overlay without leaving the arcade library. `Enter` applies the filter; `Esc` returns to the unchanged selection.
 
 Marchine includes CatVer metadata and exposes launcher-oriented groups such as:
 
@@ -238,7 +238,7 @@ The shortcuts below describe the built-in assignments. HELP, USER GUIDE and the 
 | `Esc` | B | Back / Cancel / exit confirmation at root |
 | `Tab` | View | Cycle Arcade / Games / Playlists |
 | `P` | LB (Windows) / View + Y (Linux) | Save selected ARCADE/GAMES game to playlist |
-| `C` | RT (Windows) / Y (Linux) | Categories (ARCADE only) |
+| `C` | RT (Windows) / Y (Linux) | Categories (ARCADE / GAMES) |
 | `I` / `F1` / `Ctrl+K` | X | Help |
 | `G` / `F2` | View + Y (Windows) / A (Linux HELP) | User Guide |
 | `O` / `F9` / `Ctrl+G` | View + B (Windows) / Menu (Linux) | About |

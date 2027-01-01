@@ -20,6 +20,7 @@ const (
 	gameFieldCommand
 	gameFieldArgs
 	gameFieldWorkingDir
+	gameFieldCategories
 	gameFieldCount
 )
 
@@ -54,13 +55,15 @@ func (m *Model) reloadGames() {
 		if strings.TrimSpace(game.Name) == "" || strings.TrimSpace(game.Command) == "" {
 			continue
 		}
+		categories, _ := parsePCCategories(game.Categories)
 		m.games = append(m.games, library.Game{
-			ID:         "game:" + game.ID,
-			Name:       game.Name,
-			Source:     library.SourceGames,
-			Command:    game.Command,
-			Args:       append([]string(nil), game.Args...),
-			WorkingDir: game.WorkingDir,
+			PCCategories: categories,
+			ID:           "game:" + game.ID,
+			Name:         game.Name,
+			Source:       library.SourceGames,
+			Command:      game.Command,
+			Args:         append([]string(nil), game.Args...),
+			WorkingDir:   game.WorkingDir,
 		})
 	}
 	sort.SliceStable(m.games, func(i, j int) bool {
@@ -185,6 +188,8 @@ func (m Model) gameFieldValue(field int) string {
 		return formatGameArguments(m.gameDraft.Args)
 	case gameFieldWorkingDir:
 		return m.gameDraft.WorkingDir
+	case gameFieldCategories:
+		return m.gameDraft.Categories
 	}
 	return ""
 }
@@ -219,6 +224,13 @@ func (m Model) updateGameEditor(input keyInput) (tea.Model, tea.Cmd) {
 					return m, nil
 				}
 				m.gameDraft.Args = args
+			case gameFieldCategories:
+				categories, valid := parsePCCategories(value)
+				if !valid {
+					m.status = "GAME CATEGORIES: UNKNOWN OR CONFLICTING CATEGORY"
+					return m, nil
+				}
+				m.gameDraft.Categories = strings.Join(categories, ", ")
 			case gameFieldWorkingDir:
 				if value != m.gameDraft.WorkingDir {
 					m.gameDraft.WorkingDir = config.InputPath(value)
@@ -295,6 +307,10 @@ func (m *Model) saveConfiguredGame() tea.Cmd {
 		return nil
 	}
 
+	if _, valid := parsePCCategories(m.gameDraft.Categories); !valid {
+		m.status = "GAME CATEGORIES: UNKNOWN OR CONFLICTING CATEGORY"
+		return nil
+	}
 	next := m.gameConfigForSave()
 	draft := m.gameDraft
 	draft.Args = slices.Clone(draft.Args)
@@ -503,24 +519,7 @@ func (m Model) renderGamePicker(width, height int) string {
 	b.WriteString(accent.Render(title))
 	b.WriteString(muted.Render(fmt.Sprintf("  // %d CONFIGURED", len(rows))))
 	b.WriteString("\n\n")
-	if m.gameDeletePending && len(rows) > 0 {
-		if m.gameDeleteAllPending {
-			b.WriteString(warn.Render(fmt.Sprintf("REMOVE ALL %d GAMES FROM MARCHINE?", len(rows))))
-			b.WriteByte('\n')
-			b.WriteString(muted.Render("Only Marchine entries will be removed; no files deleted."))
-		} else {
-			idx := min(m.gamePickerCursor, len(rows)-1)
-			b.WriteString(warn.Render("REMOVE '" + trim(displayText(rows[idx].name), innerW-26) + "' FROM MARCHINE?"))
-		}
-		b.WriteString("\n")
-		b.WriteString(m.confirmationChoices() + "    " + m.confirmationHints())
-		b.WriteString("\n\n")
-	}
-	// Reserve room for borders, title, and possible delete confirmation.
 	rowsVisible := max(1, height-10)
-	if m.gameDeletePending {
-		rowsVisible = max(1, rowsVisible-4)
-	}
 	cursor := min(m.gamePickerCursor, max(0, len(rows)-1))
 	start := max(0, cursor-rowsVisible+1)
 	if start > 0 && cursor < start+rowsVisible/2 {
@@ -557,7 +556,7 @@ func (m Model) renderGameEditor(width, height int) string {
 	}
 	var b strings.Builder
 	b.WriteString(accent.Render(title))
-	if m.virtualSearch && strings.HasPrefix(m.status, "GAME ARGUMENTS:") {
+	if m.virtualSearch && (strings.HasPrefix(m.status, "GAME ARGUMENTS:") || strings.HasPrefix(m.status, "GAME CATEGORIES:")) {
 		b.WriteString("\n" + warn.Render(trim(displayText(m.status), innerW)) + "\n")
 	} else {
 		b.WriteString("\n\n")
@@ -567,6 +566,7 @@ func (m Model) renderGameEditor(width, height int) string {
 		{"EXECUTABLE", executableHint()},
 		{"ARGUMENTS", "Optional; quote paths containing spaces"},
 		{"WORKING DIRECTORY", "Optional game directory"},
+		{"CATEGORIES", "Automatic; comma-separated override"},
 	}
 	for i, field := range fields {
 		b.WriteString(muted.Render(field.label))

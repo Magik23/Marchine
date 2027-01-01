@@ -11,7 +11,7 @@ import (
 
 func TestArcadeColumnsProtectTitles(t *testing.T) {
 	for _, tc := range []struct{ width, count int }{{29, 1}, {30, 1}, {42, 1}, {52, 1}, {56, 1}, {75, 1}, {92, 1}, {119, 1}, {120, 4}, {180, 4}} {
-		cols := arcadeListColumns(tc.width)
+		cols := libraryListColumns(tc.width, library.SourceArcade)
 		if len(cols) != tc.count {
 			t.Fatalf("width %d: got %d columns, want %d", tc.width, len(cols), tc.count)
 		}
@@ -21,7 +21,7 @@ func TestArcadeColumnsProtectTitles(t *testing.T) {
 		if cols[len(cols)-1].label == "PLAYERS" || (tc.count == 4 && (cols[1].width < 9 || cols[2].label != "MANUFACTURER" || cols[3].label != "CATEGORY")) {
 			t.Fatalf("unexpected columns at %d: %v", tc.width, cols)
 		}
-		row := arcadeListRow(cols, library.Game{Name: "A very long arcade game title with a regional revision", Manufacturer: "An unusually long manufacturer name", Year: "1991", Category: "FIGHTING", Orientation: "H", Players: 2}, "> ", false)
+		row := libraryListRow(cols, library.Game{Name: "A very long arcade game title with a regional revision", Manufacturer: "An unusually long manufacturer name", Year: "1991", Category: "FIGHTING", Orientation: "H", Players: 2}, library.SourceArcade, "> ", false)
 		if ansi.StringWidth(row) != tc.width {
 			t.Fatalf("row width %d, want %d", ansi.StringWidth(row), tc.width)
 		}
@@ -62,6 +62,95 @@ func TestArcadeDetailFitsPanel(t *testing.T) {
 			}
 			if strings.Contains(ansi.Strip(right), "only_buttons") {
 				t.Fatal("raw control identifier")
+			}
+		}
+	}
+}
+
+func TestLibraryColumnsSharedLayout(t *testing.T) {
+	g := library.Game{Name: "Example game", Year: "1984", Manufacturer: "Arcade maker", Category: "SPORTS", PCMetadata: &library.PCMetadata{Year: "2024", Developer: "PC studio", Genre: "Action"}, PCCategories: []string{"SHMUPS", "SHOOTER"}}
+	for _, width := range []int{18, 29, 75, 119, 120, 180, 240} {
+		arcade := libraryListColumns(width, library.SourceArcade)
+		pc := libraryListColumns(width, library.SourceGames)
+		if len(arcade) != len(pc) {
+			t.Fatalf("width %d: different column counts", width)
+		}
+		for i := range arcade {
+			if arcade[i].width != pc[i].width {
+				t.Fatalf("width %d: different column widths", width)
+			}
+		}
+		for _, source := range []library.Source{library.SourceArcade, library.SourceGames, library.SourcePlaylists} {
+			cols := libraryListColumns(width, source)
+			if len(cols) != len(arcade) {
+				t.Fatalf("%s width %d: different column count", source, width)
+			}
+			for i := range cols {
+				if cols[i].width != arcade[i].width {
+					t.Fatalf("%s width %d: different column widths", source, width)
+				}
+			}
+			header := libraryListRow(cols, library.Game{}, source, "", true)
+			g.Source = library.SourceArcade
+			row := libraryListRow(cols, g, source, "> ", false)
+			if ansi.StringWidth(header) != width || ansi.StringWidth(row) != width {
+				t.Fatalf("%s width %d: incorrect row or header width", source, width)
+			}
+			if width < 120 {
+				if strings.TrimSpace(header) != "NAME" || strings.TrimSpace(row) != "> Example game" {
+					t.Fatalf("%s width %d: unexpected compact row %q", source, width, row)
+				}
+				continue
+			}
+			want := []string{"1984", "Arcade maker", "SPORTS"}
+			label := "MANUFACTURER"
+			if source == library.SourcePlaylists {
+				label = "COMPANY"
+			}
+			if source == library.SourceGames {
+				want = []string{"2024", "PC studio", "SHMUPS, SHOOTER"}
+				label = "DEVELOPER"
+			}
+			if !strings.Contains(header, label) || !strings.Contains(header, "CATEGORY") {
+				t.Fatalf("%s: incorrect header %q", source, header)
+			}
+			for _, value := range want {
+				if !strings.Contains(row, value) {
+					t.Fatalf("%s: missing %q in %q", source, value, row)
+				}
+			}
+		}
+	}
+}
+
+func TestPCListMissingAndLongMetadata(t *testing.T) {
+	cols := libraryListColumns(120, library.SourceGames)
+	g := library.Game{Name: "Unknown game", Year: "1984", Manufacturer: "Wrong maker", Category: "SPORTS"}
+	if row := libraryListRow(cols, g, library.SourceGames, "> ", false); strings.TrimSpace(row) != "> Unknown game" {
+		t.Fatalf("unexpected fallback metadata: %q", row)
+	}
+	g.PCCategories = []string{"PINBALL"}
+	if row := libraryListRow(cols, g, library.SourceGames, "> ", false); !strings.Contains(row, "PINBALL") {
+		t.Fatalf("manual category missing without metadata: %q", row)
+	}
+	g.Name = strings.Repeat("長い名前", 40)
+	g.PCMetadata = &library.PCMetadata{Year: "2024", Developer: strings.Repeat("開発者", 40)}
+	g.PCCategories = []string{"ACTION", "ADVENTURE", "METROIDVANIA", "PLATFORM"}
+	row := libraryListRow(cols, g, library.SourceGames, "> ", false)
+	if ansi.StringWidth(row) != 120 || !strings.Contains(row, "2024") || !strings.Contains(row, "…") {
+		t.Fatalf("long metadata broke column layout: %q", row)
+	}
+}
+
+func TestGamesListRendersMetadataColumns(t *testing.T) {
+	m := NewModel(config.Default(), "", false, true)
+	m.source = library.SourceGames
+	g := library.Game{Name: "Example game", Source: library.SourceGames, PCMetadata: &library.PCMetadata{Year: "2024", Developer: "PC studio"}, PCCategories: []string{"SHMUPS"}}
+	for _, width := range []int{121, 122, 182} {
+		plain := ansi.Strip(m.renderListItems(width, 30, []library.Game{g}))
+		for _, value := range []string{"DEVELOPER", "2024", "PC studio", "SHMUPS"} {
+			if strings.Contains(plain, value) != (width >= 122) {
+				t.Fatalf("width %d: unexpected visibility of %q", width, value)
 			}
 		}
 	}

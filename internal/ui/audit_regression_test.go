@@ -60,16 +60,23 @@ func TestControllerCannotChangePendingPlaylistRemovalTarget(t *testing.T) {
 	if !m.playlistRemovePending {
 		t.Fatal("removal prompt not opened")
 	}
-	for _, action := range []gamepad.Action{gamepad.ActionDown, gamepad.ActionNextLetter, gamepad.ActionConfirm} {
+	target := m.playlistRemoveID
+	for _, action := range []gamepad.Action{gamepad.ActionDown, gamepad.ActionNextLetter, gamepad.ActionLeft} {
 		next, _ := m.Update(GamepadMsg{Action: action})
 		m = next.(Model)
-		if !m.playlistRemovePending || m.cursor != 0 || m.letterJump != "" {
+		if !m.playlistRemovePending || m.cursor != 0 || m.letterJump != "" || m.playlistRemoveID != target {
 			t.Fatalf("controller changed removal target: %v", action)
 		}
 	}
-	next, _ := m.Update(GamepadMsg{Action: gamepad.ActionBack})
-	if next.(Model).playlistRemovePending {
-		t.Fatal("controller B did not cancel")
+	next, _ := m.Update(GamepadMsg{Action: gamepad.ActionConfirm})
+	m = next.(Model)
+	if m.playlistRemovePending || len(m.cfg.Playlists[0].Items) != 2 || m.cursor != 0 {
+		t.Fatal("controller A on NO did not cancel safely")
+	}
+	m = playlistKey(m, "d")
+	next, _ = m.Update(GamepadMsg{Action: gamepad.ActionBack})
+	if next.(Model).playlistRemovePending || len(next.(Model).cfg.Playlists[0].Items) != 2 {
+		t.Fatal("controller B did not cancel safely")
 	}
 }
 

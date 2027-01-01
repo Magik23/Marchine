@@ -36,18 +36,28 @@ func (m Model) updateExit(input keyInput) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) renderExit(background string, w, h int) string {
+	return m.renderConfirmation(background, w, h, "EXIT MARCHINE?", "", m.exitYes)
+}
+
+func (m Model) renderConfirmation(background string, w, h int, heading, detail string, selected bool) string {
 	normal := lipgloss.NewStyle().Foreground(m.theme.Text)
 	no, yes := normal.Render(" NO "), normal.Render(" YES ")
-	if m.exitYes {
+	if selected {
 		yes = " " + compactSelection(m.theme, "YES") + " "
 	} else {
 		no = " " + compactSelection(m.theme, "NO") + " "
 	}
-	title := lipgloss.NewStyle().Foreground(m.theme.Accent).Bold(true).Render("EXIT MARCHINE?")
+	title := lipgloss.NewStyle().Foreground(m.theme.Accent).Bold(true).Render(heading)
 	choices := no + "    " + yes
+	body := title
+	width := min(max(26, lipgloss.Width(title)), max(1, w-6))
+	if detail != "" {
+		width = min(max(width, min(46, lipgloss.Width(detail))), max(1, w-6))
+		body += "\n" + normal.Render(trim(detail, width))
+	}
 	box := lipgloss.NewStyle().Border(lipgloss.NormalBorder()).
-		BorderForeground(m.theme.Border).Width(26).Padding(1, 2).
-		Align(lipgloss.Center).Render(title + "\n\n" + choices)
+		BorderForeground(m.theme.Border).Width(width + 6).Padding(1, 2).
+		Align(lipgloss.Center).Render(body + "\n\n" + choices)
 	if lipgloss.Width(box) > w || lipgloss.Height(box) > h {
 		// Keep confirmation usable even when the terminal is below its minimum.
 		if h < 3 {
