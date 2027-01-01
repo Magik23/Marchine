@@ -607,7 +607,7 @@ func (m Model) renderCategoryBox(height int) string {
 			case filterAll, filterArcade, filterVertical, filterNonArcade:
 				// Synthetic filters are counted by their own predicates.
 			default:
-				counts[g.Category]++
+				counts[primaryCategory(g)]++
 			}
 		}
 
@@ -954,9 +954,9 @@ func (m Model) renderDetailGameWithArtwork(width, height int, g library.Game, ok
 			detail = append(detail[:pos+keep], detail[pos+count:]...)
 		}
 	}
-	if ok && g.Source == library.SourceGames && g.PCMetadata != nil {
+	if ok && g.Source == library.SourceGames {
 		budget := height - 2 - len(prefix) - len(detail)
-		lines := pcMetadataDetailLines(g.PCMetadata, innerW, budget)
+		lines := pcMetadataDetailLines(g, innerW, budget)
 		if len(lines) > 0 {
 			pos := titleRows + 1
 			if m.source == library.SourcePlaylists {
@@ -1422,7 +1422,7 @@ func (m Model) renderCredits(width, height int) string {
 	muted := lipgloss.NewStyle().
 		Foreground(t.Muted)
 
-	creditsText := "MARCHINE — Game Machinery.\nTerminal-native game launcher.\n\nCreated and developed by Pierre Dionne.\nAn Albenoir Studio project.\n\nCopyright © 2026 Pierre Dionne (Albenoir Studio).\n\nLicense: GNU GPLv3.\nDownload: itch.io (project URL pending)\nSource: github.com/Magik23/Marchine\n\nCREDITS\nArcade metadata: CatVer 0.289\nAntoPISA / progetto-SNAPS\nwww.progettosnaps.net\nPC metadata: Fronkon Games Steam CSV / Wikidata (pilot)"
+	creditsText := "MARCHINE — Game Machinery.\nTerminal-native game launcher.\n\nCreated and developed by Pierre Dionne.\nAn Albenoir Studio project.\n\nCopyright © 2026 Pierre Dionne (Albenoir Studio).\n\nLicense: GNU GPLv3.\nDownload: itch.io (project URL pending)\nSource: github.com/Magik23/Marchine\n\nCREDITS\nArcade category metadata: CatVer (when available)\nAntoPISA / progetto-SNAPS\nwww.progettosnaps.net\nPC metadata: Fronkon Games Steam CSV / Wikidata (pilot)"
 
 	studioLink := lipgloss.NewStyle().
 		Foreground(t.Accent2).

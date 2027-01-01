@@ -306,7 +306,7 @@ func TestMetadataFolderCorroboration(t *testing.T) {
 
 func TestPCMetadataTruncatedDescription(t *testing.T) {
 	p := &library.PCMetadata{Year: "2024", Description: strings.Repeat("Explore the city. ", 20)}
-	lines := pcMetadataDetailLines(p, 24, 4)
+	lines := pcMetadataDetailLines(library.Game{PCMetadata: p}, 24, 4)
 	if len(lines) != 4 || lines[0] != "2024" || lines[1] != "" || !strings.HasSuffix(lines[3], "…") {
 		t.Fatalf("unexpected lines: %q", lines)
 	}

@@ -95,11 +95,11 @@ func (m *Model) applyGameMetadata(msg gameMetadataLoadedMsg) {
 	m.games = append([]library.Game(nil), m.games...)
 	for i := range m.games {
 		m.games[i].PCMetadata = nil
-		categories, valid := parsePCCategories(overrides[m.games[i].ID])
-		m.games[i].PCCategories = categories
+		category, valid := storedPCCategory(overrides[m.games[i].ID])
+		m.games[i].Category = category
 		if r, found := msg.records[m.games[i].ID]; found {
-			if valid && len(categories) == 0 {
-				m.games[i].PCCategories = classifyPC(r)
+			if valid && category == "" {
+				m.games[i].Category = classifyPC(r)
 			}
 			var year string
 			if r.Year != 0 {
@@ -112,6 +112,9 @@ func (m *Model) applyGameMetadata(msg gameMetadataLoadedMsg) {
 		}
 	}
 	if m.source == library.SourceGames {
+		if m.pcFilter != "" && m.pcFilter != filterAll && m.pcCategoryCounts()[m.pcFilter] == 0 {
+			m.pcFilter = filterAll
+		}
 		m.categoryCursor = 0
 		for i, c := range m.filters() {
 			if c == highlighted {
@@ -520,12 +523,16 @@ func pcMetadataSearch(g library.Game) string {
 
 // Metadata uses only spare cells; it never participates in the main art
 // width/height decision. The title/status and full original art win.
-func pcMetadataDetailLines(p *library.PCMetadata, width, budget int) []string {
-	if p == nil || width < 1 || budget < 1 {
+func pcMetadataDetailLines(g library.Game, width, budget int) []string {
+	if width < 1 || budget < 1 {
 		return nil
 	}
+	p := g.PCMetadata
+	if p == nil {
+		p = &library.PCMetadata{}
+	}
 	var lines []string
-	for _, pair := range [][]string{{p.Year, p.Developer}, {p.Genre, p.Mode}} {
+	for _, pair := range [][]string{{p.Year, p.Developer}, {displayCategory(g), p.Mode}} {
 		var parts []string
 		for _, v := range pair {
 			if v != "" {

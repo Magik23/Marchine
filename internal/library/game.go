@@ -14,25 +14,25 @@ type PCMetadata struct {
 }
 
 type Game struct {
-	PCCategories []string    `json:",omitempty"`
-	PCMetadata   *PCMetadata `json:",omitempty"`
-	ID           string
-	Name         string
-	Source       Source
-	Year         string
-	Manufacturer string
-	Category     string
-	RawCategory  string
-	NonArcade    bool
-	Vertical     bool
-	ROM          string
-	Command      string
-	Args         []string
-	WorkingDir   string
-	CloneOf      string
-	Players      int    `json:",omitempty"`
-	Orientation  string `json:",omitempty"`
-	Video        string `json:",omitempty"`
-	Controls     string `json:",omitempty"`
-	Emulation    string `json:",omitempty"`
+	PCMetadata        *PCMetadata `json:",omitempty"`
+	ID                string
+	Name              string
+	Source            Source
+	Year              string
+	Manufacturer      string
+	Category          string
+	RawCategory       string
+	RawCategorySource string `json:",omitempty"`
+	NonArcade         bool
+	Vertical          bool
+	ROM               string
+	Command           string
+	Args              []string
+	WorkingDir        string
+	CloneOf           string
+	Players           int    `json:",omitempty"`
+	Orientation       string `json:",omitempty"`
+	Video             string `json:",omitempty"`
+	Controls          string `json:",omitempty"`
+	Emulation         string `json:",omitempty"`
 }

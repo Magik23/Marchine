@@ -59,7 +59,7 @@ func TestPlaylistListOmitsSourceLabelsButDetailShowsSource(t *testing.T) {
 func TestPlaylistMixedMetadataColumns(t *testing.T) {
 	m := playlistTestModel(t)
 	m.arcade = []library.Game{{ID: "mame:test", Name: "Arcade title", Source: library.SourceArcade, Year: "1984", Manufacturer: "Arcade maker", Category: "SPORTS"}}
-	m.games = []library.Game{{ID: "game:test", Name: "PC title", Source: library.SourceGames, PCMetadata: &library.PCMetadata{Year: "2024", Developer: "PC studio"}, PCCategories: []string{"SHMUPS", "SHOOTER"}}}
+	m.games = []library.Game{{ID: "game:test", Name: "PC title", Source: library.SourceGames, PCMetadata: &library.PCMetadata{Year: "2024", Developer: "PC studio"}, Category: "SHMUPS"}}
 	m.cfg.Playlists = []config.PlaylistConfig{{Name: "Mixed", Items: []config.PlaylistItem{{ID: "game:test"}, {ID: "mame:test"}, {ID: "game:missing", Name: "Missing PC"}, {ID: "mame:missing", Name: "Missing arcade"}}}}
 	m.source, m.screen, m.playlistIndex = library.SourcePlaylists, screenLibrary, 0
 	items := m.filtered()
@@ -83,7 +83,7 @@ func TestPlaylistMixedMetadataColumns(t *testing.T) {
 				}
 				continue
 			}
-			want := []string{"2024", "PC studio", "SHMUPS, SHOOTER"}
+			want := []string{"2024", "PC studio", "SHMUPS"}
 			if i == 1 {
 				want = []string{"1984", "Arcade maker", "SPORTS"}
 			}

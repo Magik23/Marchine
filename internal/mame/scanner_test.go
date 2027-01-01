@@ -693,6 +693,9 @@ func TestCacheFileCarriesCurrentSchema(t *testing.T) {
 }
 
 func TestCachedLibraryGetsBundledCategoriesWithoutMAME(t *testing.T) {
+	if len(bundledCatVer) == 0 {
+		t.Skip("local-only build")
+	}
 	d := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(d, "cache"))
 	t.Setenv("MARCHINE_DEV_ROOT", filepath.Join(d, "dev"))

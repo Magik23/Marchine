@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -338,6 +339,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		previousCategory := previousCategories[min(max(0, m.categoryCursor), len(previousCategories)-1)]
 		m.arcade = msg.Result.Games
 		if m.source == library.SourceArcade {
+			// Reclassification may remove the active genre entirely. Preserve
+			// the scope, but don't strand the user in a vanished category.
+			if !slices.Contains(m.filters(), m.activeFilter()) {
+				m.filter = ""
+			}
 			m.categoryCursor = 0
 			for i, category := range m.filters() {
 				if category == m.activeFilter() {
@@ -1500,11 +1506,10 @@ func (m Model) filters() []string {
 		if g.Vertical && (!m.cfg.Arcade.HideJunk || !g.NonArcade) {
 			hasVertical = true
 		}
-		if g.Category != "" {
-			seen[g.Category] = true
-			if !g.NonArcade {
-				arcadeSeen[g.Category] = true
-			}
+		category := primaryCategory(g)
+		seen[category] = true
+		if !g.NonArcade {
+			arcadeSeen[category] = true
 		}
 	}
 
@@ -1518,7 +1523,7 @@ func (m Model) filters() []string {
 	preferred := []string{
 		"ACTION", "BALL & PADDLE", "BEAT'EM UP", "FIGHTING", "LIGHTGUN",
 		"MAZE", "PLATFORM", "PUZZLE", "RACING", "RHYTHM", "RUN&GUN",
-		"SHMUPS", "SHOOTER", "SPORTS", "MINIGAMES", "QUIZ", "PINBALL",
+		"SHMUPS", "SHOOTER", "SPORTS", "MINIGAMES", "QUIZ", "PINBALL", uncategorized,
 	}
 	for _, f := range preferred {
 		if !seen[f] || (m.cfg.Arcade.HideJunk && !arcadeSeen[f]) {
@@ -1544,7 +1549,7 @@ func matchesArcadeFilter(g library.Game, filter string, hideNonArcade bool) bool
 	case filterNonArcade:
 		return g.NonArcade
 	default:
-		return g.Category == filter
+		return primaryCategory(g) == filter
 	}
 }
 
@@ -1575,7 +1580,7 @@ func (m Model) filtered() []library.Game {
 			continue
 		}
 		if q != "" {
-			hay := strings.ToLower(g.Name + " " + g.ROM + " " + g.Manufacturer + " " + g.Year + " " + g.Category + " " + g.RawCategory + pcMetadataSearch(g) + " " + strings.Join(g.PCCategories, " "))
+			hay := strings.ToLower(g.Name + " " + g.ROM + " " + g.Manufacturer + " " + g.Year + " " + primaryCategory(g) + " " + g.RawCategory + pcMetadataSearch(g))
 			if !containsAll(hay, q) {
 				continue
 			}
@@ -1620,10 +1625,10 @@ func demoArcade() []library.Game {
 
 func demoGames() []library.Game {
 	return []library.Game{
-		{ID: "game:1", Name: "Hades", PCCategories: []string{"ACTION", "RPG"}, Source: library.SourceGames, Command: "hades"},
-		{ID: "game:2", Name: "OpenTyrian", PCCategories: []string{"SHMUPS"}, Source: library.SourceGames, Command: "opentyrian"},
-		{ID: "game:3", Name: "Quake", PCCategories: []string{"SHOOTER"}, Source: library.SourceGames, Command: "quake"},
-		{ID: "game:4", Name: "Terminator 2D", PCCategories: []string{"RUN&GUN"}, Source: library.SourceGames, Command: "steam", Args: []string{"-applaunch", "1718460"}},
-		{ID: "game:5", Name: "VVVVVV", PCCategories: []string{"PLATFORM"}, Source: library.SourceGames, Command: "vvvvvv"},
+		{ID: "game:1", Name: "Hades", Category: "RPG", Source: library.SourceGames, Command: "hades"},
+		{ID: "game:2", Name: "OpenTyrian", Category: "SHMUPS", Source: library.SourceGames, Command: "opentyrian"},
+		{ID: "game:3", Name: "Quake", Category: "SHOOTER", Source: library.SourceGames, Command: "quake"},
+		{ID: "game:4", Name: "Terminator 2D", Category: "RUN&GUN", Source: library.SourceGames, Command: "steam", Args: []string{"-applaunch", "1718460"}},
+		{ID: "game:5", Name: "VVVVVV", Category: "PLATFORM", Source: library.SourceGames, Command: "vvvvvv"},
 	}
 }

@@ -220,6 +220,15 @@ func runDoctor(cfg config.Config, force bool, path string) error {
 		fmt.Println("catver: not found (optional)")
 	}
 
+	coverage := res.CategoryCoverage()
+	fmt.Printf("category rules: %d; bundled: %d; external: %d; legacy provenance: %d; no source: %d; uncategorized: %d\n",
+		res.ClassificationRevision, coverage.Bundled, coverage.External, coverage.Legacy, coverage.Missing, coverage.Uncategorized)
+	if res.CatVerBundleSHA != "" {
+		fmt.Println("catver bundled sha256:", res.CatVerBundleSHA)
+	}
+	if res.CatVerExternalSHA != "" {
+		fmt.Println("catver external sha256:", res.CatVerExternalSHA)
+	}
 	fmt.Printf("visible arcade games: %d\n", len(res.Games))
 
 	if res.Warning != "" {

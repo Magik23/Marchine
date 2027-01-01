@@ -66,11 +66,7 @@ func libraryListRow(cols []libraryColumn, g library.Game, source library.Source,
 					v = g.Manufacturer
 				}
 			case "CATEGORY":
-				if source == library.SourceGames {
-					v = strings.Join(g.PCCategories, ", ")
-				} else {
-					v = g.Category
-				}
+				v = displayCategory(g)
 			}
 		}
 		cells = append(cells, pad(displayText(v), c.width))
@@ -105,10 +101,7 @@ func arcadeDetailLines(g library.Game, width int) []string {
 	} else if g.Players > 1 {
 		players = fmt.Sprintf("%d players", g.Players)
 	}
-	category := g.Category
-	if category == "UNCLASSIFIED" {
-		category = ""
-	}
+	category := displayCategory(g)
 	add(category, players)
 	orientation := g.Orientation
 	switch orientation {

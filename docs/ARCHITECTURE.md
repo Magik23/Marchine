@@ -116,7 +116,7 @@ native resize events update width/height without delayed repair or host callback
 Below the gate, the resize/zoom hint retains native zoom, exit and rotation recovery.
 
 A single filter result supplies the library counter and both panels per view.
-Category counts are derived in one pass, using the same hide/category predicates.
+Category counts are derived in one pass, using the same hide/category predicates. Each game has one primary category shared by filters, list and detail views; the offline sources retain their own descriptive metadata. See [ARCADE classification](ARCADE-CLASSIFICATION.md) and [GAMES metadata](GAMES-METADATA.md).
 Bounded artwork rasterization replaces the rejected fixed three-tier experiment.
 No dependency or config schema change.
 

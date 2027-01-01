@@ -201,9 +201,9 @@ marchine --doctor --rescan
 
 ![Marchine arcade categories and local metadata filters](docs/images/marchine-categories.png)
 
-Marchine treats categories as filters over ARCADE and GAMES, separate from user-created collections in PLAYLISTS. GAMES derives categories from offline metadata genres and controlled tags. Multiple categories are allowed; missing classifications appear in UNCATEGORIZED. ADD/EDIT GAME accepts a comma-separated manual override; blank restores automatic classification. Press `C` to open the centered category overlay without leaving the arcade library. `Enter` applies the filter; `Esc` returns to the unchanged selection.
+Marchine treats categories as filters over ARCADE and GAMES, separate from user-created collections in PLAYLISTS. Each game has one primary browsing category, selected from offline source evidence and reviewed corrections. The same category appears in the wide list and details, including opened playlists; gameplay summaries remain descriptive. Missing classifications are accessible through UNCATEGORIZED. ADD/EDIT GAME accepts a single manual category; blank restores automatic classification. Press `C` to open the centered category overlay without leaving the arcade library. `Enter` applies the filter; `Esc` returns to the unchanged selection.
 
-Marchine includes CatVer metadata and exposes launcher-oriented groups such as:
+Marchine interprets optional CatVer metadata through its own arcade-specific classification rules and exposes launcher-oriented groups such as:
 
 ```text
 SHMUPS
@@ -318,9 +318,9 @@ An empty ROM path allows Marchine to use MAME's configured `rompath` and common 
 
 Marchine does not scrape online game databases.
 
-Marchine embeds CatVer 0.289 (revision 11.05) by AntoPISA / progetto-SNAPS (https://www.progettosnaps.net/catver/). The original upstream package and copyright notice are retained in `internal/mame/metadata/`. Only CatVer is active; the other files are reserved.
+The development build can embed CatVer 0.289 (revision 11.05) by AntoPISA / progetto-SNAPS (https://www.progettosnaps.net/catver/). Embedding and redistribution of CatVer and derived classifications remain subject to explicit applicable rights. A local-only build uses `-tags marchine_no_catver` and requires no bundled file; public source distribution must also exclude uncleared data files. Do not treat this build option as resolving rights for the retained development package.
 
-A local CatVer file overrides matching entries in the bundled copy; missing entries retain bundled classifications. Saved libraries also receive missing bundled classifications without requiring a MAME rescan. Configure it explicitly or place it in the Windows MAME directory (or its `folders` subdirectory), or use common Linux locations such as:
+A local CatVer file overrides matching entries in the bundled copy; missing entries retain bundled classifications. A compatible saved index is reclassified from raw source values when the classification policy revision changes, without probing MAME, ROM paths or external CatVer. Changed local files are picked up on explicit refresh. Without any category source, installed games remain launchable and unknown genres are not invented. The CLI arcade diagnostic reports source hashes, source coverage and the policy revision. Configure it explicitly or place it in the Windows MAME directory (or its `folders` subdirectory), or use common Linux locations such as:
 
 ```text
 ~/.mame/catver.ini

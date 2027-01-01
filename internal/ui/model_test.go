@@ -392,7 +392,7 @@ func TestCreditsTextWithoutRedundantArt(t *testing.T) {
 	m := NewModel(config.Default(), "", false, true)
 	for _, width := range []int{78, 160, 240} {
 		plain := ansiEscape.ReplaceAllString(m.renderCredits(width, 48), "")
-		for _, label := range []string{"ABOUT", "MARCHINE — Game Machinery.", "Albenoir Studio", "GNU GPLv3", "CREDITS", "CatVer 0.289"} {
+		for _, label := range []string{"ABOUT", "MARCHINE — Game Machinery.", "Albenoir Studio", "GNU GPLv3", "CREDITS", "CatVer"} {
 			if !strings.Contains(plain, label) {
 				t.Fatalf("missing %s at width %d", label, width)
 			}

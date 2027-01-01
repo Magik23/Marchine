@@ -32,13 +32,16 @@ const (
 )
 
 type Result struct {
-	Games       []library.Game
-	MAMEVersion string
-	ROMPaths    []string
-	CatVerUsed  string
-	FromCache   bool
-	Warning     string
-	Diagnostic  string
+	Games                  []library.Game
+	MAMEVersion            string
+	ROMPaths               []string
+	CatVerUsed             string
+	ClassificationRevision int
+	CatVerBundleSHA        string
+	CatVerExternalSHA      string
+	FromCache              bool
+	Warning                string
+	Diagnostic             string
 }
 
 type cacheFile struct {
@@ -48,11 +51,14 @@ type cacheFile struct {
 }
 
 type cachedResult struct {
-	Games       []library.Game `json:"games"`
-	MAMEVersion string         `json:"mame_version"`
-	ROMPaths    []string       `json:"rom_paths"`
-	CatVerUsed  string         `json:"catver_used"`
-	Warning     string         `json:"warning"`
+	Games                  []library.Game `json:"games"`
+	MAMEVersion            string         `json:"mame_version"`
+	ROMPaths               []string       `json:"rom_paths"`
+	CatVerUsed             string         `json:"catver_used"`
+	ClassificationRevision int            `json:"classification_revision,omitempty"`
+	CatVerBundleSHA        string         `json:"catver_bundle_sha,omitempty"`
+	CatVerExternalSHA      string         `json:"catver_external_sha,omitempty"`
+	Warning                string         `json:"warning"`
 }
 
 type machineXML struct {
@@ -158,7 +164,7 @@ func Load(cfg config.ArcadeConfig, force bool, configPaths ...string) (Result, e
 
 	version := readVersion(mamePath)
 	catver := detectCatVerForMAME(cfg.CatVerPath, mamePath)
-	categories, catver, warning, err := loadCategoryMetadata(catver)
+	categories, err := loadCategoryMetadata(catver)
 	if err != nil {
 		return Result{}, err
 	}
@@ -174,11 +180,14 @@ func Load(cfg config.ArcadeConfig, force bool, configPaths ...string) (Result, e
 	}
 
 	res := Result{
-		Games:       games,
-		MAMEVersion: version,
-		ROMPaths:    romPaths,
-		CatVerUsed:  catver,
-		Warning:     warning,
+		Games:                  games,
+		MAMEVersion:            version,
+		ROMPaths:               romPaths,
+		CatVerUsed:             categories.source,
+		ClassificationRevision: classificationRevision,
+		CatVerBundleSHA:        categories.bundleSHA,
+		CatVerExternalSHA:      categories.externalSHA,
+		Warning:                categories.warning,
 	}
 
 	if cache != "" {
@@ -224,21 +233,27 @@ func resultFromCache(c cacheFile, cfg config.ArcadeConfig, warningOverride, diag
 		cfg.ROMPaths = r.ROMPaths
 	}
 	hydrateLaunchConfig(games, cfg)
-	if enrichCachedCategories(games) && r.CatVerUsed == "" {
-		r.CatVerUsed = bundledCatVerSource
-		if warning == "CATVER NOT FOUND — ARCADE FILTERS LIMITED" {
-			warning = ""
+	if reclassifyCachedCategories(games, r.ClassificationRevision) {
+		r.CatVerBundleSHA = fmt.Sprintf("%x", sha256.Sum256(bundledCatVer))
+		if r.CatVerUsed == "" {
+			r.CatVerUsed = bundledCatVerSource
+			if warning == "CATVER NOT FOUND — ARCADE FILTERS LIMITED" {
+				warning = ""
+			}
 		}
 	}
 
 	return Result{
-		Games:       games,
-		MAMEVersion: r.MAMEVersion,
-		ROMPaths:    append([]string(nil), r.ROMPaths...),
-		CatVerUsed:  r.CatVerUsed,
-		FromCache:   true,
-		Warning:     warning,
-		Diagnostic:  diagnostic,
+		Games:                  games,
+		MAMEVersion:            r.MAMEVersion,
+		ROMPaths:               append([]string(nil), r.ROMPaths...),
+		CatVerUsed:             r.CatVerUsed,
+		ClassificationRevision: classificationRevision,
+		CatVerBundleSHA:        r.CatVerBundleSHA,
+		CatVerExternalSHA:      r.CatVerExternalSHA,
+		FromCache:              true,
+		Warning:                warning,
+		Diagnostic:             diagnostic,
 	}
 }
 
@@ -408,7 +423,7 @@ func discoverROMs(paths []string) (map[string]bool, error) {
 func parseInstalledMachines(
 	mamePath string,
 	roms map[string]bool,
-	categories map[string]string,
+	categories categorySnapshot,
 	cfg config.ArcadeConfig,
 ) ([]library.Game, error) {
 	if len(roms) == 0 {
@@ -503,37 +518,38 @@ func parseInstalledMachines(
 			continue
 		}
 
-		cat := categories[name]
+		cat, catSource := categories.lookup(name)
 
 		// Keep the complete installed runnable library. "hide_junk" is a
 		// presentation preference handled by the UI's ARCADE ONLY filter rather
 		// than a destructive indexing rule.
 		rawCategory := strings.TrimSpace(cat)
-		browseCategory := BrowseCategory(rawCategory, mx.Description)
-		nonArcade := IsNonArcade(rawCategory, mx.Description)
+		displayName := cleanDescription(mx.Description, name)
+		browseCategory, nonArcade := classifyArcade(rawCategory, name, mx.CloneOf, displayName)
 		vertical := isVerticalMachine(mx)
 		orientation, video, controls := arcadeTechnicalMetadata(mx)
 
 		games = append(games, library.Game{
-			ID:           "mame:" + name,
-			Name:         cleanDescription(mx.Description, name),
-			Source:       library.SourceArcade,
-			Year:         strings.TrimSpace(mx.Year),
-			Manufacturer: cleanManufacturer(mx.Manufacturer),
-			Category:     browseCategory,
-			RawCategory:  rawCategory,
-			NonArcade:    nonArcade,
-			Vertical:     vertical,
-			ROM:          name,
-			Command:      mamePath,
-			WorkingDir:   workingDir,
-			Args:         LaunchArgs(name, cfg.ROMPaths),
-			CloneOf:      mx.CloneOf,
-			Players:      mx.Input.Players,
-			Orientation:  orientation,
-			Video:        video,
-			Controls:     controls,
-			Emulation:    mx.Driver.Status,
+			ID:                "mame:" + name,
+			Name:              displayName,
+			Source:            library.SourceArcade,
+			Year:              strings.TrimSpace(mx.Year),
+			Manufacturer:      cleanManufacturer(mx.Manufacturer),
+			Category:          browseCategory,
+			RawCategory:       rawCategory,
+			RawCategorySource: catSource,
+			NonArcade:         nonArcade,
+			Vertical:          vertical,
+			ROM:               name,
+			Command:           mamePath,
+			WorkingDir:        workingDir,
+			Args:              LaunchArgs(name, cfg.ROMPaths),
+			CloneOf:           mx.CloneOf,
+			Players:           mx.Input.Players,
+			Orientation:       orientation,
+			Video:             video,
+			Controls:          controls,
+			Emulation:         mx.Driver.Status,
 		})
 	}
 
@@ -746,11 +762,14 @@ func writeCache(path string, r Result) (err error) {
 		Schema:  cacheSchema,
 		SavedAt: time.Now().UTC(),
 		Result: cachedResult{
-			Games:       r.Games,
-			MAMEVersion: r.MAMEVersion,
-			ROMPaths:    r.ROMPaths,
-			CatVerUsed:  r.CatVerUsed,
-			Warning:     r.Warning,
+			Games:                  r.Games,
+			MAMEVersion:            r.MAMEVersion,
+			ROMPaths:               r.ROMPaths,
+			CatVerUsed:             r.CatVerUsed,
+			ClassificationRevision: r.ClassificationRevision,
+			CatVerBundleSHA:        r.CatVerBundleSHA,
+			CatVerExternalSHA:      r.CatVerExternalSHA,
+			Warning:                r.Warning,
 		},
 	}
 

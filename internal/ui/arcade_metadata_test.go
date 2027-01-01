@@ -68,7 +68,7 @@ func TestArcadeDetailFitsPanel(t *testing.T) {
 }
 
 func TestLibraryColumnsSharedLayout(t *testing.T) {
-	g := library.Game{Name: "Example game", Year: "1984", Manufacturer: "Arcade maker", Category: "SPORTS", PCMetadata: &library.PCMetadata{Year: "2024", Developer: "PC studio", Genre: "Action"}, PCCategories: []string{"SHMUPS", "SHOOTER"}}
+	g := library.Game{Name: "Example game", Year: "1984", Manufacturer: "Arcade maker", Category: "SPORTS", PCMetadata: &library.PCMetadata{Year: "2024", Developer: "PC studio", Genre: "Action"}}
 	for _, width := range []int{18, 29, 75, 119, 120, 180, 240} {
 		arcade := libraryListColumns(width, library.SourceArcade)
 		pc := libraryListColumns(width, library.SourceGames)
@@ -92,6 +92,10 @@ func TestLibraryColumnsSharedLayout(t *testing.T) {
 			}
 			header := libraryListRow(cols, library.Game{}, source, "", true)
 			g.Source = library.SourceArcade
+			g.Category = "SPORTS"
+			if source == library.SourceGames {
+				g.Source, g.Category = library.SourceGames, "SHMUPS"
+			}
 			row := libraryListRow(cols, g, source, "> ", false)
 			if ansi.StringWidth(header) != width || ansi.StringWidth(row) != width {
 				t.Fatalf("%s width %d: incorrect row or header width", source, width)
@@ -108,7 +112,7 @@ func TestLibraryColumnsSharedLayout(t *testing.T) {
 				label = "COMPANY"
 			}
 			if source == library.SourceGames {
-				want = []string{"2024", "PC studio", "SHMUPS, SHOOTER"}
+				want = []string{"2024", "PC studio", "SHMUPS"}
 				label = "DEVELOPER"
 			}
 			if !strings.Contains(header, label) || !strings.Contains(header, "CATEGORY") {
@@ -125,17 +129,17 @@ func TestLibraryColumnsSharedLayout(t *testing.T) {
 
 func TestPCListMissingAndLongMetadata(t *testing.T) {
 	cols := libraryListColumns(120, library.SourceGames)
-	g := library.Game{Name: "Unknown game", Year: "1984", Manufacturer: "Wrong maker", Category: "SPORTS"}
+	g := library.Game{Name: "Unknown game", Year: "1984", Manufacturer: "Wrong maker"}
 	if row := libraryListRow(cols, g, library.SourceGames, "> ", false); strings.TrimSpace(row) != "> Unknown game" {
 		t.Fatalf("unexpected fallback metadata: %q", row)
 	}
-	g.PCCategories = []string{"PINBALL"}
+	g.Category = "PINBALL"
 	if row := libraryListRow(cols, g, library.SourceGames, "> ", false); !strings.Contains(row, "PINBALL") {
 		t.Fatalf("manual category missing without metadata: %q", row)
 	}
 	g.Name = strings.Repeat("長い名前", 40)
 	g.PCMetadata = &library.PCMetadata{Year: "2024", Developer: strings.Repeat("開発者", 40)}
-	g.PCCategories = []string{"ACTION", "ADVENTURE", "METROIDVANIA", "PLATFORM"}
+	g.Category = "METROIDVANIA"
 	row := libraryListRow(cols, g, library.SourceGames, "> ", false)
 	if ansi.StringWidth(row) != 120 || !strings.Contains(row, "2024") || !strings.Contains(row, "…") {
 		t.Fatalf("long metadata broke column layout: %q", row)
@@ -145,7 +149,7 @@ func TestPCListMissingAndLongMetadata(t *testing.T) {
 func TestGamesListRendersMetadataColumns(t *testing.T) {
 	m := NewModel(config.Default(), "", false, true)
 	m.source = library.SourceGames
-	g := library.Game{Name: "Example game", Source: library.SourceGames, PCMetadata: &library.PCMetadata{Year: "2024", Developer: "PC studio"}, PCCategories: []string{"SHMUPS"}}
+	g := library.Game{Name: "Example game", Source: library.SourceGames, PCMetadata: &library.PCMetadata{Year: "2024", Developer: "PC studio"}, Category: "SHMUPS"}
 	for _, width := range []int{121, 122, 182} {
 		plain := ansi.Strip(m.renderListItems(width, 30, []library.Game{g}))
 		for _, value := range []string{"DEVELOPER", "2024", "PC studio", "SHMUPS"} {

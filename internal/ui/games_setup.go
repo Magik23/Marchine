@@ -55,15 +55,15 @@ func (m *Model) reloadGames() {
 		if strings.TrimSpace(game.Name) == "" || strings.TrimSpace(game.Command) == "" {
 			continue
 		}
-		categories, _ := parsePCCategories(game.Categories)
+		category, _ := storedPCCategory(game.Categories)
 		m.games = append(m.games, library.Game{
-			PCCategories: categories,
-			ID:           "game:" + game.ID,
-			Name:         game.Name,
-			Source:       library.SourceGames,
-			Command:      game.Command,
-			Args:         append([]string(nil), game.Args...),
-			WorkingDir:   game.WorkingDir,
+			Category:   category,
+			ID:         "game:" + game.ID,
+			Name:       game.Name,
+			Source:     library.SourceGames,
+			Command:    game.Command,
+			Args:       append([]string(nil), game.Args...),
+			WorkingDir: game.WorkingDir,
 		})
 	}
 	sort.SliceStable(m.games, func(i, j int) bool {
@@ -100,6 +100,9 @@ func (m *Model) openGameEditor(index int) {
 			return
 		}
 		m.gameDraft = m.cfg.Games[index]
+		if category, valid := storedPCCategory(m.gameDraft.Categories); valid {
+			m.gameDraft.Categories = category
+		}
 		m.gameDraft.Args = append([]string(nil), m.gameDraft.Args...)
 	}
 	m.gameField = gameFieldName
@@ -225,12 +228,12 @@ func (m Model) updateGameEditor(input keyInput) (tea.Model, tea.Cmd) {
 				}
 				m.gameDraft.Args = args
 			case gameFieldCategories:
-				categories, valid := parsePCCategories(value)
+				category, valid := parsePCCategory(value)
 				if !valid {
-					m.status = "GAME CATEGORIES: UNKNOWN OR CONFLICTING CATEGORY"
+					m.status = "GAME CATEGORY: ENTER ONE VALID CATEGORY"
 					return m, nil
 				}
-				m.gameDraft.Categories = strings.Join(categories, ", ")
+				m.gameDraft.Categories = category
 			case gameFieldWorkingDir:
 				if value != m.gameDraft.WorkingDir {
 					m.gameDraft.WorkingDir = config.InputPath(value)
@@ -307,8 +310,8 @@ func (m *Model) saveConfiguredGame() tea.Cmd {
 		return nil
 	}
 
-	if _, valid := parsePCCategories(m.gameDraft.Categories); !valid {
-		m.status = "GAME CATEGORIES: UNKNOWN OR CONFLICTING CATEGORY"
+	if _, valid := parsePCCategory(m.gameDraft.Categories); !valid {
+		m.status = "GAME CATEGORY: ENTER ONE VALID CATEGORY"
 		return nil
 	}
 	next := m.gameConfigForSave()
@@ -556,7 +559,7 @@ func (m Model) renderGameEditor(width, height int) string {
 	}
 	var b strings.Builder
 	b.WriteString(accent.Render(title))
-	if m.virtualSearch && (strings.HasPrefix(m.status, "GAME ARGUMENTS:") || strings.HasPrefix(m.status, "GAME CATEGORIES:")) {
+	if m.virtualSearch && (strings.HasPrefix(m.status, "GAME ARGUMENTS:") || strings.HasPrefix(m.status, "GAME CATEGORY:")) {
 		b.WriteString("\n" + warn.Render(trim(displayText(m.status), innerW)) + "\n")
 	} else {
 		b.WriteString("\n\n")
@@ -566,7 +569,7 @@ func (m Model) renderGameEditor(width, height int) string {
 		{"EXECUTABLE", executableHint()},
 		{"ARGUMENTS", "Optional; quote paths containing spaces"},
 		{"WORKING DIRECTORY", "Optional game directory"},
-		{"CATEGORIES", "Automatic; comma-separated override"},
+		{"CATEGORY", "Automatic; one category override"},
 	}
 	for i, field := range fields {
 		b.WriteString(muted.Render(field.label))

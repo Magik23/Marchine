@@ -104,183 +104,143 @@ func parseCatVer(r io.Reader) (map[string]string, error) {
 	return genres, nil
 }
 
-// BrowseCategory turns CatVer's very granular strings into a stable set of
-// launcher categories. The raw CatVer value is still retained on each Game,
-// so Marchine never throws away the local metadata it indexed.
-func BrowseCategory(cat, name string) string {
-	c := strings.ToLower(strings.TrimSpace(cat))
-	n := strings.ToLower(strings.TrimSpace(name))
-	both := c + " " + n
+// The rules are separate from the ROM index schema. Bump this when the
+// meaning of a saved raw classification changes.
+const classificationRevision = 1
 
-	switch {
-	case strings.Contains(both, "mahjong"):
-		return "MAHJONG"
+const unknownCategory = "UNCATEGORIZED"
 
-	case containsAny(
-		both,
-		"casino",
-		"gambling",
-		"slot machine",
-		"slots",
-		"fruit machine",
-		"video poker",
-		"poker machine",
-		"lottery",
-	):
-		return "CASINO / GAMBLING"
-
-	case containsAny(both, "pachinko", "medal game"):
-		return "MEDAL / PACHINKO"
-
-	case strings.Contains(both, "hanafuda"):
-		return "HANAFUDA / CARD"
-
-	case containsAny(c, "utility", "utilities", "electromechanical"):
-		return "OTHER / UTILITY"
-
-	case strings.Contains(c, "shooter / flying vertical"),
-		strings.Contains(c, "shooter / flying horizontal"),
-		strings.Contains(c, "shooter / flying"):
-		return "SHMUPS"
-
-	case strings.HasPrefix(c, "fighter / versus"),
-		strings.Contains(c, "fighter / 2d"),
-		strings.Contains(c, "fighter / 3d"):
-		return "FIGHTING"
-
-	case strings.Contains(c, "fighter / 2.5d"),
-		strings.Contains(c, "fighter / horizontal"),
-		strings.Contains(c, "fighter / vertical"),
-		strings.Contains(c, "beat em up"),
-		strings.Contains(c, "beat 'em up"):
-		return "BEAT'EM UP"
-
-	case strings.Contains(c, "shooter / walking"),
-		strings.Contains(c, "run and gun"),
-		strings.Contains(c, "run & gun"):
-		return "RUN&GUN"
-
-	case strings.Contains(c, "platform"):
-		return "PLATFORM"
-
-	case strings.Contains(c, "maze"):
-		return "MAZE"
-
-	case strings.HasPrefix(c, "puzzle"),
-		strings.Contains(c, " / puzzle"):
-		return "PUZZLE"
-
-	case strings.HasPrefix(c, "driving /"),
-		strings.Contains(c, "racing"),
-		strings.Contains(c, "race"):
-		return "RACING"
-
-	case strings.Contains(c, "sports"):
-		return "SPORTS"
-
-	case containsAny(c, "rhythm", "music", "dance"):
-		return "RHYTHM"
-
-	case containsAny(c, "lightgun", "light gun", "shooter / gun"):
-		return "LIGHTGUN"
-
-	case strings.HasPrefix(c, "shooter"):
-		return "SHOOTER"
-
-	case containsAny(c, "ball & paddle", "ball and paddle", "breakout"):
-		return "BALL & PADDLE"
-
-	case strings.HasPrefix(c, "action"):
-		return "ACTION"
-
-	case strings.Contains(c, "quiz"):
-		return "QUIZ"
-
-	case strings.Contains(c, "pinball"):
-		return "PINBALL"
-
-	case containsAny(
-		c,
-		"mini-games",
-		"minigames",
-		"multi-game",
-		"multigame",
-	):
-		return "MINIGAMES"
-
-	case containsAny(c, "tabletop", "board game", "card game", "cards"):
-		return "TABLETOP / CARD"
-
-	case c == "":
-		return "UNCLASSIFIED"
-	}
-
-	// CatVer grows over time. Unknown families are still exposed instead of
-	// disappearing: use the top-level family before the slash as a category.
-	family := strings.TrimSpace(strings.SplitN(cat, "/", 2)[0])
-	if family == "" {
-		return "UNCLASSIFIED"
-	}
-
-	return strings.ToUpper(family)
+// CatVer spelling and the optional maturity annotation are input format,
+// not separate gameplay genres. Do not change the saved raw source value.
+func categoryParts(raw string) (family, subtype string) {
+	c := strings.ToLower(strings.Join(strings.Fields(raw), " "))
+	c = strings.TrimSpace(strings.TrimSuffix(c, "* mature *"))
+	c = strings.TrimSpace(strings.TrimPrefix(c, "ttl *"))
+	family, subtype, _ = strings.Cut(c, "/")
+	return strings.TrimSpace(family), strings.TrimSpace(subtype)
 }
 
-func IsNonArcade(cat, name string) bool {
-	c := strings.ToLower(strings.TrimSpace(cat))
-	n := strings.ToLower(strings.TrimSpace(name))
+// Narrow identity corrections for fixed-screen wave shooters. Exact identity
+// or a MAME clone with the same expected raw category only; an intentionally
+// different local classification is not overridden.
+var gallerySHMUP = map[string]bool{
+	"galaga": true, "galaxian": true, "invaders": true, "phoenix": true,
+	"gorf": true, "gaplus": true, "galaga3": true,
+}
 
-	// Category metadata is the strongest signal. Beyond the obvious gambling
-	// families, MAME/CatVer can include home systems, computers, handhelds,
-	// utilities and device-like software in the same installed ROM tree.
-	if containsAny(
-		c,
-		"mahjong",
-		"gambling",
-		"casino",
-		"lottery",
-		"slot machine",
-		"slots",
-		"medal game",
-		"pachinko",
-		"hanafuda",
-		"electromechanical",
-		"utility",
-		"utilities",
-		"fruit machine",
-		"video poker",
-		"poker machine",
-		"computer",
-		"console",
-		"handheld",
-		"calculator",
-		"printer",
-		"terminal",
-		"educational",
-		"home system",
-		"home computer",
-		"chess machine",
-	) {
+func classifyArcade(raw, rom, cloneOf, name string) (category string, nonArcade bool) {
+	family, sub := categoryParts(raw)
+	// Scope is a curated browsing policy, not machine eligibility. BIOS/device
+	// and runnable checks remain in the MAME scanner. Unknowns stay accessible.
+	nonArcade = excludedArcadeFamily(family, sub, name)
+	switch {
+	case family == "slot machine" || family == "casino" || family == "gambling":
+		return "CASINO / GAMBLING", true
+	case family == "medal game" || family == "pachinko" || sub == "pachinko":
+		return "MEDAL / PACHINKO", true
+	case family == "mahjong" || containsAny(sub, "mahjong"):
+		return "MAHJONG", true
+	case family == "hanafuda" || containsAny(sub, "hanafuda"):
+		return "HANAFUDA / CARD", true
+	case family == "utility" || family == "utilities" || family == "electromechanical":
+		return "OTHER / UTILITY", true
+	case nonArcade:
+		// Non-game hardware (e.g. synthesizers) has no invented video genre.
+		return unknownCategory, true
+	}
+	switch family {
+	case "shmups", "shmup", "shoot em up", "shoot 'em up":
+		return "SHMUPS", false
+	case "run&gun", "run & gun", "run and gun", "run-and-gun":
+		return "RUN&GUN", false
+	case "beat'em up", "beat 'em up", "beat em up":
+		return "BEAT'EM UP", false
+	case "fighting":
+		return "FIGHTING", false
+	case "lightgun", "light gun":
+		return "LIGHTGUN", false
+	case "shooter":
+		switch sub {
+		case "walking":
+			return "RUN&GUN", false
+		case "flying", "flying vertical", "flying horizontal", "flying diagonal":
+			return "SHMUPS", false
+		case "gallery":
+			if gallerySHMUP[strings.ToLower(rom)] || gallerySHMUP[strings.ToLower(cloneOf)] {
+				return "SHMUPS", false
+			}
+		case "gun", "light gun", "lightgun", "rifle":
+			return "LIGHTGUN", false
+		}
+		return "SHOOTER", false
+	case "fighter":
+		switch sub {
+		case "versus", "2d", "3d", "versus co-op":
+			return "FIGHTING", false
+		case "2.5d", "horizontal", "vertical":
+			return "BEAT'EM UP", false
+		case "compilation":
+			return "MINIGAMES", false
+		default:
+			return "ACTION", false
+		}
+	case "platform", "platformer":
+		if sub == "shooter scrolling" {
+			return "RUN&GUN", false
+		}
+		return "PLATFORM", false
+	case "maze":
+		return "MAZE", false
+	case "puzzle":
+		return "PUZZLE", false
+	case "driving", "racing":
+		// Race and driving gameplay are useful browsing peers; kiddie rides
+		// are already rejected above. Do not match arbitrary words with race.
+		return "RACING", false
+	case "sports":
+		return "SPORTS", false
+	case "music game", "rhythm", "dance":
+		return "RHYTHM", false
+	case "ball & paddle", "ball and paddle", "breakout":
+		return "BALL & PADDLE", false
+	case "quiz":
+		return "QUIZ", false
+	case "pinball":
+		return "PINBALL", false
+	case "multigame", "multi-game", "minigames", "mini-games", "multiplay":
+		return "MINIGAMES", false
+	case "action", "climbing", "whac-a-mole":
+		return "ACTION", false
+	case "tabletop", "board game", "card games", "card game":
+		return "TABLETOP / CARD", false
+	}
+	// Explicit pinball subtype in Misc. or other established families.
+	if sub == "pinball" {
+		return "PINBALL", false
+	}
+	return unknownCategory, false
+}
+
+func excludedArcadeFamily(family, sub, name string) bool {
+	switch family {
+	case "slot machine", "casino", "gambling", "medal game", "pachinko", "mahjong", "hanafuda",
+		"utility", "utilities", "electromechanical", "computer", "computer graphic workstation",
+		"game console", "game console/computer", "console", "handheld", "system", "calculator",
+		"printer", "terminal", "musical instrument", "musical instrument accessory", "music player",
+		"telephone", "player", "tablet", "watch", "medical equipment", "digital camera",
+		"robot", "road indicator", "radio", "digital simulator", "tv bundle", "non arcade", "luna park":
 		return true
 	}
-
-	// Descriptions are only used for high-confidence nuisance families. Avoid
-	// broad words like "computer" here because they can legitimately occur in
-	// an arcade game's title.
-	return containsAny(
-		n,
-		"mahjong",
-		"video poker",
-		"slot machine",
-		"fruit machine",
-		"pachinko",
-		"hanafuda",
-		"casino",
-		"lottery",
-	)
-}
-
-func IsJunkName(name string) bool {
-	return IsNonArcade("", name)
+	// These are explicit subtype families, not unrestricted title matches.
+	if containsAny(sub, "mahjong", "hanafuda", "gambling", "pachinko", "medal game", "slot machine", "video poker", "lottery", "kiddie ride", "chess machine", "factory check server", "educational computer", "fruit machine", "poker machine", "claw machine", "crane machine", "chess console", "credit card terminal", "fortune teller", "strength tester", "physical ability") || (family == "redemption game" && sub == "slot") {
+		return true
+	}
+	// A title is only a weak fallback when upstream classification is absent.
+	if family == "" {
+		n := strings.ToLower(name)
+		return containsAny(n, "mahjong", "video poker", "slot machine", "fruit machine", "pachinko", "hanafuda", "casino", "lottery")
+	}
+	return false
 }
 
 func containsAny(s string, needles ...string) bool {
@@ -289,6 +249,5 @@ func containsAny(s string, needles ...string) bool {
 			return true
 		}
 	}
-
 	return false
 }
