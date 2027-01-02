@@ -100,3 +100,53 @@ func TestSourceFooterOrderIsConsistent(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenPlaylistSourceBarName(t *testing.T) {
+	m := playlistTestModel(t)
+	m.cfg.Playlists = []config.PlaylistConfig{{Name: "Favorites"}}
+	m.openPlaylistManager()
+	m = playlistKey(m, "enter")
+	// Exercise the settled header independently of asynchronous startup indexing.
+	m.gameMetadataLoading = false
+	if got := ansi.Strip(m.renderSourceTabsCount(122, 31)); !strings.HasSuffix(got, "Favorites · 31 GAMES  ") {
+		t.Fatalf("open playlist header = %q", got)
+	}
+	m.search = "metal"
+	if got := ansi.Strip(m.renderSourceTabsCount(122, 1)); !strings.HasSuffix(got, "Favorites · 1 MATCH  ") {
+		t.Fatalf("search header = %q", got)
+	}
+	m.search = ""
+	m.cfg.Playlists[0].Name = strings.Repeat("日本語", 40)
+	for _, width := range []int{80, 122, 237} {
+		got := ansi.Strip(m.renderSourceTabsCount(width, 31))
+		if ansi.StringWidth(got) != width || !strings.HasSuffix(got, "… · 31 GAMES  ") {
+			// At very wide widths the full name may fit without truncation.
+			if width != 237 || ansi.StringWidth(got) != width || !strings.HasSuffix(got, " · 31 GAMES  ") {
+				t.Fatalf("width %d: header = %q", width, got)
+			}
+		}
+	}
+	// During indexing, preserve the existing status and counter at narrow widths.
+	m.gameMetadataLoading = true
+	got := ansi.Strip(m.renderSourceTabsCount(80, 31))
+	if ansi.StringWidth(got) != 80 || !strings.Contains(got, "INDEXING GAMES…") || !strings.HasSuffix(got, "31 GAMES  ") {
+		t.Fatalf("indexing header = %q", got)
+	}
+	m.gameMetadataLoading = false
+	m.cfg.Playlists[0].Name = "Favorites"
+	m.playlistIndex = -1
+	if got := ansi.Strip(m.renderSourceTabsCount(122, 31)); strings.Contains(got, "Favorites") {
+		t.Fatalf("invalid index leaked playlist name: %q", got)
+	}
+	m.playlistIndex = 0
+	for _, source := range []library.Source{library.SourceArcade, library.SourceGames} {
+		m.source = source
+		if got := ansi.Strip(m.renderSourceTabsCount(122, 31)); strings.Contains(got, "Favorites") {
+			t.Fatalf("other source leaked playlist name: %q", got)
+		}
+	}
+	m.openPlaylistManager()
+	if got := ansi.Strip(m.renderSourceTabsCount(122, 31)); strings.Contains(got, "Favorites") || !strings.HasSuffix(got, "1 PLAYLIST  ") {
+		t.Fatalf("manager header = %q", got)
+	}
+}

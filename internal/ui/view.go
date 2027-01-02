@@ -518,6 +518,17 @@ func (m Model) renderSourceTabsCount(width, gameCount int) string {
 		}
 		counter = groupedCount(count) + " " + label
 	}
+	// Reserve the counter first; the open playlist name uses only spare cells.
+	if counter != "" && m.screen == screenLibrary && m.source == library.SourcePlaylists && m.playlistIndex >= 0 && m.playlistIndex < len(m.cfg.Playlists) {
+		const separator = " · "
+		name := strings.TrimSpace(displayText(m.cfg.Playlists[m.playlistIndex].Name))
+		available := width - lipgloss.Width(line) - lipgloss.Width(counter) - counterRightInset - 2 - ansi.StringWidth(separator)
+		if available >= 2 && name != "" {
+			if name = trim(name, available); name != "" {
+				counter = name + separator + counter
+			}
+		}
+	}
 	if counter != "" {
 		if gap := width - lipgloss.Width(line) - lipgloss.Width(counter) - counterRightInset; gap >= 2 {
 			line += strings.Repeat(" ", gap) + muted.Render(counter) + strings.Repeat(" ", counterRightInset)
