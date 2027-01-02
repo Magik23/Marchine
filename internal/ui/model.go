@@ -109,8 +109,11 @@ type Model struct {
 	forceRescan            bool
 	arcadeMeta             mame.Result
 	status                 string
+	statusID               uint64
+	arcadeIndexError       string
 	lastLaunch             string
 	launching              bool
+	gameReturnCursor       tea.Cmd
 	rotating               bool
 	demo                   bool
 
@@ -224,7 +227,7 @@ func NewModel(cfg config.Config, configPath string, forceRescan, demo bool) Mode
 	}
 	m.reloadGames()
 	if identityErr != nil {
-		m.status = "GAME ID ERROR: " + identityErr.Error()
+		m.setStatus("GAME ID ERROR: " + identityErr.Error())
 	}
 
 	if demo {
@@ -243,6 +246,10 @@ func NewModel(cfg config.Config, configPath string, forceRescan, demo bool) Mode
 }
 
 func (m Model) Init() tea.Cmd {
+	return tea.Batch(m.initialCommands(), m.statusExpiryCmd())
+}
+
+func (m Model) initialCommands() tea.Cmd {
 	if m.loading {
 		return tea.Batch(m.loadArcadeCmd(m.forceRescan), m.gameMetadataCmd())
 	}
@@ -260,6 +267,21 @@ func (m Model) loadArcadeCmd(force bool) tea.Cmd {
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if expired, ok := msg.(statusExpiredMsg); ok {
+		if expired.id == m.statusID {
+			m.setStatus("READY")
+		}
+		return m, nil
+	}
+	next, cmd := m.update(msg)
+	updated := next.(Model)
+	if updated.statusID != m.statusID || (m.statusIsActiveProgress() && !updated.statusIsActiveProgress()) {
+		cmd = tea.Batch(cmd, updated.statusExpiryCmd())
+	}
+	return updated, cmd
+}
+
+func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case gameMetadataLoadedMsg:
 		return m.finishGameMetadata(msg)
@@ -282,12 +304,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.FocusMsg:
+		// A Steam splash window or Alt+Tab can precede the real return.
+		// Keep checking on focus events until browsing resumes.
+		refresh := m.gameReturnCursor
 		if m.rotationCenterPending && !m.rotating {
 			m.rotationCenterAttempts = 0
 			cmd := m.queueRotationCenter()
-			return m, cmd
+			return m, tea.Batch(cmd, refresh)
 		}
-		return m, nil
+		return m, refresh
 	case tea.WindowSizeMsg:
 		var anchor infoAnchor
 		guideAnchor := 0
@@ -320,17 +345,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.arcadeRefreshing = false
 		if msg.IndexKey != "" && msg.IndexKey != mame.IndexKey(m.cfg.Arcade) {
 			m.arcadeStale = true
-			m.status = "ARCADE SETTINGS CHANGED · REFRESH REQUIRED"
+			m.setStatus("ARCADE SETTINGS CHANGED · REFRESH REQUIRED")
 			cmd := m.finishArcadeRefresh(msg, m.status)
 			return m, cmd
 		}
 		if msg.Err != nil {
-			m.status = "ARCADE INDEX ERROR: " + msg.Err.Error()
+			m.arcadeIndexError = "ARCADE INDEX ERROR: " + msg.Err.Error()
+			m.setStatus(m.arcadeIndexError)
 			cmd := m.finishArcadeRefresh(msg, m.status)
 			return m, cmd
 		}
 		selected, hadSelection := m.selected()
 		m.arcadeStale = false
+		m.arcadeIndexError = ""
 		m.arcadeMeta = msg.Result
 		// A refresh may finish while the category overlay (or an overlay
 		// above it) is open. Preserve the highlighted category by identity,
@@ -361,11 +388,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.filter = filterArcade
 		}
 		if msg.Result.Warning != "" {
-			m.status = msg.Result.Warning
+			m.setStatus(msg.Result.Warning)
 		} else if msg.Result.FromCache {
-			m.status = fmt.Sprintf("ARCADE READY · %d GAMES · CACHE", len(m.arcade))
+			m.setStatus(fmt.Sprintf("ARCADE READY · %d GAMES · CACHE", len(m.arcade)))
 		} else {
-			m.status = fmt.Sprintf("ARCADE READY · %d GAMES", len(m.arcade))
+			m.setStatus(fmt.Sprintf("ARCADE READY · %d GAMES", len(m.arcade)))
 		}
 		if hadSelection {
 			for i, game := range m.filtered() {
@@ -389,22 +416,27 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		m.lastLaunch = msg.Name
 		if msg.Err != nil {
-			m.status = "LAUNCH FAILED: " + msg.Err.Error()
+			m.gameReturnCursor = nil
+			m.setStatus("LAUNCH FAILED: " + msg.Err.Error())
 		} else if msg.DesktopHandoff {
 			// Desktop activation normally hands off to another process and exits
 			// before the game does. Do not refocus fullscreen Marchine over
 			// the new window or claim the game has already returned.
-			m.status = "LAUNCH REQUEST SENT · " + strings.ToUpper(msg.Name)
-			return m, nil
+			m.setStatus("LAUNCH REQUEST SENT · " + strings.ToUpper(msg.Name))
+			return m, m.gameReturnCursor
 		} else {
-			m.status = "RETURNED FROM " + strings.ToUpper(msg.Name)
+			m.setStatus("RETURNED FROM " + strings.ToUpper(msg.Name))
 		}
 
+		if m.gameReturnCursor != nil {
+			// The direct child may have exited with Marchine already active.
+			return m, m.gameReturnCursor
+		}
 		return m, restoreMarchineWindowCmd(msg.RestoreFullscreen)
 
 	case fullscreenFinishedMsg:
 		if msg.Err != nil {
-			m.status = "FULLSCREEN: " + msg.Err.Error()
+			m.setStatus("FULLSCREEN: " + msg.Err.Error())
 		} else if m.rotationCenterPending && !m.rotating {
 			m.rotationCenterAttempts = 0
 			cmd := m.queueRotationCenter()
@@ -414,7 +446,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case footFontZoomFinishedMsg:
 		if msg.Err != nil {
-			m.status = platformZoomError(msg.Err)
+			m.setStatus(platformZoomError(msg.Err))
 		}
 		return m, nil
 
@@ -422,7 +454,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.rotating = false
 		switch {
 		case msg.Err == nil:
-			m.status = "READY"
+			m.setStatus("READY")
 			cmd := m.showTemporaryNotice("DISPLAY ROTATED")
 			if runtime.GOOS == "windows" {
 				m.rotationCenterPending = true
@@ -432,9 +464,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, cmd
 		case errors.Is(msg.Err, exec.ErrNotFound):
-			m.status = platformRotateUnavailable()
+			m.setStatus(platformRotateUnavailable())
 		default:
-			m.status = "DISPLAY ROTATE FAILED: " + msg.Err.Error()
+			m.setStatus("DISPLAY ROTATE FAILED: " + msg.Err.Error())
 		}
 		return m, nil
 
@@ -458,6 +490,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if action == gamepad.ActionNone {
 			return m, nil
 		}
+		if !m.launching {
+			m.gameReturnCursor = nil
+		}
 		return m.updateGamepad(action)
 
 	case tea.BlurMsg, tea.KeyReleaseMsg:
@@ -472,6 +507,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) dispatchKeyboard(msg routedKey) (tea.Model, tea.Cmd) {
+	// A handoff need not open a window. Resume normal browsing without
+	// carrying a pending refresh into an unrelated app switch.
+	if !m.launching && msg.id != "" && !msg.Key().IsRepeat {
+		m.gameReturnCursor = nil
+	}
 	if m.screen != screenLibrary || m.searchMode || m.confirmationPending() || m.launching || m.rotating || (msg.id != "navigate_up" && msg.id != "navigate_down") {
 		m.libraryScroll = scrollHold{}
 	}
@@ -495,7 +535,7 @@ func (m Model) dispatchKeyboard(msg routedKey) (tea.Model, tea.Cmd) {
 			(m.screen == screenGameEditor && m.gameEditing) ||
 			(m.screen == screenGameImportPath) ||
 			(m.screen == screenLibrary && m.searchMode) {
-			m.status = "PASTE WITH CTRL+SHIFT+V"
+			m.setStatus("PASTE WITH CTRL+SHIFT+V")
 		}
 		return m, nil
 	}
@@ -549,7 +589,7 @@ func (m Model) dispatchKeyboard(msg routedKey) (tea.Model, tea.Cmd) {
 		case "confirm_no":
 			m.playlistRemovePending = false
 			m.playlistRemoveID = ""
-			m.status = "READY"
+			m.setStatus("READY")
 		}
 		return m, nil
 	}
@@ -571,7 +611,7 @@ func (m Model) dispatchKeyboard(msg routedKey) (tea.Model, tea.Cmd) {
 			return m, nil
 		default:
 			m.letterJump = ""
-			m.status = "READY"
+			m.setStatus("READY")
 		}
 	}
 
@@ -719,7 +759,7 @@ func (m Model) dispatchKeyboard(msg routedKey) (tea.Model, tea.Cmd) {
 				m.playlistRemoveID = game.ID
 				m.playlistRemovePending = true
 				m.confirmYes = false
-				m.status = "CONFIRM PLAYLIST ITEM REMOVAL"
+				m.setStatus("CONFIRM PLAYLIST ITEM REMOVAL")
 			}
 		}
 
@@ -757,7 +797,7 @@ func (m Model) dispatchKeyboard(msg routedKey) (tea.Model, tea.Cmd) {
 			m.search = ""
 			m.cursor = 0
 			m.letterJump = ""
-			m.status = "PLAYLISTS"
+			m.setStatus("PLAYLISTS")
 		} else {
 			return m.requestExit()
 		}
@@ -773,16 +813,20 @@ func (m Model) dispatchKeyboard(msg routedKey) (tea.Model, tea.Cmd) {
 		}
 		if g, ok := m.selected(); ok {
 			if g.Source == library.SourceArcade && m.arcadeStale {
-				m.status = "ARCADE SETTINGS CHANGED · REFRESH REQUIRED"
+				m.setStatus("ARCADE SETTINGS CHANGED · REFRESH REQUIRED")
 				return m, nil
 			}
 			if g.Command == "" {
-				m.status = "GAME UNAVAILABLE · " + g.Name
+				m.setStatus("GAME UNAVAILABLE · " + g.Name)
 				return m, nil
 			}
-			m.status = "LAUNCHING · " + strings.ToUpper(g.Name)
+			m.setStatus("LAUNCHING · " + strings.ToUpper(g.Name))
 
 			m.launching = true
+			m.gameReturnCursor = nil
+			if g.Source != library.SourceArcade {
+				m.gameReturnCursor = gameCursorCmd()
+			}
 			SetGamepadSuspended(true)
 
 			name := g.Name
@@ -804,15 +848,14 @@ func (m Model) dispatchKeyboard(msg routedKey) (tea.Model, tea.Cmd) {
 				command := g.Command
 				args := append([]string(nil), g.Args...)
 				workingDir := g.WorkingDir
+				arcade := g.Source == library.SourceArcade
 
 				return m, func() tea.Msg {
 					cmd := exec.Command(command, args...)
 					if workingDir != "" {
 						cmd.Dir = workingDir
 					}
-					configureGameProcess(cmd)
-
-					err := cmd.Run()
+					err := runGameProcess(cmd, arcade)
 
 					return launchFinishedMsg{
 						Name:              name,
@@ -851,7 +894,7 @@ func (m *Model) toggleHideNonArcade() tea.Cmd {
 	next.Arcade.HideJunk = !next.Arcade.HideJunk
 	if !m.demo {
 		if err := config.SaveChecked(m.configPath, &next); err != nil {
-			m.status = "FILTER SAVE FAILED: " + err.Error()
+			m.setStatus("FILTER SAVE FAILED: " + err.Error())
 			return m.showTemporaryNotice("FILTER NOT SAVED")
 		}
 	}
@@ -870,9 +913,9 @@ func (m *Model) toggleHideNonArcade() tea.Cmd {
 		}
 	}
 	if m.cfg.Arcade.HideJunk {
-		m.status = "HIDE NON-ARCADE · ON"
+		m.setStatus("HIDE NON-ARCADE · ON")
 	} else {
-		m.status = "HIDE NON-ARCADE · OFF"
+		m.setStatus("HIDE NON-ARCADE · OFF")
 	}
 	m.categoryCursor = 0
 	for i, category := range m.filters() {
@@ -934,7 +977,7 @@ func (m *Model) openCategories() {
 	}
 	m.screen = screenCategories
 	m.searchMode = false
-	m.status = "CATEGORIES"
+	m.setStatus("CATEGORIES")
 }
 
 func (m Model) updateCategories(input keyInput) (tea.Model, tea.Cmd) {
@@ -942,7 +985,7 @@ func (m Model) updateCategories(input keyInput) (tea.Model, tea.Cmd) {
 	filters := m.filters()
 	if len(filters) == 0 {
 		m.screen = screenLibrary
-		m.status = "READY"
+		m.setStatus("READY")
 		return m, nil
 	}
 
@@ -952,7 +995,7 @@ func (m Model) updateCategories(input keyInput) (tea.Model, tea.Cmd) {
 		return m.requestExit()
 	case "back", "categories":
 		m.screen = screenLibrary
-		m.status = "READY"
+		m.setStatus("READY")
 	case "hide_non_arcade":
 		if m.source != library.SourceArcade {
 			return m, nil
@@ -997,7 +1040,7 @@ func (m Model) updateCategories(input keyInput) (tea.Model, tea.Cmd) {
 		m.cursor = 0
 		m.screen = screenLibrary
 		if !changed {
-			m.status = "READY"
+			m.setStatus("READY")
 		}
 		return m, cmd
 	}
@@ -1142,7 +1185,7 @@ func (m Model) updateInfo(input keyInput) (tea.Model, tea.Cmd) {
 		}
 		m.closeOverlay()
 		if m.status == "" {
-			m.status = "READY"
+			m.setStatus("READY")
 		}
 	}
 	w, h := m.infoGeometry()
@@ -1162,7 +1205,7 @@ func (m Model) updateCredits(input keyInput) (tea.Model, tea.Cmd) {
 		return m.requestExit()
 	case "back":
 		m.closeOverlay()
-		m.status = "READY"
+		m.setStatus("READY")
 	}
 	return m, nil
 }
@@ -1180,7 +1223,7 @@ func (m *Model) openSetup() {
 	if strings.TrimSpace(m.setupROM) == "" && len(m.cfg.Arcade.ROMPaths) > 0 {
 		m.setupROM = m.cfg.Arcade.ROMPaths[0]
 	}
-	m.status = "ARCADE SETUP"
+	m.setStatus("ARCADE SETUP")
 }
 
 func (m Model) updateSetup(input keyInput) (tea.Model, tea.Cmd) {
@@ -1194,7 +1237,7 @@ func (m Model) updateSetup(input keyInput) (tea.Model, tea.Cmd) {
 		if m.source == library.SourcePlaylists && m.playlistIndex < 0 {
 			m.screen = screenPlaylists
 		}
-		m.status = "READY"
+		m.setStatus("READY")
 	case "navigate_up", "previous_field":
 		m.setupField = (m.setupField - 1 + setupFieldCount) % setupFieldCount
 	case "navigate_down", "next_field":
@@ -1218,7 +1261,7 @@ func (m Model) updateSetup(input keyInput) (tea.Model, tea.Cmd) {
 		}
 	case "save_configuration":
 		if m.setupField >= setupFieldAddGame {
-			m.status = "SELECT ADD, EDIT OR REMOVE GAME"
+			m.setStatus("SELECT ADD, EDIT OR REMOVE GAME")
 			return m, nil
 		}
 		return m.saveSetup()
@@ -1254,9 +1297,9 @@ func (m Model) updateSetupEdit(input keyInput) (tea.Model, tea.Cmd) {
 		if key == "save_configuration" {
 			return m.saveSetup()
 		}
-		m.status = "FIELD UPDATED · " + m.kLabel("save_configuration") + " TO SAVE"
+		m.setStatus("FIELD UPDATED · " + m.kLabel("save_configuration") + " TO SAVE")
 		if m.controllerHints {
-			m.status = "FIELD UPDATED · " + m.pLabel("save_configuration") + " TO SAVE"
+			m.setStatus("FIELD UPDATED · " + m.pLabel("save_configuration") + " TO SAVE")
 		}
 		return m, nil
 	default:
@@ -1268,7 +1311,7 @@ func (m Model) updateSetupEdit(input keyInput) (tea.Model, tea.Cmd) {
 // Save the Arcade settings only; refreshing the index is a separate action.
 func (m Model) saveSetup() (tea.Model, tea.Cmd) {
 	if m.demo {
-		m.status = "DEMO MODE · SETTINGS NOT WRITTEN"
+		m.setStatus("DEMO MODE · SETTINGS NOT WRITTEN")
 		return m, nil
 	}
 	mameCommand := strings.TrimSpace(m.setupMAME)
@@ -1316,7 +1359,7 @@ func (m Model) saveSetup() (tea.Model, tea.Cmd) {
 	next.Normalize()
 
 	if err := config.SaveChecked(m.configPath, &next); err != nil {
-		m.status = "SETUP SAVE FAILED: " + err.Error()
+		m.setStatus("SETUP SAVE FAILED: " + err.Error())
 		return m, nil
 	}
 
@@ -1327,9 +1370,9 @@ func (m Model) saveSetup() (tea.Model, tea.Cmd) {
 	if changed {
 		m.arcadeStale = true
 	}
-	m.status = "ARCADE SETTINGS SAVED"
+	m.setStatus("ARCADE SETTINGS SAVED")
 	if m.arcadeStale {
-		m.status += " · REFRESH REQUIRED"
+		m.setStatus(m.status + " · REFRESH REQUIRED")
 	}
 	return m, m.showTemporaryNotice("PATHS SAVED")
 }
@@ -1347,7 +1390,7 @@ func (m *Model) beginLibrarySearch() {
 	m.letterJump = ""
 	m.searchMode = true
 	m.editCursor = 0
-	m.status = "SEARCH"
+	m.setStatus("SEARCH")
 }
 
 func (m Model) librarySearchOrigin() Model {
@@ -1378,7 +1421,7 @@ func (m Model) updateSearch(input keyInput) (tea.Model, tea.Cmd) {
 		}
 		m.virtualSearch = false
 		m.searchMode = false
-		m.status = "READY"
+		m.setStatus("READY")
 		return m, nil
 	default:
 		if m.editText(&m.search, msg, 0) {
@@ -1412,7 +1455,7 @@ func (m *Model) toggleSource() {
 	m.searchMode = false
 	m.search = ""
 	m.cursor = 0
-	m.status = "READY"
+	m.setStatus("READY")
 }
 
 func (m *Model) moveCursor(delta int) {

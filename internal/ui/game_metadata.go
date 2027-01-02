@@ -67,13 +67,13 @@ func (m Model) finishGameMetadata(msg gameMetadataLoadedMsg) (tea.Model, tea.Cmd
 		return m, cmd
 	}
 	if m.status == "REFRESHING GAMES METADATA…" || m.status == "GAMES REFRESH ALREADY IN PROGRESS" {
-		m.status = "READY"
+		m.setStatus("READY")
 	}
 	if !manual {
 		return m, nil
 	}
 	if failure != "" {
-		m.status = failure
+		m.setStatus(failure)
 		cmd := m.showTemporaryNotice("GAMES REFRESH FAILED")
 		return m, cmd
 	}

@@ -143,7 +143,7 @@ func TestMixedPlaylistRefreshBothSources(t *testing.T) {
 			}
 			next, cmd = m.Update(first)
 			m = next.(Model)
-			if cmd != nil || m.themeNotice != "" || m.playlistRefreshPending == 0 {
+			if (cmd != nil) != (sub.arcadeFailure && !sub.gamesFirst) || m.themeNotice != "" || m.playlistRefreshPending == 0 {
 				t.Fatal("completed playlist before both sources finished")
 			}
 			next, cmd = m.Update(last)

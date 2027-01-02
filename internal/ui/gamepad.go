@@ -441,7 +441,7 @@ func (m *Model) cycleJumpLetter(delta int) {
 
 	if len(letters) == 0 {
 		m.letterJump = ""
-		m.status = "NO LETTERS AVAILABLE"
+		m.setStatus("NO LETTERS AVAILABLE")
 		return
 	}
 
@@ -485,7 +485,7 @@ func (m *Model) cycleJumpLetter(delta int) {
 		}
 	}
 
-	m.status = "JUMP TO · " + m.letterJump
+	m.setStatus("JUMP TO · " + m.letterJump)
 }
 
 func (m *Model) confirmJumpLetter() tea.Cmd {
@@ -496,7 +496,7 @@ func (m *Model) confirmJumpLetter() tea.Cmd {
 	}
 
 	m.letterJump = ""
-	m.status = "READY"
+	m.setStatus("READY")
 	return m.showTemporaryNotice("JUMPED TO · " + target)
 }
 
@@ -504,7 +504,7 @@ func (m *Model) cancelJumpLetter() {
 	m.cursor = m.letterJumpOrigin
 	m.normalizeCursor()
 	m.letterJump = ""
-	m.status = "READY"
+	m.setStatus("READY")
 }
 
 func (m Model) availableJumpLetters() []string {
@@ -567,6 +567,6 @@ func (m Model) requestRotation() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.rotating = true
-	m.status = "ROTATING DISPLAY…"
+	m.setStatus("ROTATING DISPLAY…")
 	return m, rotateDisplayCmd()
 }

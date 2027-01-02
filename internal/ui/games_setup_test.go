@@ -498,7 +498,7 @@ func TestSetupOperationFeedback(t *testing.T) {
 	m.themeNotice = ""
 	next, cmd = m.Update(arcadeLoadedMsg{Refresh: true, Result: mame.Result{Warning: "NO ROMS FOUND"}})
 	m = next.(Model)
-	if cmd != nil || m.themeNotice != "" || m.setupFeedback() != "NO ROMS FOUND" {
+	if cmd == nil || m.themeNotice != "" || m.setupFeedback() != "NO ROMS FOUND" {
 		t.Fatal("warning treated as success")
 	}
 	m.cfg.Games = []config.GameConfig{{Name: "Example", Command: "example.exe"}}

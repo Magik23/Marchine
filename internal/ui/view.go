@@ -1012,8 +1012,8 @@ func (m Model) detailGameLines(width int, g library.Game, ok bool) []string {
 		detail = append(detail, muted.Render("NO SELECTION"))
 	}
 	status := strings.TrimSpace(displayText(m.status))
-	if m.arcadeStale && (m.source == library.SourceArcade || (ok && g.Source == library.SourceArcade)) && !m.loading && !detailStatusVisible(status) {
-		status = "ARCADE SETTINGS CHANGED · REFRESH REQUIRED"
+	if (m.source == library.SourceArcade || (ok && g.Source == library.SourceArcade)) && !detailStatusVisible(status) {
+		status = displayText(m.arcadeDiagnostic())
 	}
 	if detailStatusVisible(status) {
 		style := muted
@@ -1274,6 +1274,11 @@ func (m Model) renderSetup(width, height int) string {
 // Success notices use the reserved footer row; actionable feedback stays in Setup.
 func (m Model) setupFeedback() string {
 	status := m.status
+	if status == "" || status == "READY" || status == "ARCADE SETUP" {
+		if diagnostic := m.arcadeDiagnostic(); diagnostic != "" {
+			return diagnostic
+		}
+	}
 	switch {
 	case status == "", status == "READY", status == "ARCADE SETUP", status == "ARCADE SETTINGS SAVED",
 		strings.HasPrefix(status, "ARCADE READY"), strings.HasPrefix(status, "GAME ADDED ·"),

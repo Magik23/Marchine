@@ -35,15 +35,31 @@ func configurePlatformView(v tea.View, t Theme, background string) tea.View {
 	}
 	return v
 }
-func configureGameProcess(cmd *exec.Cmd) {
-	// No new console for a GUI game or MAME. This does not hide GUI windows.
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000}
+
+func gameCursorCmd() tea.Cmd {
+	if !winhost.Private() {
+		return nil
+	}
+	return func() tea.Msg {
+		winhost.RefreshGameCursor()
+		return nil
+	}
+}
+
+func runGameProcess(cmd *exec.Cmd, arcade bool) error {
 	if path, err := filepath.Abs(cmd.Path); err == nil && cmd.Err == nil {
 		cmd.Path = path
 		if cmd.Dir == "" {
 			cmd.Dir = filepath.Dir(path)
 		}
+		// Preserve os/exec's lookup errors, including ErrDot. Leave MAME
+		// and commands needing extension resolution on their existing path.
+		if !arcade && strings.EqualFold(filepath.Ext(path), ".exe") {
+			return winhost.RunGame(path, cmd.Args, cmd.Dir)
+		}
 	}
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000}
+	return cmd.Run()
 }
 func allowDesktopImport() bool { return false }
 func importableExecutable(path string, mode os.FileMode) bool {

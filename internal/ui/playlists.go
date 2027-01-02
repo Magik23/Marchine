@@ -72,7 +72,7 @@ func (m *Model) resumePlaylistSource() {
 		}
 	}
 	m.normalizeCursor()
-	m.status = "PLAYLIST · " + m.cfg.Playlists[m.playlistIndex].Name
+	m.setStatus("PLAYLIST · " + m.cfg.Playlists[m.playlistIndex].Name)
 }
 
 func (m *Model) normalizePlaylistCursor() {
@@ -89,17 +89,17 @@ func (m *Model) openPlaylistSave() {
 	}
 	game, ok := m.selected()
 	if !ok {
-		m.status = "NO GAME SELECTED"
+		m.setStatus("NO GAME SELECTED")
 		return
 	}
 	if len(m.cfg.Playlists) == 0 {
-		m.status = "CREATE A PLAYLIST IN PLAYLISTS FIRST"
+		m.setStatus("CREATE A PLAYLIST IN PLAYLISTS FIRST")
 		return
 	}
 	m.playlistSaveGame = game
 	m.playlistCursor = 0
 	m.screen = screenPlaylistSave
-	m.status = "SAVE TO PLAYLIST"
+	m.setStatus("SAVE TO PLAYLIST")
 }
 
 // Missing references remain visible and nonlaunchable, retaining the original
@@ -137,15 +137,15 @@ func (m Model) playlistGames() []library.Game {
 
 func (m *Model) savePlaylists(next config.Config) bool {
 	if m.demo {
-		m.status = "PLAYLIST EDIT DISABLED IN DEMO MODE"
+		m.setStatus("PLAYLIST EDIT DISABLED IN DEMO MODE")
 		return false
 	}
 	if err := config.SaveChecked(m.configPath, &next); err != nil {
-		m.status = "PLAYLIST SAVE FAILED: " + err.Error()
+		m.setStatus("PLAYLIST SAVE FAILED: " + err.Error())
 		return false
 	}
 	m.cfg = next
-	m.status = "READY"
+	m.setStatus("READY")
 	return true
 }
 
@@ -209,7 +209,7 @@ func (m Model) updatePlaylists(input keyInput) (tea.Model, tea.Cmd) {
 			m.playlistIndex = m.playlistCursor
 			m.cursor, m.search = 0, ""
 			m.screen = screenLibrary
-			m.status = "PLAYLIST · " + m.cfg.Playlists[m.playlistIndex].Name
+			m.setStatus("PLAYLIST · " + m.cfg.Playlists[m.playlistIndex].Name)
 		}
 	case "new_playlist":
 		m.beginPlaylistName(-1)
@@ -221,7 +221,7 @@ func (m Model) updatePlaylists(input keyInput) (tea.Model, tea.Cmd) {
 		if len(m.cfg.Playlists) > 0 {
 			m.playlistDeletePending = true
 			m.confirmYes = false
-			m.status = "CONFIRM PLAYLIST DELETION"
+			m.setStatus("CONFIRM PLAYLIST DELETION")
 		}
 	}
 	return m, nil
@@ -229,7 +229,7 @@ func (m Model) updatePlaylists(input keyInput) (tea.Model, tea.Cmd) {
 
 func (m *Model) beginPlaylistName(idx int) {
 	if m.demo {
-		m.status = "PLAYLIST EDIT DISABLED IN DEMO MODE"
+		m.setStatus("PLAYLIST EDIT DISABLED IN DEMO MODE")
 		return
 	}
 	m.playlistEditIndex = idx
@@ -240,7 +240,7 @@ func (m *Model) beginPlaylistName(idx int) {
 		m.playlistName = m.cfg.Playlists[idx].Name
 	}
 	m.screen = screenPlaylistName
-	m.status = "PLAYLIST NAME"
+	m.setStatus("PLAYLIST NAME")
 }
 
 func (m Model) updatePlaylistName(input keyInput) (tea.Model, tea.Cmd) {
@@ -252,20 +252,20 @@ func (m Model) updatePlaylistName(input keyInput) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.screen = screenPlaylists
-		m.status = "READY"
+		m.setStatus("READY")
 	case "text_accept":
 		name := strings.TrimSpace(m.playlistName)
 		if name == "" {
-			m.status = "PLAYLIST NAME IS REQUIRED"
+			m.setStatus("PLAYLIST NAME IS REQUIRED")
 			return m, nil
 		}
 		if utf8.RuneCountInString(name) > 48 {
-			m.status = "PLAYLIST NAME TOO LONG (48 MAX)"
+			m.setStatus("PLAYLIST NAME TOO LONG (48 MAX)")
 			return m, nil
 		}
 		for i, list := range m.cfg.Playlists {
 			if i != m.playlistEditIndex && strings.EqualFold(name, strings.TrimSpace(list.Name)) {
-				m.status = "PLAYLIST NAME ALREADY EXISTS"
+				m.setStatus("PLAYLIST NAME ALREADY EXISTS")
 				return m, nil
 			}
 		}
@@ -276,7 +276,7 @@ func (m Model) updatePlaylistName(input keyInput) (tea.Model, tea.Cmd) {
 		} else if m.playlistEditIndex < len(next.Playlists) {
 			next.Playlists[m.playlistEditIndex].Name = name
 		} else {
-			m.status = "PLAYLIST NO LONGER EXISTS"
+			m.setStatus("PLAYLIST NO LONGER EXISTS")
 			return m, nil
 		}
 		if m.savePlaylists(next) {
@@ -298,7 +298,7 @@ func (m Model) updatePlaylistSave(input keyInput) (tea.Model, tea.Cmd) {
 	msg := m.routeKey(input, bindPlaylistSave)
 	if len(m.cfg.Playlists) == 0 {
 		m.screen = screenLibrary
-		m.status = "CREATE A PLAYLIST IN PLAYLISTS FIRST"
+		m.setStatus("CREATE A PLAYLIST IN PLAYLISTS FIRST")
 		return m, nil
 	}
 	m.normalizePlaylistCursor()
@@ -307,7 +307,7 @@ func (m Model) updatePlaylistSave(input keyInput) (tea.Model, tea.Cmd) {
 		return m.requestExit()
 	case "back":
 		m.screen = screenLibrary
-		m.status = "READY"
+		m.setStatus("READY")
 	case "navigate_up", "previous_field":
 		m.playlistCursor = (m.playlistCursor - 1 + len(m.cfg.Playlists)) % len(m.cfg.Playlists)
 	case "navigate_down", "next_field":
@@ -321,7 +321,7 @@ func (m Model) updatePlaylistSave(input keyInput) (tea.Model, tea.Cmd) {
 		game := m.playlistSaveGame
 		for _, item := range m.cfg.Playlists[idx].Items {
 			if item.ID == game.ID {
-				m.status = "ALREADY IN · " + m.cfg.Playlists[idx].Name
+				m.setStatus("ALREADY IN · " + m.cfg.Playlists[idx].Name)
 				return m, nil
 			}
 		}

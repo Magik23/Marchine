@@ -9,8 +9,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unsafe"
 
 	"github.com/magik23/marchine/internal/config"
+	"github.com/magik23/marchine/internal/winhost"
 	"golang.org/x/sys/windows"
 )
 
@@ -134,6 +136,12 @@ func launchPlatformHandoff(command string, args []string, workingDir string) err
 	}
 	if uri, ok := steamURI(command); ok {
 		command = uri
+		if winhost.Private() {
+			argv := steamLaunchArgs(installedSteamRoot(), steamOpenCommand(), uri)
+			if winhost.TryStartSteam(argv) {
+				return nil
+			}
+		}
 	} else if !filepath.IsAbs(command) || !strings.EqualFold(filepath.Ext(command), ".lnk") {
 		return fmt.Errorf("invalid shortcut path")
 	}
@@ -143,4 +151,43 @@ func launchPlatformHandoff(command string, args []string, workingDir string) err
 		return err
 	}
 	return windows.ShellExecute(0, verb, target, nil, nil, windows.SW_SHOWNORMAL)
+}
+
+// Ask Windows for the current user's effective protocol handler. Do not
+// assume that installing Steam makes it the user's preferred handler.
+func steamOpenCommand() string {
+	const assocIsProtocol = 0x1000
+	const assocCommand = 1
+	query := windows.NewLazySystemDLL("shlwapi.dll").NewProc("AssocQueryStringW")
+	protocol, _ := windows.UTF16PtrFromString("steam")
+	verb, _ := windows.UTF16PtrFromString("open")
+	var buf [4096]uint16
+	size := uint32(len(buf))
+	hr, _, _ := query.Call(assocIsProtocol, assocCommand, uintptr(unsafe.Pointer(protocol)),
+		uintptr(unsafe.Pointer(verb)), uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)))
+	if hr != 0 {
+		return ""
+	}
+	return windows.UTF16ToString(buf[:])
+}
+
+// Reconstruct only known Steam templates. Never execute an arbitrary
+// command string from the association or reinterpret a custom handler.
+func steamLaunchArgs(root, command, uri string) []string {
+	if !filepath.IsAbs(root) {
+		return nil
+	}
+	target, ok := steamURI(uri)
+	if !ok || command == "" {
+		return nil
+	}
+	args, err := windows.DecomposeCommandLine(command)
+	if err != nil || len(args) < 2 || len(args) > 3 || !strings.EqualFold(args[0], filepath.Join(root, "steam.exe")) {
+		return nil
+	}
+	if (len(args) == 3 && args[1] != "--") || args[len(args)-1] != "%1" {
+		return nil
+	}
+	args[len(args)-1] = target
+	return args
 }

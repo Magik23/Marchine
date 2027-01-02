@@ -10,10 +10,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
+
+	"golang.org/x/sys/windows"
 )
 
 const markerPrefix = "Marchine-Visual-"
@@ -79,20 +79,36 @@ func LaunchDesktop(exe, configPath string, demo bool, rescan ...bool) error {
 	marker := markerPrefix + hex.EncodeToString(nonce[:])
 	// The installed private profile owns font, DPI and native window geometry.
 	args := DesktopArgs(exe, configPath, marker, demo, rescan...)
-	cmd := exec.Command(host, args...)
-	cmd.Dir = filepath.Dir(host)
-	// Do not inherit the invoking system Terminal's session/profile paths.
-	for _, entry := range os.Environ() {
-		upper := strings.ToUpper(entry)
-		if strings.HasPrefix(upper, "WT_SESSION=") || strings.HasPrefix(upper, "WT_PROFILE_ID=") || strings.HasPrefix(upper, "WT_SETTINGS_DIR=") {
-			continue
-		}
-		cmd.Env = append(cmd.Env, entry)
-	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000}
-	if err := cmd.Start(); err != nil {
+	env, err := portableEnvironment()
+	if err != nil {
 		return err
 	}
-	// The private host owns its window lifetime; no extra console.
-	return cmd.Process.Release()
+	process, err := startExecutable(host, append([]string{host}, args...), filepath.Dir(host), &env[0])
+	if err != nil {
+		return err
+	}
+	// The private host owns its window lifetime.
+	return windows.CloseHandle(process)
+}
+
+// Filter the inherited Windows environment in its original order.
+// Each entry is NUL terminated, with another NUL at the end of the block.
+func portableEnvironment() ([]uint16, error) {
+	var block []uint16
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		switch strings.ToUpper(key) {
+		case "WT_SESSION", "WT_PROFILE_ID", "WT_SETTINGS_DIR":
+			continue
+		}
+		wide, err := windows.UTF16FromString(entry)
+		if err != nil {
+			return nil, err
+		}
+		block = append(block, wide...)
+	}
+	if len(block) == 0 {
+		return nil, fmt.Errorf("private Terminal environment unavailable")
+	}
+	return append(block, 0), nil
 }

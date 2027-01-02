@@ -75,7 +75,7 @@ func (m *Model) reloadGames() {
 
 func (m *Model) openGamePicker(action int) {
 	if len(m.cfg.Games) == 0 {
-		m.status = "NO GAMES CONFIGURED · ADD A GAME FIRST"
+		m.setStatus("NO GAMES CONFIGURED · ADD A GAME FIRST")
 		return
 	}
 	m.gamePickerAction = action
@@ -83,7 +83,7 @@ func (m *Model) openGamePicker(action int) {
 	m.gameDeletePending = false
 	m.gameDeleteAllPending = false
 	m.screen = screenGamePicker
-	m.status = ""
+	m.setStatus("")
 }
 
 func (m *Model) openGameEditor(index int) {
@@ -96,7 +96,7 @@ func (m *Model) openGameEditor(index int) {
 	m.gameDraft = config.GameConfig{}
 	if index >= 0 {
 		if index >= len(m.cfg.Games) {
-			m.status = "GAME NO LONGER AVAILABLE"
+			m.setStatus("GAME NO LONGER AVAILABLE")
 			return
 		}
 		m.gameDraft = m.cfg.Games[index]
@@ -110,7 +110,7 @@ func (m *Model) openGameEditor(index int) {
 	m.virtualSearch = false
 	m.gameBuffer = ""
 	m.screen = screenGameEditor
-	m.status = "READY"
+	m.setStatus("READY")
 }
 
 func (m Model) updateGamePicker(input keyInput) (tea.Model, tea.Cmd) {
@@ -123,7 +123,7 @@ func (m Model) updateGamePicker(input keyInput) (tea.Model, tea.Cmd) {
 	rows := m.configuredGames()
 	if len(rows) == 0 {
 		m.screen = screenSetup
-		m.status = "NO GAMES CONFIGURED"
+		m.setStatus("NO GAMES CONFIGURED")
 		return m, nil
 	}
 	if m.gamePickerCursor >= len(rows) {
@@ -152,7 +152,7 @@ func (m Model) updateGamePicker(input keyInput) (tea.Model, tea.Cmd) {
 		return m.requestExit()
 	case "back":
 		m.screen = screenSetup
-		m.status = "READY"
+		m.setStatus("READY")
 	case "navigate_up", "previous_field":
 		m.gamePickerCursor = (m.gamePickerCursor - 1 + len(rows)) % len(rows)
 	case "navigate_down", "next_field":
@@ -168,14 +168,14 @@ func (m Model) updateGamePicker(input keyInput) (tea.Model, tea.Cmd) {
 			m.gameDeletePending = true
 			m.confirmYes = false
 			m.gameDeleteAllPending = false
-			m.status = ""
+			m.setStatus("")
 		}
 	case "remove_all_games":
 		if m.gamePickerAction == setupFieldRemoveGame {
 			m.gameDeletePending = true
 			m.confirmYes = false
 			m.gameDeleteAllPending = true
-			m.status = ""
+			m.setStatus("")
 		}
 	}
 	return m, nil
@@ -223,14 +223,14 @@ func (m Model) updateGameEditor(input keyInput) (tea.Model, tea.Cmd) {
 			case gameFieldArgs:
 				args, err := parseGameArguments(value)
 				if err != nil {
-					m.status = "GAME ARGUMENTS: " + err.Error()
+					m.setStatus("GAME ARGUMENTS: " + err.Error())
 					return m, nil
 				}
 				m.gameDraft.Args = args
 			case gameFieldCategories:
 				category, valid := parsePCCategory(value)
 				if !valid {
-					m.status = "GAME CATEGORY: ENTER ONE VALID CATEGORY"
+					m.setStatus("GAME CATEGORY: ENTER ONE VALID CATEGORY")
 					return m, nil
 				}
 				m.gameDraft.Categories = category
@@ -248,9 +248,9 @@ func (m Model) updateGameEditor(input keyInput) (tea.Model, tea.Cmd) {
 				return m, cmd
 			} else {
 				m.gameField = (m.gameField + 1) % gameFieldCount
-				m.status = "FIELD UPDATED · " + m.kLabel("save_configuration") + " TO SAVE GAME"
+				m.setStatus("FIELD UPDATED · " + m.kLabel("save_configuration") + " TO SAVE GAME")
 				if m.controllerHints {
-					m.status = "FIELD UPDATED · " + m.pLabel("save_configuration") + " TO SAVE GAME"
+					m.setStatus("FIELD UPDATED · " + m.pLabel("save_configuration") + " TO SAVE GAME")
 				}
 			}
 		default:
@@ -270,12 +270,12 @@ func (m Model) updateGameEditor(input keyInput) (tea.Model, tea.Cmd) {
 			m.editCursor = m.importEditCursor
 			m.gameAddFromImport = false
 			m.gameImportOrigin = nil
-			m.status = "ADD GAMES"
+			m.setStatus("ADD GAMES")
 			return m, nil
 		} else {
 			m.screen = screenSetup
 		}
-		m.status = "GAME EDIT CANCELLED"
+		m.setStatus("GAME EDIT CANCELLED")
 	case "navigate_up", "previous_field":
 		m.gameField = (m.gameField - 1 + gameFieldCount) % gameFieldCount
 	case "navigate_down", "next_field":
@@ -298,20 +298,20 @@ func (m Model) gameConfigForSave() config.Config {
 
 func (m *Model) saveConfiguredGame() tea.Cmd {
 	if m.demo {
-		m.status = "GAME SAVE DISABLED IN DEMO MODE"
+		m.setStatus("GAME SAVE DISABLED IN DEMO MODE")
 		return nil
 	}
 	if strings.TrimSpace(m.gameDraft.Name) == "" {
-		m.status = "GAME NAME IS REQUIRED"
+		m.setStatus("GAME NAME IS REQUIRED")
 		return nil
 	}
 	if strings.TrimSpace(m.gameDraft.Command) == "" {
-		m.status = "GAME EXECUTABLE IS REQUIRED"
+		m.setStatus("GAME EXECUTABLE IS REQUIRED")
 		return nil
 	}
 
 	if _, valid := parsePCCategory(m.gameDraft.Categories); !valid {
-		m.status = "GAME CATEGORY: ENTER ONE VALID CATEGORY"
+		m.setStatus("GAME CATEGORY: ENTER ONE VALID CATEGORY")
 		return nil
 	}
 	next := m.gameConfigForSave()
@@ -320,13 +320,13 @@ func (m *Model) saveConfiguredGame() tea.Cmd {
 	isAdd := m.gameIndex < 0
 	if isAdd {
 		if m.gameImportOrigin != nil && !importCandidateAvailable(*m.gameImportOrigin) {
-			m.status = "GAME IMPORT TARGET NO LONGER AVAILABLE"
+			m.setStatus("GAME IMPORT TARGET NO LONGER AVAILABLE")
 			return nil
 		}
 		next.Games = append(next.Games, draft)
 	} else {
 		if m.gameIndex >= len(next.Games) {
-			m.status = "GAME NO LONGER AVAILABLE"
+			m.setStatus("GAME NO LONGER AVAILABLE")
 			return nil
 		}
 		old := next.Games[m.gameIndex]
@@ -344,17 +344,17 @@ func (m *Model) saveConfiguredGame() tea.Cmd {
 		key := gameImportKey(next.Games[len(next.Games)-1])
 		for _, existing := range next.Games[:len(next.Games)-1] {
 			if gameImportKey(existing) == key {
-				m.status = "GAME ALREADY ADDED · CHANGE LAUNCH DETAILS OR CANCEL"
+				m.setStatus("GAME ALREADY ADDED · CHANGE LAUNCH DETAILS OR CANCEL")
 				return nil
 			}
 		}
 	}
 	if err := next.EnsureGameIDs(); err != nil {
-		m.status = "GAME ID FAILED: " + err.Error()
+		m.setStatus("GAME ID FAILED: " + err.Error())
 		return nil
 	}
 	if err := config.SaveChecked(m.configPath, &next); err != nil {
-		m.status = "GAME SAVE FAILED: " + err.Error()
+		m.setStatus("GAME SAVE FAILED: " + err.Error())
 		return nil
 	}
 	m.cfg = next
@@ -364,24 +364,24 @@ func (m *Model) saveConfiguredGame() tea.Cmd {
 		m.gameAddFromImport = false
 		m.gameImportOrigin = nil
 		m.setupField = setupFieldAddGame
-		m.status = "GAME ADDED · " + m.gameDraft.Name
+		m.setStatus("GAME ADDED · " + m.gameDraft.Name)
 		return tea.Batch(m.showTemporaryNotice("GAME ADDED"), m.gameMetadataCmd())
 	} else {
 		m.setupField = setupFieldEditGame
-		m.status = "GAME UPDATED · " + m.gameDraft.Name
+		m.setStatus("GAME UPDATED · " + m.gameDraft.Name)
 		return tea.Batch(m.showTemporaryNotice("GAME UPDATED"), m.gameMetadataCmd())
 	}
 }
 
 func (m *Model) removeConfiguredGame(index int) tea.Cmd {
 	if m.demo {
-		m.status = "GAME REMOVE DISABLED IN DEMO MODE"
+		m.setStatus("GAME REMOVE DISABLED IN DEMO MODE")
 		m.gameDeletePending = false
 		m.gameDeleteAllPending = false
 		return nil
 	}
 	if index < 0 || index >= len(m.cfg.Games) {
-		m.status = "GAME NO LONGER AVAILABLE"
+		m.setStatus("GAME NO LONGER AVAILABLE")
 		return nil
 	}
 	name := m.cfg.Games[index].Name
@@ -389,7 +389,7 @@ func (m *Model) removeConfiguredGame(index int) tea.Cmd {
 	next.Games = append([]config.GameConfig(nil), m.cfg.Games[:index]...)
 	next.Games = append(next.Games, m.cfg.Games[index+1:]...)
 	if err := config.SaveChecked(m.configPath, &next); err != nil {
-		m.status = "GAME REMOVE FAILED: " + err.Error()
+		m.setStatus("GAME REMOVE FAILED: " + err.Error())
 		m.gameDeletePending = false
 		m.gameDeleteAllPending = false
 		return nil
@@ -400,7 +400,7 @@ func (m *Model) removeConfiguredGame(index int) tea.Cmd {
 	m.setupField = setupFieldRemoveGame
 	m.gameDeletePending = false
 	m.gameDeleteAllPending = false
-	m.status = "GAME REMOVED · " + name
+	m.setStatus("GAME REMOVED · " + name)
 	return tea.Batch(m.showTemporaryNotice("GAME REMOVED"), m.gameMetadataCmd())
 }
 
@@ -410,25 +410,25 @@ func (m *Model) removeAllConfiguredGames() tea.Cmd {
 	m.gameDeletePending = false
 	m.gameDeleteAllPending = false
 	if m.demo {
-		m.status = "GAME REMOVE DISABLED IN DEMO MODE"
+		m.setStatus("GAME REMOVE DISABLED IN DEMO MODE")
 		return nil
 	}
 	count := len(m.cfg.Games)
 	if count == 0 {
-		m.status = "NO GAMES CONFIGURED"
+		m.setStatus("NO GAMES CONFIGURED")
 		return nil
 	}
 	next := m.cfg
 	next.Games = nil
 	if err := config.SaveChecked(m.configPath, &next); err != nil {
-		m.status = "GAME REMOVE FAILED: " + err.Error()
+		m.setStatus("GAME REMOVE FAILED: " + err.Error())
 		return nil
 	}
 	m.cfg = next
 	m.reloadGames()
 	m.screen = screenSetup
 	m.setupField = setupFieldRemoveGame
-	m.status = fmt.Sprintf("GAME LIBRARY CLEARED · %d ENTRIES REMOVED", count)
+	m.setStatus(fmt.Sprintf("GAME LIBRARY CLEARED · %d ENTRIES REMOVED", count))
 	return tea.Batch(m.showTemporaryNotice("GAMES CLEARED"), m.gameMetadataCmd())
 }
 

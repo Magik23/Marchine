@@ -173,5 +173,13 @@ Before submitting/updating the AUR repository, confirm:
 - Inspect the single `Startup cursor initialization:` entry in the existing native-window log for a failed visual test. "message queued" confirms only native message queue acceptance, not visible cursor clearance. No retry or delayed repair is expected when eligibility fails.
 - Run the full Windows Go vendor suite and qualify on a second Windows machine when available. Keep the existing private Terminal version; do not transfer to other products or Linux until native acceptance.
 
-- With Windows Mouse Vanish enabled, verify startup hiding and smooth mouse restoration, then ordinary keyboard and D-pad hiding. With Mouse Vanish disabled, verify normal pointer visibility and independent busy-image correction. Restore the original preference after testing.
-- Hold a keyboard modifier during startup and verify optional hiding is skipped without suppressing eligible busy-image correction. Verify no unexpected application input. The single thread-targeted F24 message is permitted only when the root and pointer target share a verified GUI thread; otherwise refresh alone is eligible.
+- With Windows Mouse Vanish enabled, allow the pointer to remain visible at startup until normal keyboard or controller interaction. Verify smooth restoration on mouse movement. With Mouse Vanish disabled, verify normal pointer visibility and independent busy-image correction. Restore the original preference after testing.
+- Hold a keyboard modifier during startup and verify no synthetic keyboard input or unexpected application input. Startup and game return use the same guarded busy-pointer refresh; neither requests pointer hiding.
+
+## Windows launch feedback and game return
+
+- Close Marchine, install the tested development build and launch from the desktop shortcut. Compare pointer visibility and first movement with the previous build. A brief Explorer flash can occur before Marchine controls any process.
+- Leave the pointer stationary inside the private Terminal. Repeat a previously affected game twice, then compare a direct EXE, a Steam URI with Steam open and closed, a Windows shortcut, a direct GOG game, and MAME. Include a mixed playlist and controller launch. Check the pointer on return before moving it.
+- Check an executable with arguments and a custom working directory. Verify a missing target reports failure and leaves input usable. A Shell request can complete before the game opens.
+- Try an unrelated app switch after browsing resumes, a pointer outside the client, F11, rotation and regular keyboard/controller input. No focus stealing, altered game pointer, or new cursor hiding is expected.
+- If a case fails, capture the launch type and the matching `Startup cursor initialization` and `Game cursor refresh` lines in `%LOCALAPPDATA%\Marchine-dev\native-window.log`. Check the Steam handoff route and Alt+Tab back twice before exiting. Expect checks on completion and focus returns until browsing resumes. A refused check while another application owns the foreground is intentional.

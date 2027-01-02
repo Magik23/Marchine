@@ -761,7 +761,7 @@ func (m *Model) LoadKeybindings() {
 	m.bindingSet = registry
 	if err != nil {
 		m.bindingWarning = err.Error()
-		m.status = "KEYBINDINGS WARNING · SEE HELP"
+		m.setStatus("KEYBINDINGS WARNING · SEE HELP")
 	}
 }
 

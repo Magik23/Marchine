@@ -30,20 +30,20 @@ func (m *Model) refreshLibrary() tea.Cmd {
 
 func (m *Model) refreshArcadeLibrary() tea.Cmd {
 	if m.demo {
-		m.status = "DEMO MODE · REFRESH DISABLED"
+		m.setStatus("DEMO MODE · REFRESH DISABLED")
 		return nil
 	}
 	if m.loading {
-		m.status = "ARCADE REFRESH ALREADY IN PROGRESS"
+		m.setStatus("ARCADE REFRESH ALREADY IN PROGRESS")
 		return nil
 	}
 	if !m.cfg.Arcade.Enabled {
-		m.status = "ARCADE REFRESH DISABLED"
+		m.setStatus("ARCADE REFRESH DISABLED")
 		return nil
 	}
 	m.loading = true
 	m.arcadeRefreshing = true
-	m.status = "REFRESHING ARCADE LIBRARY…"
+	m.setStatus("REFRESHING ARCADE LIBRARY…")
 	return m.loadArcadeCmd(true)
 }
 
@@ -51,21 +51,21 @@ func (m *Model) refreshArcadeLibrary() tea.Cmd {
 // It does not rediscover, remove or rewrite installed games or preferences.
 func (m *Model) refreshGamesMetadata() tea.Cmd {
 	if m.demo {
-		m.status = "DEMO MODE · REFRESH DISABLED"
+		m.setStatus("DEMO MODE · REFRESH DISABLED")
 		return nil
 	}
 	if m.gameMetadataLoading {
-		m.status = "GAMES REFRESH ALREADY IN PROGRESS"
+		m.setStatus("GAMES REFRESH ALREADY IN PROGRESS")
 		return nil
 	}
 	if len(m.games) == 0 {
-		m.status = "NO GAMES TO REFRESH"
+		m.setStatus("NO GAMES TO REFRESH")
 		return m.showTemporaryNotice(m.status)
 	}
 	m.gameMetadataGeneration++
 	m.gameMetadataLoading = true
 	m.gameMetadataRefreshing = true
-	m.status = "REFRESHING GAMES METADATA…"
+	m.setStatus("REFRESHING GAMES METADATA…")
 	return m.gameMetadataCmd()
 }
 
@@ -88,12 +88,12 @@ func (m Model) openPlaylistRefreshSources() refreshSources {
 
 func (m *Model) refreshOpenPlaylist() tea.Cmd {
 	if m.demo {
-		m.status = "DEMO MODE · REFRESH DISABLED"
+		m.setStatus("DEMO MODE · REFRESH DISABLED")
 		return nil
 	}
 	sources := m.openPlaylistRefreshSources()
 	if sources == 0 {
-		m.status = "NO PLAYLIST GAMES TO REFRESH"
+		m.setStatus("NO PLAYLIST GAMES TO REFRESH")
 		return m.showTemporaryNotice(m.status)
 	}
 	// No configured PC games means there is no catalogue request to run.
@@ -101,17 +101,17 @@ func (m *Model) refreshOpenPlaylist() tea.Cmd {
 		sources &^= refreshGames
 	}
 	if sources == 0 {
-		m.status = "NO GAMES TO REFRESH"
+		m.setStatus("NO GAMES TO REFRESH")
 		return m.showTemporaryNotice(m.status)
 	}
 	if m.playlistRefreshPending != 0 ||
 		(sources&refreshArcade != 0 && m.loading) ||
 		(sources&refreshGames != 0 && m.gameMetadataLoading) {
-		m.status = "PLAYLIST REFRESH ALREADY IN PROGRESS"
+		m.setStatus("PLAYLIST REFRESH ALREADY IN PROGRESS")
 		return nil
 	}
 	if sources&refreshArcade != 0 && !m.cfg.Arcade.Enabled {
-		m.status = "ARCADE REFRESH DISABLED"
+		m.setStatus("ARCADE REFRESH DISABLED")
 		// Still update PC metadata for a mixed collection; report the
 		// incomplete refresh rather than claiming both sources succeeded.
 		if sources&refreshGames == 0 {
@@ -130,7 +130,7 @@ func (m *Model) refreshOpenPlaylist() tea.Cmd {
 	if sources&refreshGames != 0 {
 		cmds = append(cmds, m.refreshGamesMetadata())
 	}
-	m.status = "REFRESHING PLAYLIST…"
+	m.setStatus("REFRESHING PLAYLIST…")
 	return tea.Batch(cmds...)
 }
 
@@ -148,12 +148,12 @@ func (m *Model) finishPlaylistRefresh(source refreshSources, failure string) tea
 		return nil
 	}
 	if m.playlistRefreshFailure != "" {
-		m.status = m.playlistRefreshFailure
+		m.setStatus(m.playlistRefreshFailure)
 		m.playlistRefreshFailure = ""
 		return m.showTemporaryNotice("PLAYLIST REFRESH INCOMPLETE")
 	}
 	if m.status == "REFRESHING PLAYLIST…" || m.status == "PLAYLIST REFRESH ALREADY IN PROGRESS" {
-		m.status = "READY"
+		m.setStatus("READY")
 	}
 	return m.showTemporaryNotice("PLAYLIST REFRESHED")
 }
@@ -171,6 +171,9 @@ func (m *Model) finishArcadeRefresh(msg arcadeLoadedMsg, failure string) tea.Cmd
 // When a saved game edit replaces the metadata generation, cancel obsolete
 // manual refresh feedback. The normal edit starts its own automatic lookup.
 func (m *Model) resetGamesRefresh() {
+	if m.status == "REFRESHING GAMES METADATA…" || m.status == "GAMES REFRESH ALREADY IN PROGRESS" || m.status == "REFRESHING PLAYLIST…" || m.status == "PLAYLIST REFRESH ALREADY IN PROGRESS" {
+		m.setStatus("READY")
+	}
 	m.gameMetadataRefreshing = false
 	if m.playlistRefreshPending&refreshGames != 0 {
 		m.playlistRefreshPending = 0

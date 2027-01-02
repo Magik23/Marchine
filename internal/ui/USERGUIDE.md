@@ -84,6 +84,8 @@ A conflict with an inherited default in an overlapping context, unknown action, 
 
 Restart Marchine to apply edits. Remove an individual assignment to restore its default; rename or remove keybindings.toml to restore all defaults. Marchine never creates, edits or overwrites this optional user-owned file, including during updates. The retired keyboard.manual_game assignment is ignored with a HELP warning; other valid overrides still apply atomically. Remove it and restart to clear the warning. There is no in-app editor or reset command.
 
+Launch acknowledgements and return messages disappear after three seconds. Other temporary status feedback expires after six seconds; short footer notices retain their existing duration. Active operations and unresolved Arcade or keybinding diagnostics remain visible in their relevant contexts. Confirmation dialogs require an explicit response.
+
 If Arcade games are missing, verify the emulator and ROM paths, save settings, then refresh. If a native game fails to launch, check the executable, arguments and working directory. If import finds nothing, verify the path and supported file types. Removing entries does not uninstall games.
 
 If the interface is too small, enlarge the terminal or reduce font size. On Windows, Marchine uses native terminal pointer hiding. If Hide pointer while typing is disabled in Windows Mouse Properties, the pointer remains visible. Marchine respects that preference and does not modify it.

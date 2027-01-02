@@ -20,8 +20,9 @@ func configurePlatformView(v tea.View, t Theme, background string) tea.View {
 	v.WindowTitle = "Marchine — Game Machinery."
 	return v
 }
-func configureGameProcess(_ *exec.Cmd) {}
-func allowDesktopImport() bool         { return true }
+func gameCursorCmd() tea.Cmd                     { return nil }
+func runGameProcess(cmd *exec.Cmd, _ bool) error { return cmd.Run() }
+func allowDesktopImport() bool                   { return true }
 func importableExecutable(path string, mode os.FileMode) bool {
 	return mode.Perm()&0o111 != 0 && nativeImportFile(path)
 }

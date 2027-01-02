@@ -47,12 +47,12 @@ func (m *Model) applyTheme(name string) tea.Cmd {
 	if !m.demo {
 		if err := config.SaveChecked(m.configPath, &next); err != nil {
 			m.themeSaveFailed = true
-			m.status = "THEME SAVE FAILED: " + err.Error()
+			m.setStatus("THEME SAVE FAILED: " + err.Error())
 			notice += " (not saved)"
 		} else {
 			m.cfg = next
 			if strings.HasPrefix(m.status, "THEME SAVE FAILED:") {
-				m.status = "READY"
+				m.setStatus("READY")
 			}
 		}
 	} else {

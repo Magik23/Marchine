@@ -934,9 +934,10 @@ func TestSetupNormalizesRuntimeLaunchPathsImmediately(t *testing.T) {
 	}
 	m.screen, m.source = screenLibrary, library.SourceArcade
 	next, launch := m.Update(specialKey(tea.KeyEnter))
-	if launch != nil || next.(Model).launching {
-		t.Fatal("stale Arcade index allowed launching")
+	if next.(Model).launching || next.(Model).status != "ARCADE SETTINGS CHANGED · REFRESH REQUIRED" {
+		t.Fatal("stale Arcade index allowed launching or lost its warning")
 	}
+	assertOnlyStatusExpiry(t, next.(Model), launch)
 }
 
 func TestSetupFieldsExcludeBrowsingPreferences(t *testing.T) {
@@ -1231,7 +1232,7 @@ func TestControllerRotationMissingUtilityIsNonfatal(t *testing.T) {
 		t.Fatalf("missing utility: %#v", result)
 	}
 	updated, followup := updated.(Model).Update(result)
-	if followup != nil || updated.(Model).status != platformRotateUnavailable() {
+	if followup == nil || updated.(Model).status != platformRotateUnavailable() {
 		t.Fatalf("missing utility should set status without quitting: %#v", updated)
 	}
 }
@@ -1333,7 +1334,9 @@ func TestCtrlCNeverQuitsMarchine(t *testing.T) {
 			before := m
 			next, cmd := m.Update(ctrlC)
 			after := next.(Model)
-			if cmd != nil {
+			if after.statusID != before.statusID && after.status == "PASTE WITH CTRL+SHIFT+V" {
+				assertOnlyStatusExpiry(t, after, cmd)
+			} else if cmd != nil {
 				t.Fatal("Ctrl+C unexpectedly produced a command")
 			}
 			if after.screen != before.screen || after.setupEditing != before.setupEditing ||

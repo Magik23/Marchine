@@ -13,7 +13,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func TestStartupCursorNativeABI(t *testing.T) {
+func TestCursorRefreshNativeABI(t *testing.T) {
 	if unsafe.Sizeof(cursorPoint{}) != 8 {
 		t.Fatal("POINT must contain two signed 32-bit LONGs")
 	}
@@ -41,7 +41,7 @@ func TestStartupCursorNativeABI(t *testing.T) {
 	}
 }
 
-func TestStartupCursorEligibility(t *testing.T) {
+func TestCursorRefreshEligibility(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
 		flags          uint32
@@ -75,13 +75,13 @@ func TestStartupCursorEligibility(t *testing.T) {
 		}
 	}
 	var noSession *session
-	if target, reason := noSession.startupCursorSnapshotMode(1, 2, true); target.hwnd != 0 || reason == "" {
+	if target, reason := noSession.cursorSnapshot(1, 2); target.hwnd != 0 || reason == "" {
 		t.Fatal("unverified native session must refuse refresh")
 	}
 }
 
-func TestStartupCursorAttempt(t *testing.T) {
-	first := startupCursorTarget{hwnd: 10, thread: 20, cursor: 30, point: cursorPoint{x: -40, y: 50}}
+func TestCursorRefreshAttempt(t *testing.T) {
+	first := cursorTarget{hwnd: 10, thread: 20, cursor: 30, point: cursorPoint{x: -40, y: 50}}
 	moved := first
 	moved.point.x++
 	otherWindow := first
@@ -92,7 +92,7 @@ func TestStartupCursorAttempt(t *testing.T) {
 	otherCursor.cursor++
 	for _, tc := range []struct {
 		name, initialReason, finalReason string
-		final                            startupCursorTarget
+		final                            cursorTarget
 		client, queued                   bool
 		want                             string
 		probes, hits, posts              int
@@ -112,27 +112,30 @@ func TestStartupCursorAttempt(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			probes, hits, posts := 0, 0, 0
-			got := attemptStartupCursorRefresh(
-				func() (startupCursorTarget, string) {
+			got := attemptCursorRefresh(
+				func() (cursorTarget, string) {
 					probes++
 					if probes == 1 {
 						return first, tc.initialReason
 					}
 					return tc.final, tc.finalReason
 				},
-				func(target startupCursorTarget) bool {
+				func(target cursorTarget) bool {
 					hits++
 					if target != first {
 						t.Fatal("hit test used unexpected target")
 					}
 					return tc.client
 				},
-				func(target startupCursorTarget) bool {
+				func(target cursorTarget) string {
 					posts++
 					if target != first {
 						t.Fatal("posted to changed target")
 					}
-					return tc.queued
+					if !tc.queued {
+						return "message not queued"
+					}
+					return "message queued"
 				},
 			)
 			if got != tc.want || probes != tc.probes || hits != tc.hits || posts != tc.posts {
@@ -140,21 +143,5 @@ func TestStartupCursorAttempt(t *testing.T) {
 					got, probes, hits, posts, tc.want, tc.probes, tc.hits, tc.posts)
 			}
 		})
-	}
-}
-
-func TestStartupCursorIndependentActions(t *testing.T) {
-	for _, hideResult := range []string{"message queued", "message not queued", "Mouse Vanish disabled", "preference unavailable", "modifier or F24 held", "different or unavailable GUI thread"} {
-		for _, busy := range []bool{false, true} {
-			calls := ""
-			got := queueStartupCursorActions(busy, func() string { calls += "H"; return hideResult }, func() string { calls += "R"; return "message queued" })
-			wantCalls, wantRefresh := "H", "not busy"
-			if busy {
-				wantCalls, wantRefresh = "HR", "message queued"
-			}
-			if calls != wantCalls || got != "hide: "+hideResult+"; refresh: "+wantRefresh {
-				t.Fatalf("busy=%t hide=%q: calls=%q result=%q", busy, hideResult, calls, got)
-			}
-		}
 	}
 }

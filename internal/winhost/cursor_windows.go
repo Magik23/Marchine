@@ -37,10 +37,6 @@ var (
 	getAncestor             = user32.NewProc("GetAncestor")
 	physicalToLogicalPoint  = user32.NewProc("PhysicalToLogicalPointForPerMonitorDPI")
 	postCursorMessage       = user32.NewProc("PostMessageW")
-	postCursorThreadMessage = user32.NewProc("PostThreadMessageW")
-	cursorSystemParameters  = user32.NewProc("SystemParametersInfoW")
-	cursorKeyState          = user32.NewProc("GetAsyncKeyState")
-	cursorMapVirtualKey     = user32.NewProc("MapVirtualKeyW")
 )
 
 type cursorPoint struct {
@@ -78,7 +74,7 @@ func cursorGUIAllowsRefresh(info windows.GUIThreadInfo) bool {
 		info.MenuOwner == 0 && info.MoveSize == 0
 }
 
-type startupCursorTarget struct {
+type cursorTarget struct {
 	hwnd   uintptr
 	thread uint32
 	cursor uintptr
@@ -107,10 +103,10 @@ func (s *session) cursorWindowThread(hwnd uintptr) uint32 {
 	return uint32(thread)
 }
 
-// Snapshot the visible busy cursor and its actual target. A failed
+// Snapshot the visible cursor and its actual target. A failed
 // query is a refusal, never a reason to guess the HWND or client hit.
-func (s *session) startupCursorSnapshotMode(wait, starting uintptr, anyVisible bool) (startupCursorTarget, string) {
-	var target startupCursorTarget
+func (s *session) cursorSnapshot(wait, starting uintptr) (cursorTarget, string) {
+	var target cursorTarget
 	if !s.valid() {
 		return target, "private window unavailable"
 	}
@@ -120,11 +116,7 @@ func (s *session) startupCursorSnapshotMode(wait, starting uintptr, anyVisible b
 	}
 	info := cursorInfo{size: uint32(unsafe.Sizeof(cursorInfo{}))}
 	ok, _, _ := getCursorInfo.Call(uintptr(unsafe.Pointer(&info)))
-	if ok == 0 || (!anyVisible && !cursorIsBusy(info.flags, info.cursor, wait, starting)) ||
-		(anyVisible && (info.flags&cursorShowing == 0 || info.flags&cursorSuppressed != 0 || info.cursor == 0)) {
-		if anyVisible {
-			return target, "no visible cursor"
-		}
+	if ok == 0 || !cursorIsBusy(info.flags, info.cursor, wait, starting) {
 		return target, "no visible system busy cursor"
 	}
 	target.cursor = info.cursor
@@ -138,18 +130,22 @@ func (s *session) startupCursorSnapshotMode(wait, starting uintptr, anyVisible b
 		return target, "cursor outside verified window"
 	}
 
+	return target, s.cursorInteraction(target.thread)
+}
+
+func (s *session) cursorInteraction(thread uint32) string {
 	// Check both the foreground queue and the target queue: XAML can host
 	// input in a child on another thread. Do not disturb interaction state.
 	front := windows.GUIThreadInfo{Size: uint32(unsafe.Sizeof(windows.GUIThreadInfo{}))}
 	if windows.GetGUIThreadInfo(0, &front) != nil ||
 		uintptr(front.Active) != s.hwnd || !cursorGUIAllowsRefresh(front) {
-		return target, "foreground interaction unavailable"
+		return "foreground interaction unavailable"
 	}
 	child := windows.GUIThreadInfo{Size: front.Size}
-	if windows.GetGUIThreadInfo(target.thread, &child) != nil || !cursorGUIAllowsRefresh(child) {
-		return target, "target interaction unavailable"
+	if windows.GetGUIThreadInfo(thread, &child) != nil || !cursorGUIAllowsRefresh(child) {
+		return "target interaction unavailable"
 	}
-	return target, ""
+	return ""
 }
 
 // Ask the actual window procedure, including custom nonclient handling.
@@ -180,10 +176,10 @@ func (s *session) cursorClientHit(hwnd uintptr, point cursorPoint) bool {
 
 // One attempt, with no timers or retry. Validate again after synchronous
 // hit testing, so a changed HWND, cursor, position or interaction is skipped.
-func attemptStartupCursorRefresh(
-	snapshot func() (startupCursorTarget, string),
-	clientHit func(startupCursorTarget) bool,
-	post func(startupCursorTarget) bool,
+func attemptCursorRefresh(
+	snapshot func() (cursorTarget, string),
+	clientHit func(cursorTarget) bool,
+	apply func(cursorTarget) string,
 ) string {
 	first, reason := snapshot()
 	if reason != "" {
@@ -199,110 +195,40 @@ func attemptStartupCursorRefresh(
 	if first != last {
 		return "cursor target changed"
 	}
-	if !post(last) {
-		return "message not queued"
-	}
-	return "message queued"
+	return apply(last)
 }
 
-// Optional hiding and busy-image correction have independent outcomes. In
-// particular, never query cursor visibility again after requesting a hide.
-func queueStartupCursorActions(busy bool, hide, refresh func() string) string {
-	hidden := hide()
-	refreshed := "not busy"
-	if busy {
-		refreshed = refresh()
-	}
-	return "hide: " + hidden + "; refresh: " + refreshed
-}
-
-// Revalidate the target without requiring a visible cursor: Terminal may
-// already have processed the optional hide message.
-func (s *session) cursorTargetStillCurrent(target startupCursorTarget) bool {
-	front, _, _ := foreground.Call()
-	if front != s.hwnd || s.cursorWindowThread(target.hwnd) != target.thread {
-		return false
-	}
-	var point cursorPoint
-	ok, _, _ := getPhysicalCursorPos.Call(uintptr(unsafe.Pointer(&point)))
-	if ok == 0 || point != target.point {
-		return false
-	}
-	hwnd, _, _ := windowFromPhysicalPoint.Call(uintptr(point.packed()))
-	if hwnd != target.hwnd {
-		return false
-	}
-	info := windows.GUIThreadInfo{Size: uint32(unsafe.Sizeof(windows.GUIThreadInfo{}))}
-	return windows.GetGUIThreadInfo(0, &info) == nil && uintptr(info.Active) == s.hwnd && cursorGUIAllowsRefresh(info) &&
-		windows.GetGUIThreadInfo(target.thread, &info) == nil && cursorGUIAllowsRefresh(info)
-}
-
-// Terminal v1.25.3131.0 examines retrieved WM_KEYDOWN messages before
-// dispatch. A thread message has no destination HWND. This is a pinned-host
-// integration, not a public Terminal API. Never inject into global input.
-func (s *session) hideStartupCursor(target startupCursorTarget) string {
-	var enabled int32
-	ok, _, _ := cursorSystemParameters.Call(0x1020, 0, uintptr(unsafe.Pointer(&enabled)), 0) // SPI_GETMOUSEVANISH
-	if ok == 0 {
-		return "preference unavailable"
-	}
-	if enabled == 0 {
-		return "Mouse Vanish disabled"
-	}
-	const vk = 0x87 // VK_F24
-	for _, key := range []uintptr{0x10, 0x11, 0x12, 0x5b, 0x5c, vk} {
-		state, _, _ := cursorKeyState.Call(key)
-		if state&0x8000 != 0 {
-			return "modifier or F24 held"
-		}
-	}
-	thread := s.cursorWindowThread(s.hwnd)
-	if thread == 0 || thread != target.thread {
-		return "different or unavailable GUI thread"
-	}
-	scan, _, _ := cursorMapVirtualKey.Call(vk, 0)
-	if !s.cursorTargetStillCurrent(target) || s.cursorWindowThread(s.hwnd) != thread {
-		return "target changed"
-	}
-	ok, _, _ = postCursorThreadMessage.Call(uintptr(thread), 0x0100, vk, 1|(scan&0xff)<<16)
-	if ok == 0 {
-		return "message not queued"
-	}
-	return "message queued"
-}
-
-// One bounded startup operation. The private Terminal owns visibility and
-// cursor appearance. No retries, delays, global input or ongoing management.
-func (s *session) initializeStartupCursor() string {
+// Startup and game return share the same busy-only refresh. Terminal owns
+// pointer visibility; never synthesize keyboard input.
+func (s *session) checkCursor() string {
 	if runtime.GOARCH != "amd64" {
 		return "unsupported cursor ABI"
 	}
 	wait, _, _ := loadCursor.Call(0, cursorIDCWait)
 	starting, _, _ := loadCursor.Call(0, cursorIDCStart)
-	var outcomes string
-	result := attemptStartupCursorRefresh(
-		func() (startupCursorTarget, string) { return s.startupCursorSnapshotMode(wait, starting, true) },
-		func(target startupCursorTarget) bool {
+	return attemptCursorRefresh(
+		func() (cursorTarget, string) { return s.cursorSnapshot(wait, starting) },
+		func(target cursorTarget) bool {
 			return s.cursorClientHit(s.hwnd, target.point) && (target.hwnd == s.hwnd || s.cursorClientHit(target.hwnd, target.point))
 		},
-		func(target startupCursorTarget) bool {
-			outcomes = queueStartupCursorActions(cursorIsBusy(cursorShowing, target.cursor, wait, starting),
-				func() string { return s.hideStartupCursor(target) },
-				func() string {
-					if !s.cursorTargetStillCurrent(target) {
-						return "target changed"
-					}
-					ok, _, _ := postCursorMessage.Call(target.hwnd, cursorWMSetCursor, target.hwnd, cursorRefreshParam)
-					if ok == 0 {
-						return "message not queued"
-					}
-					return "message queued"
-				})
-			return true // individual queue outcomes are reported separately
-		},
+		postCursorRefresh,
 	)
-	if outcomes != "" {
-		return outcomes
+}
+
+func postCursorRefresh(target cursorTarget) string {
+	ok, _, _ := postCursorMessage.Call(target.hwnd, cursorWMSetCursor, target.hwnd, cursorRefreshParam)
+	if ok == 0 {
+		return "message not queued"
 	}
-	return result
+	return "message queued"
+}
+
+// RefreshGameCursor only asks the foreground private Terminal to reevaluate
+// an unchanged visible system busy pointer. Never send a key after a game.
+func RefreshGameCursor() {
+	mu.Lock()
+	defer mu.Unlock()
+	if active != nil {
+		active.log("Game cursor refresh: %s", active.checkCursor())
+	}
 }

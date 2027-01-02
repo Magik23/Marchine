@@ -80,11 +80,11 @@ func canvasFor(theme, background string) string {
 func (m *Model) applyBackground(next string) tea.Cmd {
 	before := m.cfg.WindowsBackground
 	m.cfg.WindowsBackground = next
-	m.status = "READY"
+	m.setStatus("READY")
 	if !m.demo {
 		if err := config.SaveChecked(m.configPath, &m.cfg); err != nil {
 			m.cfg.WindowsBackground = before
-			m.status = "BACKGROUND SAVE FAILED: " + err.Error()
+			m.setStatus("BACKGROUND SAVE FAILED: " + err.Error())
 			return nil
 		}
 	}

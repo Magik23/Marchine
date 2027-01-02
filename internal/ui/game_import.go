@@ -39,7 +39,7 @@ func (m *Model) openGameImport() {
 	m.importCursor = 0
 	m.importConfirm = false
 	m.importSkipped = 0
-	m.status = "ADD GAMES · ENTER PATH OR PATTERN"
+	m.setStatus("ADD GAMES · ENTER PATH OR PATTERN")
 }
 
 func (m Model) updateGameImportPath(input keyInput) (tea.Model, tea.Cmd) {
@@ -49,14 +49,14 @@ func (m Model) updateGameImportPath(input keyInput) (tea.Model, tea.Cmd) {
 		case "text_cancel":
 			m.importEditing, m.virtualSearch = false, false
 			m.importBuffer = ""
-			m.status = "PATH EDIT CANCELLED"
+			m.setStatus("PATH EDIT CANCELLED")
 		case "text_accept":
 			m.importPattern = m.importBuffer
 			m.importBuffer = ""
 			m.importEditing, m.virtualSearch = false, false
 			m.importCustomSelected = false
 			if strings.TrimSpace(m.importPattern) == "" {
-				m.status = "PATH CLEARED"
+				m.setStatus("PATH CLEARED")
 				return m, nil
 			}
 			m.discoverGameImport()
@@ -96,11 +96,11 @@ func (m *Model) discoverGameImport() {
 	m.importConfirm = false
 	candidates, skipped, err := discoverImportCandidates(m.importPattern, m.cfg.Games)
 	if err != nil {
-		m.status = "IMPORT ERROR: " + err.Error()
+		m.setStatus("IMPORT ERROR: " + err.Error())
 		return
 	}
 	if len(candidates) == 0 {
-		m.status = fmt.Sprintf("IMPORT: NO SUPPORTED FILES · %d SKIPPED", skipped)
+		m.setStatus(fmt.Sprintf("IMPORT: NO SUPPORTED FILES · %d SKIPPED", skipped))
 		return
 	}
 	if len(candidates) == 1 && candidates[0].direct {
@@ -109,14 +109,14 @@ func (m *Model) discoverGameImport() {
 		m.gameDraft = c.game
 		m.gameImportOrigin = &c
 		if c.duplicate {
-			m.status = "GAME ALREADY ADDED · CHANGE LAUNCH DETAILS OR CANCEL"
+			m.setStatus("GAME ALREADY ADDED · CHANGE LAUNCH DETAILS OR CANCEL")
 		}
 		return
 	}
 	m.importCandidates = candidates
 	m.importSkipped = skipped
 	m.screen = screenGameImportPreview
-	m.status = fmt.Sprintf("IMPORT PREVIEW · %d MATCHES", len(candidates))
+	m.setStatus(fmt.Sprintf("IMPORT PREVIEW · %d MATCHES", len(candidates)))
 }
 
 func (m Model) updateGameImportPreview(input keyInput) (tea.Model, tea.Cmd) {
@@ -147,7 +147,7 @@ func (m Model) updateGameImportPreview(input keyInput) (tea.Model, tea.Cmd) {
 		return m.requestExit()
 	case "back":
 		m.screen = screenGameImportPath
-		m.status = "IMPORT PATH"
+		m.setStatus("IMPORT PATH")
 	case "navigate_up", "previous_field":
 		m.importCursor = (m.importCursor - 1 + n) % n
 	case "navigate_down", "next_field":
@@ -176,9 +176,9 @@ func (m Model) updateGameImportPreview(input keyInput) (tea.Model, tea.Cmd) {
 		}
 	case "import_candidates":
 		if m.importSelectedCount() == 0 {
-			m.status = "IMPORT: NO GAMES SELECTED"
+			m.setStatus("IMPORT: NO GAMES SELECTED")
 		} else if m.demo {
-			m.status = "IMPORT DISABLED IN DEMO MODE"
+			m.setStatus("IMPORT DISABLED IN DEMO MODE")
 		} else {
 			m.importConfirm = true
 			m.confirmYes = false
@@ -200,7 +200,7 @@ func (m Model) importSelectedCount() int {
 func (m *Model) commitGameImport() tea.Cmd {
 	if m.demo {
 		m.importConfirm = false
-		m.status = "IMPORT DISABLED IN DEMO MODE"
+		m.setStatus("IMPORT DISABLED IN DEMO MODE")
 		return nil
 	}
 	next := m.gameConfigForSave()
@@ -231,17 +231,17 @@ func (m *Model) commitGameImport() tea.Cmd {
 	}
 	if added == 0 {
 		m.importConfirm = false
-		m.status = "IMPORT: NO NEW GAMES TO SAVE"
+		m.setStatus("IMPORT: NO NEW GAMES TO SAVE")
 		return nil
 	}
 	if err := next.EnsureGameIDs(); err != nil {
 		m.importConfirm = false
-		m.status = "IMPORT ID FAILED: " + err.Error()
+		m.setStatus("IMPORT ID FAILED: " + err.Error())
 		return nil
 	}
 	if err := config.SaveChecked(m.configPath, &next); err != nil {
 		m.importConfirm = false
-		m.status = "IMPORT SAVE FAILED: " + err.Error()
+		m.setStatus("IMPORT SAVE FAILED: " + err.Error())
 		return nil
 	}
 	m.cfg = next
@@ -249,7 +249,7 @@ func (m *Model) commitGameImport() tea.Cmd {
 	m.importConfirm = false
 	m.screen = screenSetup
 	m.setupField = setupFieldAddGame
-	m.status = fmt.Sprintf("IMPORT COMPLETE · %d ADDED · %d SKIPPED", added, skipped+m.importSkipped)
+	m.setStatus(fmt.Sprintf("IMPORT COMPLETE · %d ADDED · %d SKIPPED", added, skipped+m.importSkipped))
 	if added == 1 {
 		return tea.Batch(m.showTemporaryNotice("GAME ADDED"), m.gameMetadataCmd())
 	}
